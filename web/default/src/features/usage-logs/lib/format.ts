@@ -16,6 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { formatQuota } from '@/lib/format'
 import type { StatusBadgeProps } from '@/components/status-badge'
 import {
   BILLING_PRICING_VARS,
@@ -332,15 +333,30 @@ const AUDIT_TEMPLATES: Record<string, string> = {
   'user.update': 'Updated user {{username}} (ID: {{id}})',
   'user.delete': 'Deleted user {{username}} (ID: {{id}})',
   'user.manage': 'Performed {{action}} on user {{username}} (ID: {{id}})',
-  'user.quota_add': 'Increased user quota by {{quota}}',
-  'user.quota_subtract': 'Decreased user quota by {{quota}}',
-  'user.quota_override': 'Overrode user quota from {{from}} to {{to}}',
+  'user.quota_add': 'Increased user balance by {{amount}}',
+  'user.quota_subtract': 'Decreased user balance by {{amount}}',
+  'user.quota_override': 'Changed user balance from {{from}} to {{to}}',
   'user.binding_clear': 'Cleared {{bindingType}} binding for user {{username}}',
   'user.2fa_disable': 'Force-disabled two-factor authentication for the user',
   'user.passkey_register': 'Registered a passkey',
   'user.passkey_delete': 'Deleted a passkey',
   'user.topup_complete': 'Completed top-up order for the user',
   'user.reset_passkey': 'Reset the user passkey',
+  'agent.customer.create': 'Created agent customer {{username}} (ID: {{id}})',
+  'agent.customer.update': 'Updated agent customer {{username}} (ID: {{id}})',
+  'agent.customer.enable': 'Enabled agent customer {{username}} (ID: {{id}})',
+  'agent.customer.disable': 'Disabled agent customer {{username}} (ID: {{id}})',
+  'agent.customer.delete': 'Deleted agent customer {{username}} (ID: {{id}})',
+  'agent.customer.token_create':
+    'Created token {{token_name}} for agent customer {{username}} (ID: {{id}})',
+  'agent.customer.token_delete':
+    'Deleted token {{token_name}} for agent customer {{username}} (ID: {{id}})',
+  'agent.customer.quota_allocate':
+    'Added {{amount}} to agent customer {{username}} (ID: {{id}})',
+  'agent.customer.quota_reclaim':
+    'Reclaimed {{amount}} from agent customer {{username}} (ID: {{id}})',
+  'agent.customer.quota_override':
+    'Changed agent customer {{username}} balance from {{from}} to {{to}} (ID: {{id}})',
   'user.oauth_unbind': 'Removed an OAuth binding for the user',
   // System settings
   'option.update': 'Updated system setting {{key}}',
@@ -376,7 +392,7 @@ const AUDIT_TEMPLATES: Record<string, string> = {
     'Applied upstream model changes to {{count}} channels',
   // Redemption codes
   'redemption.create':
-    'Created {{count}} redemption codes named {{name}} ({{quota}} each)',
+    'Created {{count}} redemption codes named {{name}} ({{amount}} each)',
   'redemption.update': 'Updated a redemption code',
   'redemption.delete': 'Deleted a redemption code',
   'redemption.delete_invalid': 'Deleted invalid redemption codes',
@@ -420,5 +436,50 @@ export function renderAuditContent(
   if (!op?.action) return null
   const template = AUDIT_TEMPLATES[op.action]
   if (!template) return null
-  return t(template, (op.params ?? {}) as Record<string, unknown>)
+  return t(template, auditDisplayParams(op.action, op.params ?? {}))
+}
+
+function auditDisplayParams(
+  action: string,
+  params: Record<string, unknown>
+): Record<string, unknown> {
+  const display = { ...params }
+  const formatQuotaParam = (source: string, target: string) => {
+    const quota = params[source]
+    if (typeof quota === 'number' && Number.isFinite(quota)) {
+      display[target] = formatQuota(quota)
+    }
+  }
+  const preserveLegacyParam = (source: string, target: string) => {
+    if (display[target] == null && params[source] != null) {
+      display[target] = params[source]
+    }
+  }
+
+  switch (action) {
+    case 'user.quota_add':
+    case 'user.quota_subtract':
+    case 'redemption.create':
+    case 'agent.customer.quota_allocate':
+    case 'agent.customer.quota_reclaim':
+      formatQuotaParam('amount_quota', 'amount')
+      if (
+        action === 'user.quota_add' ||
+        action === 'user.quota_subtract' ||
+        action === 'redemption.create'
+      ) {
+        preserveLegacyParam('quota', 'amount')
+      } else if (typeof params.amount === 'number') {
+        display.amount = formatQuota(params.amount)
+      }
+      break
+    case 'user.quota_override':
+    case 'agent.customer.quota_override':
+      formatQuotaParam('from_quota', 'from')
+      formatQuotaParam('to_quota', 'to')
+      preserveLegacyParam('from', 'from')
+      preserveLegacyParam('to', 'to')
+      break
+  }
+  return display
 }

@@ -119,6 +119,8 @@ type RelayInfo struct {
 	UserSetting            dto.UserSetting
 	UserEmail              string
 	UserQuota              int
+	AgentId                *int
+	AgentGroupRatios       string
 	RelayFormat            types.RelayFormat
 	SendResponseCount      int
 	ReceivedResponseCount  int
@@ -459,15 +461,18 @@ func genBaseRelayInfo(c *gin.Context, request dto.Request) *RelayInfo {
 	if reqId == "" {
 		reqId = common.GetTimeString() + common.GetRandomString(8)
 	}
+	agentID, _ := common.GetContextKeyType[*int](c, constant.ContextKeyAgentId)
 	info := &RelayInfo{
 		Request: request,
 
-		RequestId:  reqId,
-		UserId:     common.GetContextKeyInt(c, constant.ContextKeyUserId),
-		UsingGroup: common.GetContextKeyString(c, constant.ContextKeyUsingGroup),
-		UserGroup:  common.GetContextKeyString(c, constant.ContextKeyUserGroup),
-		UserQuota:  common.GetContextKeyInt(c, constant.ContextKeyUserQuota),
-		UserEmail:  common.GetContextKeyString(c, constant.ContextKeyUserEmail),
+		RequestId:        reqId,
+		UserId:           common.GetContextKeyInt(c, constant.ContextKeyUserId),
+		UsingGroup:       common.GetContextKeyString(c, constant.ContextKeyUsingGroup),
+		UserGroup:        common.GetContextKeyString(c, constant.ContextKeyUserGroup),
+		UserQuota:        common.GetContextKeyInt(c, constant.ContextKeyUserQuota),
+		AgentId:          agentID,
+		AgentGroupRatios: common.GetContextKeyString(c, constant.ContextKeyAgentGroupRatios),
+		UserEmail:        common.GetContextKeyString(c, constant.ContextKeyUserEmail),
 
 		OriginModelName: common.GetContextKeyString(c, constant.ContextKeyOriginalModel),
 

@@ -226,6 +226,14 @@ func SalesAuth() func(c *gin.Context) {
 	}
 }
 
+// AgentAuth authenticates dashboard sessions for the dedicated agent role.
+// Resource ownership is checked by agent controllers, not by this role gate.
+func AgentAuth() func(c *gin.Context) {
+	return func(c *gin.Context) {
+		authHelper(c, common.RoleCommonUser, common.RoleAgentUser)
+	}
+}
+
 func RootAuth() func(c *gin.Context) {
 	return func(c *gin.Context) {
 		authHelper(c, common.RoleRootUser, common.RoleRootUser)
@@ -440,8 +448,13 @@ func TokenAuth() func(c *gin.Context) {
 		userGroup := userCache.Group
 		tokenGroup := token.Group
 		if tokenGroup != "" {
-			// check common.UserUsableGroups[userGroup]
-			if _, ok := service.GetUserUsableGroups(userGroup)[tokenGroup]; !ok {
+			groupAllowed := false
+			if userCache.AgentId != nil {
+				groupAllowed = model.AgentGroupAllowed(userCache.AgentGroupRatios, tokenGroup)
+			} else {
+				_, groupAllowed = service.GetUserUsableGroups(userGroup)[tokenGroup]
+			}
+			if !groupAllowed {
 				abortWithOpenAiMessage(c, http.StatusForbidden, fmt.Sprintf("无权访问 %s 分组", tokenGroup))
 				return
 			}

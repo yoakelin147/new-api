@@ -42,9 +42,11 @@ func (w *auditResponseWriter) WriteString(s string) (int, error) {
 // 未命中的写操作回退为 action="generic"，前端展示 "METHOD route"。
 var auditRouteActions = map[string]string{
 	// 用户管理
-	"POST /api/user/topup/complete":                    "user.topup_complete",
-	"DELETE /api/user/:id/reset_passkey":               "user.reset_passkey",
-	"DELETE /api/user/:id/oauth/bindings/:provider_id": "user.oauth_unbind",
+	"PUT /api/agent/admin/:id/customers/:customer_id":    "agent.customer.update",
+	"DELETE /api/agent/admin/:id/customers/:customer_id": "agent.customer.delete",
+	"POST /api/user/topup/complete":                      "user.topup_complete",
+	"DELETE /api/user/:id/reset_passkey":                 "user.reset_passkey",
+	"DELETE /api/user/:id/oauth/bindings/:provider_id":   "user.oauth_unbind",
 
 	// 系统设置（root）
 	"POST /api/option/payment_compliance":       "option.payment_compliance",

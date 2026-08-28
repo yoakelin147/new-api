@@ -43,6 +43,7 @@ import { Dialog } from '@/components/dialog'
 import { StatusBadge, type StatusBadgeProps } from '@/components/status-badge'
 import { DynamicPricingBreakdown } from '@/features/pricing/components/dynamic-pricing-breakdown'
 import type { UsageLog } from '../../data/schema'
+import { resolveLogDetailsContent } from '../../lib/details-content'
 import {
   parseLogOther,
   getStreamEndReasonLabel,
@@ -56,6 +57,7 @@ import {
   getResponseTimeColor,
   renderAuditContent,
 } from '../../lib/format'
+import { getOperatorRoleLabelKey } from '../../lib/operator-role'
 import {
   getLogTypeConfig,
   isPerCallBilling,
@@ -420,7 +422,7 @@ interface DetailsDialogProps {
 export function DetailsDialog(props: DetailsDialogProps) {
   const { t } = useTranslation()
   const { copiedText, copyToClipboard } = useCopyToClipboard({ notify: false })
-  const details = props.log.content ?? ''
+  const rawDetails = props.log.content ?? ''
   const other = parseLogOther(props.log.other)
   const typeConfig = getLogTypeConfig(props.log.type)
 
@@ -495,6 +497,11 @@ export function DetailsDialog(props: DetailsDialogProps) {
   // Localized operation text rendered from the language-independent op
   // descriptor (shared by audit type=3 and login type=7).
   const operationText = renderAuditContent(other, t)
+  const details = resolveLogDetailsContent(
+    rawDetails,
+    operationText,
+    isManage || props.log.type === 7
+  )
   const auditRoute = isManage && props.isAdmin ? other?.audit_info : undefined
   // Channel update records which fields changed (stable field tokens); render
   // them with their localized labels for admins.
@@ -837,7 +844,7 @@ export function DetailsDialog(props: DetailsDialogProps) {
                   className='text-muted-foreground size-3.5'
                   aria-hidden='true'
                 />
-                {t('Operator Admin')}
+                {t(getOperatorRoleLabelKey(adminInfo?.admin_role))}
               </span>
             }
             value={manageOperator}

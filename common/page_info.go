@@ -57,7 +57,8 @@ func GetPageQuery(c *gin.Context) *PageInfo {
 		}
 	}
 
-	if pageInfo.PageSize == 0 {
+	if pageInfo.PageSize <= 0 {
+		pageInfo.PageSize = 0
 		// 兼容
 		pageSize, _ := strconv.Atoi(c.Query("ps"))
 		if pageSize != 0 {

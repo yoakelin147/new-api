@@ -6,6 +6,7 @@ import (
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
+	"github.com/QuantumNous/new-api/logger"
 	"github.com/QuantumNous/new-api/model"
 
 	"github.com/gin-gonic/gin"
@@ -20,9 +21,9 @@ var auditContentTemplates = map[string]string{
 	"user.update":           "Updated user ${username} (ID: ${id})",
 	"user.delete":           "Deleted user ${username} (ID: ${id})",
 	"user.manage":           "Performed ${action} on user ${username} (ID: ${id})",
-	"user.quota_add":        "Increased user quota by ${quota}",
-	"user.quota_subtract":   "Decreased user quota by ${quota}",
-	"user.quota_override":   "Overrode user quota from ${from} to ${to}",
+	"user.quota_add":        "Increased user balance by ${amount}",
+	"user.quota_subtract":   "Decreased user balance by ${amount}",
+	"user.quota_override":   "Changed user balance from ${from} to ${to}",
 	"user.binding_clear":    "Cleared ${bindingType} binding for user ${username}",
 	"user.2fa_disable":      "Force-disabled two-factor authentication for the user",
 	"user.passkey_register": "Registered a passkey",
@@ -45,7 +46,18 @@ var auditContentTemplates = map[string]string{
 	"channel.upstream_apply":     "Applied upstream model changes to channel (ID: ${id})",
 	"channel.upstream_apply_all": "Applied upstream model changes to ${count} channels",
 
-	"redemption.create": "Created ${count} redemption codes named ${name} (${quota} each)",
+	"redemption.create": "Created ${count} redemption codes named ${name} (${amount} each)",
+
+	"agent.customer.create":         "Created agent customer ${username} (ID: ${id})",
+	"agent.customer.update":         "Updated agent customer ${username} (ID: ${id})",
+	"agent.customer.enable":         "Enabled agent customer ${username} (ID: ${id})",
+	"agent.customer.disable":        "Disabled agent customer ${username} (ID: ${id})",
+	"agent.customer.delete":         "Deleted agent customer ${username} (ID: ${id})",
+	"agent.customer.token_create":   "Created token ${token_name} for agent customer ${username} (ID: ${id})",
+	"agent.customer.token_delete":   "Deleted token ${token_name} for agent customer ${username} (ID: ${id})",
+	"agent.customer.quota_allocate": "Added ${amount} to agent customer ${username} (ID: ${id})",
+	"agent.customer.quota_reclaim":  "Reclaimed ${amount} from agent customer ${username} (ID: ${id})",
+	"agent.customer.quota_override": "Changed agent customer ${username} balance from ${from} to ${to} (ID: ${id})",
 }
 
 // auditContentEN 按 action 模板渲染英文兜底文本；未登记的 action 退回 action 本身。
@@ -54,12 +66,35 @@ func auditContentEN(action string, params map[string]interface{}) string {
 	if !ok {
 		return action
 	}
+	displayParams := auditDisplayParams(action, params)
 	return os.Expand(tmpl, func(key string) string {
-		if v, ok := params[key]; ok {
+		if v, ok := displayParams[key]; ok {
 			return fmt.Sprintf("%v", v)
 		}
 		return ""
 	})
+}
+
+// auditDisplayParams 只转换审计文案的展示值；写入 Other.op.params 的仍是原始
+// quota 整数，前端可按用户当前货币设置动态格式化历史日志。
+func auditDisplayParams(action string, params map[string]interface{}) map[string]interface{} {
+	display := make(map[string]interface{}, len(params)+2)
+	for key, value := range params {
+		display[key] = value
+	}
+	formatQuotaParam := func(source, target string) {
+		if value, ok := params[source].(int); ok {
+			display[target] = logger.FormatQuota(value)
+		}
+	}
+	switch action {
+	case "user.quota_add", "user.quota_subtract", "redemption.create", "agent.customer.quota_allocate", "agent.customer.quota_reclaim":
+		formatQuotaParam("amount_quota", "amount")
+	case "user.quota_override", "agent.customer.quota_override":
+		formatQuotaParam("from_quota", "from")
+		formatQuotaParam("to_quota", "to")
+	}
+	return display
 }
 
 // auditOperatorInfo 从上下文构建操作者身份信息（管理员 id/用户名/角色）。
@@ -95,6 +130,11 @@ func recordManageAudit(c *gin.Context, action string, params map[string]interfac
 // 对目标用户的额度调整 / 解绑 / 2FA 等，使该用户也能在自己的日志中看到）。
 func recordManageAuditFor(c *gin.Context, logUserId int, action string, params map[string]interface{}) {
 	model.RecordOperationAuditLog(logUserId, auditContentEN(action, params), c.ClientIP(), action, params, auditOperatorInfo(c), nil)
+	markAuditLogged(c)
+}
+
+func recordManageAuditForUsername(c *gin.Context, logUserId int, username string, action string, params map[string]interface{}) {
+	model.RecordOperationAuditLogWithUsername(logUserId, username, auditContentEN(action, params), c.ClientIP(), action, params, auditOperatorInfo(c), nil)
 	markAuditLogged(c)
 }
 

@@ -29,11 +29,23 @@ func GetUserGroups(c *gin.Context) {
 	userId := c.GetInt("id")
 	userGroup, _ = model.GetUserGroup(userId, false)
 	userUsableGroups := service.GetUserUsableGroups(userGroup)
+	var agentCustomer *model.User
+	if user, err := model.GetUserById(userId, false); err == nil && user.AgentId != nil {
+		agentCustomer = user
+		userUsableGroups = make(map[string]string)
+		for _, group := range model.AgentAllowedGroupNames(user.AgentGroupRatios) {
+			userUsableGroups[group] = setting.GetUsableGroupDescription(group)
+		}
+	}
 	for groupName, _ := range ratio_setting.GetGroupRatioCopy() {
 		// UserUsableGroups contains the groups that the user can use
 		if desc, ok := userUsableGroups[groupName]; ok {
+			ratio := service.GetUserGroupRatio(userGroup, groupName)
+			if agentCustomer != nil {
+				ratio = model.ResolveAgentCustomerGroupRatio(agentCustomer.AgentGroupRatios, groupName, ratio)
+			}
 			usableGroups[groupName] = map[string]interface{}{
-				"ratio": service.GetUserGroupRatio(userGroup, groupName),
+				"ratio": ratio,
 				"desc":  desc,
 			}
 		}

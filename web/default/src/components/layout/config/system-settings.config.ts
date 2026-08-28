@@ -100,6 +100,10 @@ function getSystemSettingsNavGroups(
               title: t('Sales Management'),
               url: '/system-settings/permissions/sales',
             },
+            {
+              title: t('Agent Group Pricing'),
+              url: '/system-settings/permissions/agents',
+            },
           ],
         },
       ],
@@ -118,6 +122,10 @@ function getSystemSettingsNavGroups(
               {
                 title: t('Sales Management'),
                 url: '/system-settings/permissions/sales',
+              },
+              {
+                title: t('Agent Group Pricing'),
+                url: '/system-settings/permissions/agents',
               },
             ],
           },

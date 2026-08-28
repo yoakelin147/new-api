@@ -44,6 +44,13 @@ import {
 } from '@/lib/format'
 import { ROLE } from '@/lib/roles'
 import { cn } from '@/lib/utils'
+import {
+  createXlsxWorkbook,
+  downloadXlsx,
+  xlsxBase64ToBytes,
+  xlsxBytesToBase64,
+  type XlsxCell,
+} from '@/lib/xlsx'
 import { useIsAdmin } from '@/hooks/use-admin'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -80,7 +87,7 @@ import { DataFreshnessIndicator } from '@/components/data-freshness-indicator'
 import { StaticDataTable } from '@/components/data-table/static/static-data-table'
 import { Main } from '@/components/layout'
 import { SearchableSubjectSelect } from '@/components/searchable-subject-select'
-import { getManagedLogUsers } from '@/features/usage-logs/api'
+import { getAgentLogUsers, getManagedLogUsers } from '@/features/usage-logs/api'
 import { ModelBadge } from '@/features/usage-logs/components/model-badge'
 import { getCostStatistics } from './api'
 import {
@@ -98,8 +105,6 @@ import type {
 
 const DEFAULT_PAGE_SIZE = 20
 const EXPORT_RECORDS_STORAGE_KEY = 'newapi:cost-statistics:export-records'
-const XLSX_MIME =
-  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 
 const DEFAULT_DATA: CostStatisticsData = {
   page: 1,
@@ -153,8 +158,6 @@ type ExportRecord = {
   rowCount: number
   content: string
 }
-
-type XlsxCell = string | number | null
 
 const DEFAULT_COLUMN_VISIBILITY: CostStatisticsColumnVisibility = {
   date: true,
@@ -291,35 +294,8 @@ function HeaderLabel(props: { children: React.ReactNode; align?: 'right' }) {
   )
 }
 
-function escapeXmlCell(value: string | number) {
-  return String(value ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&apos;')
-}
-
 function downloadTextFile(filename: string, content: string, type: string) {
   const blob = new Blob([content], { type })
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = filename
-  document.body.appendChild(link)
-  link.click()
-  link.remove()
-  URL.revokeObjectURL(url)
-}
-
-function downloadBinaryFile(
-  filename: string,
-  content: Uint8Array,
-  type: string
-) {
-  const buffer = new ArrayBuffer(content.byteLength)
-  new Uint8Array(buffer).set(content)
-  const blob = new Blob([buffer], { type })
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url
@@ -339,26 +315,7 @@ function downloadExportRecord(record: ExportRecord) {
     )
     return
   }
-  downloadBinaryFile(record.filename, base64ToBytes(record.content), XLSX_MIME)
-}
-
-function bytesToBase64(bytes: Uint8Array) {
-  let binary = ''
-  const chunkSize = 0x8000
-  for (let index = 0; index < bytes.length; index += chunkSize) {
-    const chunk = bytes.subarray(index, index + chunkSize)
-    binary += String.fromCharCode(...chunk)
-  }
-  return window.btoa(binary)
-}
-
-function base64ToBytes(base64: string) {
-  const binary = window.atob(base64)
-  const bytes = new Uint8Array(binary.length)
-  for (let index = 0; index < binary.length; index += 1) {
-    bytes[index] = binary.charCodeAt(index)
-  }
-  return bytes
+  downloadXlsx(record.filename, xlsxBase64ToBytes(record.content))
 }
 
 const COST_EXPORT_HEADERS = [
@@ -508,79 +465,6 @@ function getCostExportFilterTypeLabel(type: CostStatisticsType) {
   }
 }
 
-function getColumnName(index: number) {
-  let value = index + 1
-  let name = ''
-  while (value > 0) {
-    const remainder = (value - 1) % 26
-    name = String.fromCharCode(65 + remainder) + name
-    value = Math.floor((value - 1) / 26)
-  }
-  return name
-}
-
-function getColumnWidth(rows: XlsxCell[][], index: number) {
-  const maxLength = rows.reduce((max, row) => {
-    return Math.max(max, String(row[index] ?? '').length)
-  }, 8)
-  return Math.min(Math.max(maxLength + 2, 10), 54)
-}
-
-function getCellStyle(rowIndex: number, columnIndex: number, value: XlsxCell) {
-  if (rowIndex === 0) return 1
-  if (typeof value !== 'number') return 2
-  if ([6, 9, 10, 12, 14, 16, 18].includes(columnIndex)) return 3
-  if (columnIndex === 21) return 5
-  return 4
-}
-
-function buildCellXml(cellRef: string, value: XlsxCell, style: number) {
-  if (value == null || value === '') {
-    return `<c r="${cellRef}" s="${style}"></c>`
-  }
-  if (typeof value === 'number') {
-    return `<c r="${cellRef}" s="${style}"><v>${value}</v></c>`
-  }
-  return `<c r="${cellRef}" s="${style}" t="inlineStr"><is><t>${escapeXmlCell(value)}</t></is></c>`
-}
-
-function buildWorksheetXml(rows: XlsxCell[][]) {
-  const columnCount = rows.reduce((max, row) => Math.max(max, row.length), 1)
-  const colsXml = Array.from({ length: columnCount })
-    .map((_, index) => {
-      const width = getColumnWidth(rows, index)
-      return `<col min="${index + 1}" max="${index + 1}" width="${width}" customWidth="1"/>`
-    })
-    .join('')
-  const rowsXml = rows
-    .map((row, rowIndex) => {
-      const rowNumber = rowIndex + 1
-      const cellsXml = row
-        .map((cell, columnIndex) => {
-          const cellRef = `${getColumnName(columnIndex)}${rowNumber}`
-          return buildCellXml(
-            cellRef,
-            cell,
-            getCellStyle(rowIndex, columnIndex, cell)
-          )
-        })
-        .join('')
-      return `<row r="${rowNumber}">${cellsXml}</row>`
-    })
-    .join('')
-
-  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-  <dimension ref="A1:${getColumnName(columnCount - 1)}${rows.length}"/>
-  <sheetViews>
-    <sheetView workbookViewId="0" showGridLines="1"/>
-  </sheetViews>
-  <sheetFormatPr defaultRowHeight="15"/>
-  <cols>${colsXml}</cols>
-  <sheetData>${rowsXml}</sheetData>
-</worksheet>`
-}
-
 function buildXlsxContent(
   rows: CostStatisticsRow[],
   data: CostStatisticsData,
@@ -592,230 +476,29 @@ function buildXlsxContent(
     ...getCostExportRows(rows),
   ]
   const infoRows = getCostExportInfoRows(data, filters, subjectLabel)
-  return createZip([
-    {
-      path: '[Content_Types].xml',
-      content: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
-  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
-  <Default Extension="xml" ContentType="application/xml"/>
-  <Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/>
-  <Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>
-  <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
-  <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
-  <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
-  <Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
-</Types>`,
+  return createXlsxWorkbook({
+    sheets: [
+      { name: '数据', rows: sheetRows, freezeHeader: true },
+      { name: '说明', rows: infoRows },
+    ],
+    getCellStyle: (rowIndex, columnIndex, value) => {
+      if (rowIndex === 0) return 1
+      if (typeof value !== 'number') return 2
+      if ([6, 9, 10, 12, 14, 16, 18].includes(columnIndex)) return 3
+      if (columnIndex === 21) return 5
+      return 4
     },
-    {
-      path: '_rels/.rels',
-      content: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
-  <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/>
-  <Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/>
-</Relationships>`,
-    },
-    {
-      path: 'docProps/app.xml',
-      content: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes">
-  <Application>New API</Application>
-</Properties>`,
-    },
-    {
-      path: 'docProps/core.xml',
-      content: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
-  <dc:creator>New API</dc:creator>
-  <dcterms:created xsi:type="dcterms:W3CDTF">${new Date().toISOString()}</dcterms:created>
-</cp:coreProperties>`,
-    },
-    {
-      path: 'xl/workbook.xml',
-      content: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
-  <sheets>
-    <sheet name="数据" sheetId="1" r:id="rId1"/>
-    <sheet name="说明" sheetId="2" r:id="rId2"/>
-  </sheets>
-</workbook>`,
-    },
-    {
-      path: 'xl/_rels/workbook.xml.rels',
-      content: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
-  <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/>
-  <Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
-</Relationships>`,
-    },
-    {
-      path: 'xl/styles.xml',
-      content: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-  <numFmts count="3">
-    <numFmt numFmtId="164" formatCode="#,##0"/>
-    <numFmt numFmtId="165" formatCode="0.000000"/>
-    <numFmt numFmtId="166" formatCode="0.00"/>
-  </numFmts>
-  <fonts count="2">
-    <font><sz val="11"/><name val="Calibri"/><family val="2"/></font>
-    <font><b/><sz val="11"/><name val="Calibri"/><family val="2"/></font>
-  </fonts>
-  <fills count="2">
-    <fill><patternFill patternType="none"/></fill>
-    <fill><patternFill patternType="gray125"/></fill>
-  </fills>
-  <borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>
-  <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-  <cellXfs count="7">
-    <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
-    <xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="true" applyAlignment="true"><alignment horizontal="left"/></xf>
-    <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="true"><alignment horizontal="left"/></xf>
-    <xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="true" applyAlignment="true"><alignment horizontal="left"/></xf>
-    <xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="true" applyAlignment="true"><alignment horizontal="left"/></xf>
-    <xf numFmtId="166" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="true" applyAlignment="true"><alignment horizontal="left"/></xf>
-    <xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="true"/>
-  </cellXfs>
-  <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
-</styleSheet>`,
-    },
-    {
-      path: 'xl/worksheets/sheet1.xml',
-      content: buildWorksheetXml(sheetRows),
-    },
-    {
-      path: 'xl/worksheets/sheet2.xml',
-      content: buildWorksheetXml(infoRows),
-    },
-  ])
+  })
 }
 
-type ZipFile = {
-  path: string
-  content: string
-}
-
-const CRC32_TABLE = (() => {
-  const table = new Uint32Array(256)
-  for (let index = 0; index < 256; index += 1) {
-    let value = index
-    for (let bit = 0; bit < 8; bit += 1) {
-      value = value & 1 ? 0xedb88320 ^ (value >>> 1) : value >>> 1
-    }
-    table[index] = value >>> 0
-  }
-  return table
-})()
-
-function getCrc32(bytes: Uint8Array) {
-  let value = 0xffffffff
-  for (const byte of bytes) {
-    value = CRC32_TABLE[(value ^ byte) & 0xff] ^ (value >>> 8)
-  }
-  return (value ^ 0xffffffff) >>> 0
-}
-
-function getDosDateTime(date: Date) {
-  const year = Math.max(date.getFullYear(), 1980)
-  return {
-    date: ((year - 1980) << 9) | ((date.getMonth() + 1) << 5) | date.getDate(),
-    time:
-      (date.getHours() << 11) |
-      (date.getMinutes() << 5) |
-      Math.floor(date.getSeconds() / 2),
-  }
-}
-
-function concatBytes(parts: Uint8Array[], totalLength: number) {
-  const result = new Uint8Array(totalLength)
-  let offset = 0
-  for (const part of parts) {
-    result.set(part, offset)
-    offset += part.length
-  }
-  return result
-}
-
-function createZip(files: ZipFile[]) {
-  const encoder = new TextEncoder()
-  const now = getDosDateTime(new Date())
-  const localParts: Uint8Array[] = []
-  const centralParts: Uint8Array[] = []
-  let localOffset = 0
-  let localTotalLength = 0
-  let centralTotalLength = 0
-
-  for (const file of files) {
-    const nameBytes = encoder.encode(file.path)
-    const contentBytes = encoder.encode(file.content)
-    const crc = getCrc32(contentBytes)
-
-    const localHeader = new Uint8Array(30 + nameBytes.length)
-    const localView = new DataView(localHeader.buffer)
-    localView.setUint32(0, 0x04034b50, true)
-    localView.setUint16(4, 20, true)
-    localView.setUint16(6, 0x0800, true)
-    localView.setUint16(8, 0, true)
-    localView.setUint16(10, now.time, true)
-    localView.setUint16(12, now.date, true)
-    localView.setUint32(14, crc, true)
-    localView.setUint32(18, contentBytes.length, true)
-    localView.setUint32(22, contentBytes.length, true)
-    localView.setUint16(26, nameBytes.length, true)
-    localView.setUint16(28, 0, true)
-    localHeader.set(nameBytes, 30)
-    localParts.push(localHeader, contentBytes)
-    localTotalLength += localHeader.length + contentBytes.length
-
-    const centralHeader = new Uint8Array(46 + nameBytes.length)
-    const centralView = new DataView(centralHeader.buffer)
-    centralView.setUint32(0, 0x02014b50, true)
-    centralView.setUint16(4, 20, true)
-    centralView.setUint16(6, 20, true)
-    centralView.setUint16(8, 0x0800, true)
-    centralView.setUint16(10, 0, true)
-    centralView.setUint16(12, now.time, true)
-    centralView.setUint16(14, now.date, true)
-    centralView.setUint32(16, crc, true)
-    centralView.setUint32(20, contentBytes.length, true)
-    centralView.setUint32(24, contentBytes.length, true)
-    centralView.setUint16(28, nameBytes.length, true)
-    centralView.setUint16(30, 0, true)
-    centralView.setUint16(32, 0, true)
-    centralView.setUint16(34, 0, true)
-    centralView.setUint16(36, 0, true)
-    centralView.setUint32(38, 0, true)
-    centralView.setUint32(42, localOffset, true)
-    centralHeader.set(nameBytes, 46)
-    centralParts.push(centralHeader)
-    centralTotalLength += centralHeader.length
-
-    localOffset += localHeader.length + contentBytes.length
-  }
-
-  const endRecord = new Uint8Array(22)
-  const endView = new DataView(endRecord.buffer)
-  endView.setUint32(0, 0x06054b50, true)
-  endView.setUint16(4, 0, true)
-  endView.setUint16(6, 0, true)
-  endView.setUint16(8, files.length, true)
-  endView.setUint16(10, files.length, true)
-  endView.setUint32(12, centralTotalLength, true)
-  endView.setUint32(16, localTotalLength, true)
-  endView.setUint16(20, 0, true)
-
-  return concatBytes(
-    [...localParts, ...centralParts, endRecord],
-    localTotalLength + centralTotalLength + endRecord.length
-  )
-}
-
-function buildExportFilename() {
+function buildExportFilename(subjectLabel?: string, isAgent = false) {
   const date = new Date()
   const pad = (value: number) => String(value).padStart(2, '0')
-  return `cost_aggregate_${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}_${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}.xlsx`
+  const prefix = isAgent ? 'customer_bill' : 'cost_aggregate'
+  const subject = subjectLabel
+    ? `_${subjectLabel.replace(/[^\p{L}\p{N}_-]+/gu, '_').slice(0, 40)}`
+    : ''
+  return `${prefix}${subject}_${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}_${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}.xlsx`
 }
 
 function loadStoredExportRecords(): ExportRecord[] {
@@ -1391,6 +1074,7 @@ export function CostStatistics() {
   const isAdmin = useIsAdmin()
   const userRole = useAuthStore((state) => state.auth.user?.role)
   const isSales = userRole === ROLE.SALES
+  const isAgent = userRole === ROLE.AGENT
   const [page, setPage] = useState(1)
   const [searchVersion, setSearchVersion] = useState(0)
   const [expanded, setExpanded] = useState(false)
@@ -1405,9 +1089,9 @@ export function CostStatistics() {
   const [subject, setSubject] = useState<CostStatisticsSubject>('self')
 
   const managedUsersQuery = useQuery({
-    queryKey: ['managed-log-users'],
-    queryFn: getManagedLogUsers,
-    enabled: isSales,
+    queryKey: ['managed-log-users', isAgent ? 'agent' : 'sales'],
+    queryFn: isAgent ? getAgentLogUsers : getManagedLogUsers,
+    enabled: isSales || isAgent,
     refetchOnReconnect: false,
     refetchOnWindowFocus: false,
   })
@@ -1422,6 +1106,7 @@ export function CostStatistics() {
       queryKey: [
         'cost-statistics',
         isAdmin,
+        isAgent,
         subject,
         page,
         filters,
@@ -1431,6 +1116,7 @@ export function CostStatistics() {
       queryFn: async () => {
         const result = await getCostStatistics({
           isAdmin,
+          isAgent,
           page,
           pageSize: DEFAULT_PAGE_SIZE,
           filters,
@@ -1477,7 +1163,7 @@ export function CostStatistics() {
     setPage(1)
     setDraftFilters(next)
     setFilters(next)
-    if (isSales) setSubject('self')
+    if (isSales || isAgent) setSubject('self')
     setSearchVersion((value) => value + 1)
   }
 
@@ -1512,47 +1198,69 @@ export function CostStatistics() {
       toast.warning(t('No data to export'))
       return
     }
+    if (stats.total > 10_000) {
+      toast.error(
+        t(
+          'Export supports up to {{count}} records. Narrow the customer filter.',
+          {
+            count: 10_000,
+          }
+        )
+      )
+      return
+    }
 
     setExporting(true)
     try {
       let rows = stats.items
       if (stats.total > stats.items.length) {
-        const result = await getCostStatistics({
-          isAdmin,
-          page: 1,
-          pageSize: stats.total,
-          filters,
-          subject,
-        })
-        if (!result.success) {
-          toast.error(result.message || t('Failed to load cost statistics'))
-          return
+        rows = []
+        const exportPageSize = 100
+        const exportPageCount = Math.ceil(stats.total / exportPageSize)
+        for (
+          let exportPage = 1;
+          exportPage <= exportPageCount;
+          exportPage += 1
+        ) {
+          const result = await getCostStatistics({
+            isAdmin,
+            isAgent,
+            page: exportPage,
+            pageSize: exportPageSize,
+            filters,
+            subject,
+          })
+          if (!result.success) {
+            toast.error(result.message || t('Failed to load cost statistics'))
+            return
+          }
+          rows.push(...(result.data?.items || []))
         }
-        rows = result.data?.items || []
       }
       if (rows.length === 0) {
         toast.warning(t('No data to export'))
         return
       }
 
-      const filename = buildExportFilename()
-      const selectedSubjectLabel = isSales
-        ? subjectOptions.find((option) => option.value === subject)?.label
-        : undefined
+      const selectedSubjectLabel =
+        isSales || isAgent
+          ? subjectOptions.find((option) => option.value === subject)?.label
+          : undefined
+      const filename = buildExportFilename(selectedSubjectLabel, isAgent)
       const content = buildXlsxContent(
         rows,
         stats,
         filters,
         selectedSubjectLabel
       )
-      downloadBinaryFile(filename, content, XLSX_MIME)
+      downloadXlsx(filename, content)
       const record: ExportRecord = {
         id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
         filename,
         createdAt: Date.now(),
         size: content.length,
         rowCount: rows.length,
-        content: bytesToBase64(content),
+        content: xlsxBytesToBase64(content),
       }
       updateExportRecords([record, ...exportRecords])
       toast.success(t('Export completed'))
@@ -1575,7 +1283,7 @@ export function CostStatistics() {
         <div className='mt-5 rounded-2xl border p-3'>
           <div className='flex flex-col gap-3'>
             <div className='flex flex-col gap-2 lg:flex-row'>
-              {isSales && (
+              {(isSales || isAgent) && (
                 <SearchableSubjectSelect
                   value={subject}
                   options={subjectOptions}
@@ -1717,7 +1425,7 @@ export function CostStatistics() {
                   onClick={handleExportXlsx}
                 >
                   <Download data-icon='inline-start' />
-                  {t('Export XLSX')}
+                  {isAgent ? t('Export Customer Bill') : t('Export XLSX')}
                 </Button>
                 <ExportRecordsPopover
                   records={exportRecords}
@@ -1760,7 +1468,7 @@ export function CostStatistics() {
             data={stats.items}
             loading={loadingContent}
             columnVisibility={columnVisibility}
-            showUserColumn={isSales && subject !== 'self'}
+            showUserColumn={(isSales || isAgent) && subject !== 'self'}
           />
         </div>
 

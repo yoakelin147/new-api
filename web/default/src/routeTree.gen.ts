@@ -51,6 +51,7 @@ import { Route as AuthenticatedHealthStatisticsIndexRouteImport } from './routes
 import { Route as AuthenticatedDashboardIndexRouteImport } from './routes/_authenticated/dashboard/index'
 import { Route as AuthenticatedCostStatisticsIndexRouteImport } from './routes/_authenticated/cost-statistics/index'
 import { Route as AuthenticatedChannelsIndexRouteImport } from './routes/_authenticated/channels/index'
+import { Route as AuthenticatedAgentIndexRouteImport } from './routes/_authenticated/agent/index'
 import { Route as AuthenticatedUsageLogsSectionRouteImport } from './routes/_authenticated/usage-logs/$section'
 import { Route as AuthenticatedModelsSectionRouteImport } from './routes/_authenticated/models/$section'
 import { Route as AuthenticatedErrorsErrorRouteImport } from './routes/_authenticated/errors/$error'
@@ -68,6 +69,7 @@ import { Route as AuthenticatedSystemSettingsSiteSectionRouteImport } from './ro
 import { Route as AuthenticatedSystemSettingsSecuritySectionRouteImport } from './routes/_authenticated/system-settings/security/$section'
 import { Route as AuthenticatedSystemSettingsPermissionsSalesRouteImport } from './routes/_authenticated/system-settings/permissions/sales'
 import { Route as AuthenticatedSystemSettingsPermissionsMonitoringRouteImport } from './routes/_authenticated/system-settings/permissions/monitoring'
+import { Route as AuthenticatedSystemSettingsPermissionsAgentsRouteImport } from './routes/_authenticated/system-settings/permissions/agents'
 import { Route as AuthenticatedSystemSettingsOperationsSectionRouteImport } from './routes/_authenticated/system-settings/operations/$section'
 import { Route as AuthenticatedSystemSettingsModelsSectionRouteImport } from './routes/_authenticated/system-settings/models/$section'
 import { Route as AuthenticatedSystemSettingsContentSectionRouteImport } from './routes/_authenticated/system-settings/content/$section'
@@ -296,6 +298,11 @@ const AuthenticatedChannelsIndexRoute =
     path: '/channels/',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedAgentIndexRoute = AuthenticatedAgentIndexRouteImport.update({
+  id: '/agent/',
+  path: '/agent/',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedUsageLogsSectionRoute =
   AuthenticatedUsageLogsSectionRouteImport.update({
     id: '/usage-logs/$section',
@@ -396,6 +403,12 @@ const AuthenticatedSystemSettingsPermissionsMonitoringRoute =
     path: '/permissions/monitoring',
     getParentRoute: () => AuthenticatedSystemSettingsRouteRoute,
   } as any)
+const AuthenticatedSystemSettingsPermissionsAgentsRoute =
+  AuthenticatedSystemSettingsPermissionsAgentsRouteImport.update({
+    id: '/permissions/agents',
+    path: '/permissions/agents',
+    getParentRoute: () => AuthenticatedSystemSettingsRouteRoute,
+  } as any)
 const AuthenticatedSystemSettingsOperationsSectionRoute =
   AuthenticatedSystemSettingsOperationsSectionRouteImport.update({
     id: '/operations/$section',
@@ -458,6 +471,7 @@ export interface FileRoutesByFullPath {
   '/errors/$error': typeof AuthenticatedErrorsErrorRoute
   '/models/$section': typeof AuthenticatedModelsSectionRoute
   '/usage-logs/$section': typeof AuthenticatedUsageLogsSectionRoute
+  '/agent/': typeof AuthenticatedAgentIndexRoute
   '/channels/': typeof AuthenticatedChannelsIndexRoute
   '/cost-statistics/': typeof AuthenticatedCostStatisticsIndexRoute
   '/dashboard/': typeof AuthenticatedDashboardIndexRoute
@@ -479,6 +493,7 @@ export interface FileRoutesByFullPath {
   '/system-settings/content/$section': typeof AuthenticatedSystemSettingsContentSectionRoute
   '/system-settings/models/$section': typeof AuthenticatedSystemSettingsModelsSectionRoute
   '/system-settings/operations/$section': typeof AuthenticatedSystemSettingsOperationsSectionRoute
+  '/system-settings/permissions/agents': typeof AuthenticatedSystemSettingsPermissionsAgentsRoute
   '/system-settings/permissions/monitoring': typeof AuthenticatedSystemSettingsPermissionsMonitoringRoute
   '/system-settings/permissions/sales': typeof AuthenticatedSystemSettingsPermissionsSalesRoute
   '/system-settings/security/$section': typeof AuthenticatedSystemSettingsSecuritySectionRoute
@@ -521,6 +536,7 @@ export interface FileRoutesByTo {
   '/errors/$error': typeof AuthenticatedErrorsErrorRoute
   '/models/$section': typeof AuthenticatedModelsSectionRoute
   '/usage-logs/$section': typeof AuthenticatedUsageLogsSectionRoute
+  '/agent': typeof AuthenticatedAgentIndexRoute
   '/channels': typeof AuthenticatedChannelsIndexRoute
   '/cost-statistics': typeof AuthenticatedCostStatisticsIndexRoute
   '/dashboard': typeof AuthenticatedDashboardIndexRoute
@@ -542,6 +558,7 @@ export interface FileRoutesByTo {
   '/system-settings/content/$section': typeof AuthenticatedSystemSettingsContentSectionRoute
   '/system-settings/models/$section': typeof AuthenticatedSystemSettingsModelsSectionRoute
   '/system-settings/operations/$section': typeof AuthenticatedSystemSettingsOperationsSectionRoute
+  '/system-settings/permissions/agents': typeof AuthenticatedSystemSettingsPermissionsAgentsRoute
   '/system-settings/permissions/monitoring': typeof AuthenticatedSystemSettingsPermissionsMonitoringRoute
   '/system-settings/permissions/sales': typeof AuthenticatedSystemSettingsPermissionsSalesRoute
   '/system-settings/security/$section': typeof AuthenticatedSystemSettingsSecuritySectionRoute
@@ -588,6 +605,7 @@ export interface FileRoutesById {
   '/_authenticated/errors/$error': typeof AuthenticatedErrorsErrorRoute
   '/_authenticated/models/$section': typeof AuthenticatedModelsSectionRoute
   '/_authenticated/usage-logs/$section': typeof AuthenticatedUsageLogsSectionRoute
+  '/_authenticated/agent/': typeof AuthenticatedAgentIndexRoute
   '/_authenticated/channels/': typeof AuthenticatedChannelsIndexRoute
   '/_authenticated/cost-statistics/': typeof AuthenticatedCostStatisticsIndexRoute
   '/_authenticated/dashboard/': typeof AuthenticatedDashboardIndexRoute
@@ -609,6 +627,7 @@ export interface FileRoutesById {
   '/_authenticated/system-settings/content/$section': typeof AuthenticatedSystemSettingsContentSectionRoute
   '/_authenticated/system-settings/models/$section': typeof AuthenticatedSystemSettingsModelsSectionRoute
   '/_authenticated/system-settings/operations/$section': typeof AuthenticatedSystemSettingsOperationsSectionRoute
+  '/_authenticated/system-settings/permissions/agents': typeof AuthenticatedSystemSettingsPermissionsAgentsRoute
   '/_authenticated/system-settings/permissions/monitoring': typeof AuthenticatedSystemSettingsPermissionsMonitoringRoute
   '/_authenticated/system-settings/permissions/sales': typeof AuthenticatedSystemSettingsPermissionsSalesRoute
   '/_authenticated/system-settings/security/$section': typeof AuthenticatedSystemSettingsSecuritySectionRoute
@@ -654,6 +673,7 @@ export interface FileRouteTypes {
     | '/errors/$error'
     | '/models/$section'
     | '/usage-logs/$section'
+    | '/agent/'
     | '/channels/'
     | '/cost-statistics/'
     | '/dashboard/'
@@ -675,6 +695,7 @@ export interface FileRouteTypes {
     | '/system-settings/content/$section'
     | '/system-settings/models/$section'
     | '/system-settings/operations/$section'
+    | '/system-settings/permissions/agents'
     | '/system-settings/permissions/monitoring'
     | '/system-settings/permissions/sales'
     | '/system-settings/security/$section'
@@ -717,6 +738,7 @@ export interface FileRouteTypes {
     | '/errors/$error'
     | '/models/$section'
     | '/usage-logs/$section'
+    | '/agent'
     | '/channels'
     | '/cost-statistics'
     | '/dashboard'
@@ -738,6 +760,7 @@ export interface FileRouteTypes {
     | '/system-settings/content/$section'
     | '/system-settings/models/$section'
     | '/system-settings/operations/$section'
+    | '/system-settings/permissions/agents'
     | '/system-settings/permissions/monitoring'
     | '/system-settings/permissions/sales'
     | '/system-settings/security/$section'
@@ -783,6 +806,7 @@ export interface FileRouteTypes {
     | '/_authenticated/errors/$error'
     | '/_authenticated/models/$section'
     | '/_authenticated/usage-logs/$section'
+    | '/_authenticated/agent/'
     | '/_authenticated/channels/'
     | '/_authenticated/cost-statistics/'
     | '/_authenticated/dashboard/'
@@ -804,6 +828,7 @@ export interface FileRouteTypes {
     | '/_authenticated/system-settings/content/$section'
     | '/_authenticated/system-settings/models/$section'
     | '/_authenticated/system-settings/operations/$section'
+    | '/_authenticated/system-settings/permissions/agents'
     | '/_authenticated/system-settings/permissions/monitoring'
     | '/_authenticated/system-settings/permissions/sales'
     | '/_authenticated/system-settings/security/$section'
@@ -1134,6 +1159,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedChannelsIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/agent/': {
+      id: '/_authenticated/agent/'
+      path: '/agent'
+      fullPath: '/agent/'
+      preLoaderRoute: typeof AuthenticatedAgentIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/usage-logs/$section': {
       id: '/_authenticated/usage-logs/$section'
       path: '/usage-logs/$section'
@@ -1253,6 +1285,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedSystemSettingsPermissionsMonitoringRouteImport
       parentRoute: typeof AuthenticatedSystemSettingsRouteRoute
     }
+    '/_authenticated/system-settings/permissions/agents': {
+      id: '/_authenticated/system-settings/permissions/agents'
+      path: '/permissions/agents'
+      fullPath: '/system-settings/permissions/agents'
+      preLoaderRoute: typeof AuthenticatedSystemSettingsPermissionsAgentsRouteImport
+      parentRoute: typeof AuthenticatedSystemSettingsRouteRoute
+    }
     '/_authenticated/system-settings/operations/$section': {
       id: '/_authenticated/system-settings/operations/$section'
       path: '/operations/$section'
@@ -1324,6 +1363,7 @@ interface AuthenticatedSystemSettingsRouteRouteChildren {
   AuthenticatedSystemSettingsContentSectionRoute: typeof AuthenticatedSystemSettingsContentSectionRoute
   AuthenticatedSystemSettingsModelsSectionRoute: typeof AuthenticatedSystemSettingsModelsSectionRoute
   AuthenticatedSystemSettingsOperationsSectionRoute: typeof AuthenticatedSystemSettingsOperationsSectionRoute
+  AuthenticatedSystemSettingsPermissionsAgentsRoute: typeof AuthenticatedSystemSettingsPermissionsAgentsRoute
   AuthenticatedSystemSettingsPermissionsMonitoringRoute: typeof AuthenticatedSystemSettingsPermissionsMonitoringRoute
   AuthenticatedSystemSettingsPermissionsSalesRoute: typeof AuthenticatedSystemSettingsPermissionsSalesRoute
   AuthenticatedSystemSettingsSecuritySectionRoute: typeof AuthenticatedSystemSettingsSecuritySectionRoute
@@ -1351,6 +1391,8 @@ const AuthenticatedSystemSettingsRouteRouteChildren: AuthenticatedSystemSettings
       AuthenticatedSystemSettingsModelsSectionRoute,
     AuthenticatedSystemSettingsOperationsSectionRoute:
       AuthenticatedSystemSettingsOperationsSectionRoute,
+    AuthenticatedSystemSettingsPermissionsAgentsRoute:
+      AuthenticatedSystemSettingsPermissionsAgentsRoute,
     AuthenticatedSystemSettingsPermissionsMonitoringRoute:
       AuthenticatedSystemSettingsPermissionsMonitoringRoute,
     AuthenticatedSystemSettingsPermissionsSalesRoute:
@@ -1388,6 +1430,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedErrorsErrorRoute: typeof AuthenticatedErrorsErrorRoute
   AuthenticatedModelsSectionRoute: typeof AuthenticatedModelsSectionRoute
   AuthenticatedUsageLogsSectionRoute: typeof AuthenticatedUsageLogsSectionRoute
+  AuthenticatedAgentIndexRoute: typeof AuthenticatedAgentIndexRoute
   AuthenticatedChannelsIndexRoute: typeof AuthenticatedChannelsIndexRoute
   AuthenticatedCostStatisticsIndexRoute: typeof AuthenticatedCostStatisticsIndexRoute
   AuthenticatedDashboardIndexRoute: typeof AuthenticatedDashboardIndexRoute
@@ -1413,6 +1456,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedErrorsErrorRoute: AuthenticatedErrorsErrorRoute,
   AuthenticatedModelsSectionRoute: AuthenticatedModelsSectionRoute,
   AuthenticatedUsageLogsSectionRoute: AuthenticatedUsageLogsSectionRoute,
+  AuthenticatedAgentIndexRoute: AuthenticatedAgentIndexRoute,
   AuthenticatedChannelsIndexRoute: AuthenticatedChannelsIndexRoute,
   AuthenticatedCostStatisticsIndexRoute: AuthenticatedCostStatisticsIndexRoute,
   AuthenticatedDashboardIndexRoute: AuthenticatedDashboardIndexRoute,

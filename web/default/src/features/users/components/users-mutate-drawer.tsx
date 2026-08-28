@@ -136,6 +136,9 @@ export function UsersMutateDrawer({
   const roleOptions = [
     { value: String(USER_ROLE.USER), label: t('Common User') },
     { value: String(USER_ROLE.SALES), label: t('Sales') },
+    ...(operatorRole !== undefined && operatorRole > USER_ROLE.AGENT
+      ? [{ value: String(USER_ROLE.AGENT), label: t('Agent') }]
+      : []),
     ...(operatorRole === USER_ROLE.ROOT
       ? [{ value: String(USER_ROLE.ADMIN), label: t('Admin') }]
       : []),

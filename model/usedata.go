@@ -255,6 +255,20 @@ func GetQuotaDataGroupByToken(userId int, startTime int64, endTime int64) ([]*To
 }
 
 func GetQuotaDataGroupByUserToken(userId int, startTime int64, endTime int64) ([]*UserTokenQuotaData, error) {
+	if userId <= 0 {
+		return getQuotaDataGroupByUserTokens(nil, startTime, endTime)
+	}
+	return getQuotaDataGroupByUserTokens([]int{userId}, startTime, endTime)
+}
+
+func GetQuotaDataGroupByUserTokens(userIds []int, startTime int64, endTime int64) ([]*UserTokenQuotaData, error) {
+	if len(userIds) == 0 {
+		return []*UserTokenQuotaData{}, nil
+	}
+	return getQuotaDataGroupByUserTokens(userIds, startTime, endTime)
+}
+
+func getQuotaDataGroupByUserTokens(userIds []int, startTime int64, endTime int64) ([]*UserTokenQuotaData, error) {
 	var quotaDatas []*UserTokenQuotaData
 	bucketExpr := quotaDataBucketExpr()
 	query := LOG_DB.Table("logs").
@@ -262,8 +276,8 @@ func GetQuotaDataGroupByUserToken(userId int, startTime int64, endTime int64) ([
 		Where("type = ? and (token_id <> 0 or token_name <> '')", LogTypeConsume).
 		Group(fmt.Sprintf("user_id, username, token_id, token_name, %s", bucketExpr)).
 		Order("created_at asc, user_id asc, token_id asc, token_name asc")
-	if userId > 0 {
-		query = query.Where("user_id = ?", userId)
+	if userIds != nil {
+		query = query.Where("user_id IN ?", userIds)
 	} else {
 		query = query.Where("user_id <> 0")
 	}

@@ -60,6 +60,14 @@ func HandleGroupRatio(ctx *gin.Context, relayInfo *relaycommon.RelayInfo) types.
 		// normal group ratio
 		groupRatioInfo.GroupRatio = ratio_setting.GetGroupRatio(relayInfo.UsingGroup)
 	}
+	// Agent customers use the absolute per-group ratio assigned by their agent.
+	if relayInfo.AgentId != nil {
+		groupRatioInfo.GroupRatio = model.ResolveAgentCustomerGroupRatio(
+			relayInfo.AgentGroupRatios,
+			relayInfo.UsingGroup,
+			groupRatioInfo.GroupRatio,
+		)
+	}
 
 	return groupRatioInfo
 }

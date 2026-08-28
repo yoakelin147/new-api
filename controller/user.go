@@ -13,7 +13,6 @@ import (
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/dto"
 	"github.com/QuantumNous/new-api/i18n"
-	"github.com/QuantumNous/new-api/logger"
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/setting"
@@ -467,6 +466,9 @@ func GetSelf(c *gin.Context) {
 		"stripe_customer":   user.StripeCustomer,
 		"sidebar_modules":   userSetting.SidebarModules, // 正确提取sidebar_modules字段
 		"permissions":       permissions,                // 新增权限字段
+		"agent_id":          user.AgentId,
+		"agent_ratio":       user.AgentRatio,
+		"agent_min_ratio":   user.AgentMinRatio,
 	}
 
 	c.JSON(http.StatusOK, gin.H{
@@ -909,7 +911,7 @@ func CreateUser(c *gin.Context) {
 	if user.Role == common.RoleGuestUser {
 		user.Role = common.RoleCommonUser
 	}
-	if user.Role != common.RoleCommonUser && user.Role != common.RoleSalesUser && user.Role != common.RoleAdminUser {
+	if user.Role != common.RoleCommonUser && user.Role != common.RoleSalesUser && user.Role != common.RoleAgentUser && user.Role != common.RoleAdminUser {
 		common.ApiErrorI18n(c, i18n.MsgInvalidParams)
 		return
 	}
@@ -925,7 +927,23 @@ func CreateUser(c *gin.Context) {
 		DisplayName: user.DisplayName,
 		Role:        user.Role, // 保持管理员设置的角色
 	}
-	if err := cleanUser.Insert(0); err != nil {
+	if exists, err := model.CheckUserExistOrDeleted(cleanUser.Username, ""); err != nil {
+		common.ApiErrorI18n(c, i18n.MsgDatabaseError)
+		return
+	} else if exists {
+		common.ApiErrorI18n(c, i18n.MsgUserExists)
+		return
+	}
+	if user.Role == common.RoleAgentUser {
+		err = model.CreateAgent(&cleanUser)
+	} else {
+		err = cleanUser.Insert(0)
+	}
+	if err != nil {
+		if model.IsUsernameDuplicateError(err) {
+			common.ApiErrorI18n(c, i18n.MsgUserExists)
+			return
+		}
 		common.ApiError(c, err)
 		return
 	}
@@ -1032,7 +1050,7 @@ func ManageUser(c *gin.Context) {
 				return
 			}
 			recordManageAuditFor(c, user.Id, "user.quota_add", map[string]interface{}{
-				"quota": logger.LogQuota(req.Value),
+				"amount_quota": req.Value,
 			})
 		case "subtract":
 			if req.Value <= 0 {
@@ -1044,7 +1062,7 @@ func ManageUser(c *gin.Context) {
 				return
 			}
 			recordManageAuditFor(c, user.Id, "user.quota_subtract", map[string]interface{}{
-				"quota": logger.LogQuota(req.Value),
+				"amount_quota": req.Value,
 			})
 		case "override":
 			oldQuota := user.Quota
@@ -1053,8 +1071,8 @@ func ManageUser(c *gin.Context) {
 				return
 			}
 			recordManageAuditFor(c, user.Id, "user.quota_override", map[string]interface{}{
-				"from": logger.LogQuota(oldQuota),
-				"to":   logger.LogQuota(req.Value),
+				"from_quota": oldQuota,
+				"to_quota":   req.Value,
 			})
 		default:
 			common.ApiErrorI18n(c, i18n.MsgInvalidParams)

@@ -61,6 +61,7 @@ import {
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
+  getAgentQuotaDataByTokens,
   getUserQuotaDataByTokens,
   getUserQuotaDataByUserTokens,
 } from '@/features/dashboard/api'
@@ -70,6 +71,7 @@ import {
 } from '@/features/dashboard/constants'
 import { processTokenChartData } from '@/features/dashboard/lib'
 import type { ProcessedTokenChartData } from '@/features/dashboard/types'
+import { getAgentLogUsers } from '@/features/usage-logs/api'
 import { getUsers, searchUsers } from '@/features/users/api'
 import type { User } from '@/features/users/types'
 import { StatisticsTimeFilterDialog } from '../statistics-time-filter-dialog'
@@ -120,6 +122,7 @@ export function KeyCharts() {
   const { customization } = useThemeCustomization()
   const currentUser = useAuthStore((state) => state.auth.user)
   const isAdmin = Boolean(currentUser?.role && currentUser.role >= ROLE.ADMIN)
+  const isAgent = currentUser?.role === ROLE.AGENT
   const [themeReady, setThemeReady] = useState(false)
   const themeManagerRef = useRef<
     (typeof import('@visactor/vchart'))['ThemeManager'] | null
@@ -149,7 +152,8 @@ export function KeyCharts() {
   }, [resolvedTheme])
 
   const activeSelectedUserId =
-    selectedUserId || (currentUser?.id ? String(currentUser.id) : '')
+    selectedUserId ||
+    (!isAgent && currentUser?.id ? String(currentUser.id) : '')
   const effectiveUserId = Number(activeSelectedUserId || 0)
   const trimmedUserKeyword = deferredUserKeyword.trim()
 
@@ -167,13 +171,21 @@ export function KeyCharts() {
     staleTime: 300_000,
     enabled: isAdmin,
   })
+  const { data: agentCustomerOptions, isLoading: isAgentCustomersLoading } =
+    useQuery({
+      queryKey: ['dashboard', 'agent-token-customer-options'],
+      queryFn: getAgentLogUsers,
+      select: (res) => (res.success ? (res.data ?? []) : []),
+      staleTime: 300_000,
+      enabled: isAgent,
+    })
 
   const userOptions = useMemo(() => {
     const users = new Map<
       number,
       Pick<User, 'id' | 'username'> & { display_name?: string }
     >()
-    if (currentUser?.id) {
+    if (!isAgent && currentUser?.id) {
       users.set(currentUser.id, {
         id: currentUser.id,
         username: currentUser.username,
@@ -187,8 +199,11 @@ export function KeyCharts() {
         display_name: user.display_name,
       })
     }
+    for (const user of agentCustomerOptions ?? []) {
+      users.set(user.id, user)
+    }
     return Array.from(users.values()).sort((a, b) => a.id - b.id)
-  }, [currentUser, userOptionsData])
+  }, [agentCustomerOptions, currentUser, isAgent, userOptionsData])
 
   const selectedUser = useMemo(() => {
     if (!effectiveUserId) return undefined
@@ -198,7 +213,9 @@ export function KeyCharts() {
   const selectedUserLabel =
     selectedUser?.display_name ||
     selectedUser?.username ||
-    `#${effectiveUserId}`
+    (isAgent && effectiveUserId === 0
+      ? t('All assigned customers')
+      : `#${effectiveUserId}`)
 
   const handleUserSelect = useCallback((value: string) => {
     setSelectedUserId(value)
@@ -211,7 +228,7 @@ export function KeyCharts() {
       'dashboard',
       'token-quota',
       statisticsTime.timeRange,
-      isAdmin ? effectiveUserId : 'self',
+      isAdmin ? effectiveUserId : isAgent ? `agent:${effectiveUserId}` : 'self',
     ],
     queryFn: () =>
       isAdmin
@@ -219,7 +236,12 @@ export function KeyCharts() {
             ...statisticsTime.timeRange,
             user_id: effectiveUserId,
           })
-        : getUserQuotaDataByTokens(statisticsTime.timeRange),
+        : isAgent
+          ? getAgentQuotaDataByTokens({
+              ...statisticsTime.timeRange,
+              user_id: effectiveUserId || undefined,
+            })
+          : getUserQuotaDataByTokens(statisticsTime.timeRange),
     select: (res) => (res.success ? res.data : []),
     staleTime: 60_000,
     enabled: !isAdmin || effectiveUserId > 0,
@@ -357,15 +379,16 @@ export function KeyCharts() {
           </TabsList>
         </Tabs>
 
-        {isAdmin && (
+        {(isAdmin || isAgent) && (
           <StatisticsTimeFilterDialog
             state={statisticsTime}
             title={t('API Key Statistics Filters')}
             description={t('Filter API key statistics by custom time range.')}
+            maxRangeDays={isAgent ? 31 : undefined}
           />
         )}
 
-        {isAdmin && (
+        {(isAdmin || isAgent) && (
           <Popover open={userSelectorOpen} onOpenChange={setUserSelectorOpen}>
             <PopoverTrigger
               render={
@@ -392,7 +415,7 @@ export function KeyCharts() {
               onTouchMove={(event) => event.stopPropagation()}
               onPointerDown={(event) => event.stopPropagation()}
             >
-              <Command shouldFilter={false}>
+              <Command shouldFilter={!isAdmin}>
                 <CommandInput
                   placeholder={t('Search customer')}
                   value={userKeyword}
@@ -403,6 +426,20 @@ export function KeyCharts() {
                     {isUsersLoading ? t('Loading...') : t('No results found.')}
                   </CommandEmpty>
                   <CommandGroup>
+                    {isAgent && (
+                      <CommandItem
+                        value={t('All assigned customers')}
+                        onSelect={() => handleUserSelect('')}
+                      >
+                        <Check
+                          className={cn(
+                            'size-4',
+                            effectiveUserId === 0 ? 'opacity-100' : 'opacity-0'
+                          )}
+                        />
+                        <span>{t('All assigned customers')}</span>
+                      </CommandItem>
+                    )}
                     {userOptions.map((user) => {
                       const value = String(user.id)
                       const label =
@@ -445,12 +482,12 @@ export function KeyCharts() {
           </Popover>
         )}
 
-        {(isLoading || isUsersLoading) && (
+        {(isLoading || isUsersLoading || isAgentCustomersLoading) && (
           <Loader2 className='text-muted-foreground size-4 animate-spin' />
         )}
       </div>
 
-      {isAdmin && effectiveUserId > 0 && (
+      {(isAdmin || isAgent) && effectiveUserId > 0 && (
         <div className='text-muted-foreground text-xs'>
           {t('Viewing customer')}: {selectedUserLabel}
         </div>

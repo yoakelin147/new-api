@@ -40,7 +40,7 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip'
 import { SearchableSubjectSelect } from '@/components/searchable-subject-select'
-import { getManagedLogUsers } from '../api'
+import { getAgentLogUsers, getManagedLogUsers } from '../api'
 import {
   LOG_TYPE_ALL_VALUE,
   LOG_TYPE_FILTERS,
@@ -97,12 +97,13 @@ export function CommonLogsFilterBar<TData>(
   const isAdmin = useIsAdmin()
   const userRole = useAuthStore((state) => state.auth.user?.role)
   const isSales = userRole === ROLE.SALES
+  const isAgent = userRole === ROLE.AGENT
   const { sensitiveVisible, setSensitiveVisible, logSubject, setLogSubject } =
     useUsageLogsContext()
   const managedUsersQuery = useQuery({
-    queryKey: ['managed-log-users'],
-    queryFn: getManagedLogUsers,
-    enabled: isSales,
+    queryKey: ['managed-log-users', isAgent ? 'agent' : 'sales'],
+    queryFn: isAgent ? getAgentLogUsers : getManagedLogUsers,
+    enabled: isSales || isAgent,
     refetchOnReconnect: false,
     refetchOnWindowFocus: false,
   })
@@ -260,17 +261,19 @@ export function CommonLogsFilterBar<TData>(
         { value: 'all', label: t('All users') },
         { value: 'self', label: t('My logs') },
       ]
-    : [
-        { value: 'self', label: t('My logs') },
-        { value: 'managed', label: t('All assigned customers') },
-        ...managedUsers.map((user) => ({
-          value: `customer:${user.id}`,
-          label: user.display_name
-            ? `${user.username} (${user.display_name})`
-            : user.username,
-          keywords: `${user.username} ${user.display_name ?? ''} ${user.id}`,
-        })),
-      ]
+    : isSales || isAgent
+      ? [
+          { value: 'self', label: t('My logs') },
+          { value: 'managed', label: t('All assigned customers') },
+          ...managedUsers.map((user) => ({
+            value: `customer:${user.id}`,
+            label: user.display_name
+              ? `${user.username} (${user.display_name})`
+              : user.username,
+            keywords: `${user.username} ${user.display_name ?? ''} ${user.id}`,
+          })),
+        ]
+      : [{ value: 'self', label: t('My logs') }]
   const subjectLabel =
     subjectItems.find((item) => item.value === logSubject)?.label ??
     t('View subject')
@@ -280,9 +283,9 @@ export function CommonLogsFilterBar<TData>(
     queryClient.invalidateQueries({ queryKey: ['logs'] })
     queryClient.invalidateQueries({ queryKey: ['usage-logs-stats'] })
   }
-  const subjectFilter = (isAdmin || isSales) && (
+  const subjectFilter = (isAdmin || isSales || isAgent) && (
     <LogsFilterField>
-      {isSales ? (
+      {isSales || isAgent ? (
         <SearchableSubjectSelect
           value={logSubject}
           options={subjectItems}

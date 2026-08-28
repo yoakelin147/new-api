@@ -20,12 +20,18 @@ import { useQuery } from '@tanstack/react-query'
 import { getRouteApi } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import { useAuthStore } from '@/stores/auth-store'
+import { ROLE } from '@/lib/roles'
 import { formatLogQuota } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { useIsAdmin } from '@/hooks/use-admin'
 import { Skeleton } from '@/components/ui/skeleton'
 import { DataFreshnessIndicator } from '@/components/data-freshness-indicator'
-import { getLogStats, getManagedLogStats, getUserLogStats } from '../api'
+import {
+  getAgentLogStats,
+  getLogStats,
+  getManagedLogStats,
+  getUserLogStats,
+} from '../api'
 import { DEFAULT_LOG_STATS } from '../constants'
 import { buildApiParams } from '../lib/utils'
 import { useUsageLogsContext } from './usage-logs-provider'
@@ -52,6 +58,8 @@ export function CommonLogsStats() {
   const { t } = useTranslation()
   const isAdmin = useIsAdmin()
   const currentUsername = useAuthStore((state) => state.auth.user?.username)
+  const userRole = useAuthStore((state) => state.auth.user?.role)
+  const isAgent = userRole === ROLE.AGENT
   const searchParams = route.useSearch()
   const { sensitiveVisible, logSubject } = useUsageLogsContext()
 
@@ -63,6 +71,7 @@ export function CommonLogsStats() {
     queryKey: [
       'usage-logs-stats',
       isAdmin,
+      isAgent,
       logSubject,
       currentUsername,
       searchParams,
@@ -80,13 +89,20 @@ export function CommonLogsStats() {
 
       const result = isAdmin
         ? await getLogStats(params)
-        : logSubject === 'managed' || logSubject.startsWith('customer:')
-          ? await getManagedLogStats({
+        : isAgent && (logSubject === 'managed' || logSubject.startsWith('customer:'))
+          ? await getAgentLogStats({
               ...params,
               user_id: logSubject.startsWith('customer:')
                 ? Number(logSubject.slice('customer:'.length))
                 : undefined,
             })
+          : logSubject === 'managed' || logSubject.startsWith('customer:')
+            ? await getManagedLogStats({
+                ...params,
+                user_id: logSubject.startsWith('customer:')
+                  ? Number(logSubject.slice('customer:'.length))
+                  : undefined,
+              })
           : await getUserLogStats(params)
 
       return result.success

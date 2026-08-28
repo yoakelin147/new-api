@@ -26,6 +26,7 @@ import type {
 
 export async function getCostStatistics(params: {
   isAdmin: boolean
+  isAgent?: boolean
   page: number
   pageSize: number
   filters: CostStatisticsFilters
@@ -35,6 +36,8 @@ export async function getCostStatistics(params: {
     !params.isAdmin && params.subject !== undefined && params.subject !== 'self'
   const endpoint = params.isAdmin
     ? '/api/cost_statistics/'
+    : params.isAgent && isManaged
+      ? '/api/agent/cost-statistics'
     : isManaged
       ? '/api/cost_statistics/managed'
       : '/api/cost_statistics/self'

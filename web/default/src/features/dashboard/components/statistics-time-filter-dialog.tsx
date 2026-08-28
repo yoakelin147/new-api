@@ -32,6 +32,7 @@ interface StatisticsTimeFilterDialogProps {
   state: StatisticsTimeRangeState
   title: string
   description: string
+  maxRangeDays?: number
 }
 
 export function StatisticsTimeFilterDialog(
@@ -40,11 +41,15 @@ export function StatisticsTimeFilterDialog(
   const { t } = useTranslation()
 
   const handleApply = () => {
-    const error = props.state.applyDraftRange()
+    const error = props.state.applyDraftRange(props.maxRangeDays)
     if (error === 'end_before_start') {
       toast.error(t('End time must be later than start time'))
     } else if (error === 'range_too_long') {
-      toast.error(t('Time range cannot exceed 183 days'))
+      toast.error(
+        props.maxRangeDays === 31
+          ? t('Time range cannot exceed 31 days')
+          : t('Time range cannot exceed 183 days')
+      )
     }
   }
 

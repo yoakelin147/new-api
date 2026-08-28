@@ -31,6 +31,20 @@ func buildMaskedTokenResponses(tokens []*model.Token) []*model.Token {
 	return maskedTokens
 }
 
+func validateAgentCustomerTokenGroup(userID int, group string) error {
+	if group == "" {
+		return nil
+	}
+	user, err := model.GetUserById(userID, false)
+	if err != nil {
+		return err
+	}
+	if user.AgentId != nil && !model.AgentGroupAllowed(user.AgentGroupRatios, group) {
+		return model.ErrAgentGroupDenied
+	}
+	return nil
+}
+
 func GetAllTokens(c *gin.Context) {
 	userId := c.GetInt("id")
 	pageInfo := common.GetPageQuery(c)
@@ -175,6 +189,10 @@ func AddToken(c *gin.Context) {
 		common.ApiErrorI18n(c, i18n.MsgTokenNameTooLong)
 		return
 	}
+	if err := validateAgentCustomerTokenGroup(c.GetInt("id"), token.Group); err != nil {
+		common.ApiError(c, err)
+		return
+	}
 	// 非无限额度时，检查额度值是否超出有效范围
 	if !token.UnlimitedQuota {
 		if token.RemainQuota < 0 {
@@ -258,6 +276,10 @@ func UpdateToken(c *gin.Context) {
 	}
 	if len(token.Name) > 50 {
 		common.ApiErrorI18n(c, i18n.MsgTokenNameTooLong)
+		return
+	}
+	if err := validateAgentCustomerTokenGroup(userId, token.Group); err != nil {
+		common.ApiError(c, err)
 		return
 	}
 	if !token.UnlimitedQuota {

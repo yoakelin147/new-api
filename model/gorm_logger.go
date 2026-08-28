@@ -6,6 +6,7 @@ import (
 	"io"
 	"log"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/QuantumNous/new-api/common"
@@ -74,4 +75,27 @@ func sanitizeDBError(err error) error {
 		return fmt.Errorf("sqlite error %d", sqliteErr.Code())
 	}
 	return err
+}
+
+// IsUsernameDuplicateError identifies a database uniqueness violation for the
+// users.username constraint without exposing driver-specific details to API
+// callers.
+func IsUsernameDuplicateError(err error) bool {
+	if err == nil {
+		return false
+	}
+	var mysqlErr *mysql.MySQLError
+	if errors.As(err, &mysqlErr) {
+		return mysqlErr.Number == 1062 && strings.Contains(strings.ToLower(mysqlErr.Message), "username")
+	}
+	var postgresErr *pgconn.PgError
+	if errors.As(err, &postgresErr) {
+		return postgresErr.Code == "23505" && strings.Contains(strings.ToLower(postgresErr.ConstraintName), "username")
+	}
+	var sqliteErr *sqlitedriver.Error
+	if errors.As(err, &sqliteErr) {
+		return sqliteErr.Code() == 2067 && strings.Contains(strings.ToLower(err.Error()), "username")
+	}
+	message := strings.ToLower(err.Error())
+	return strings.Contains(message, "duplicate") && strings.Contains(message, "username")
 }

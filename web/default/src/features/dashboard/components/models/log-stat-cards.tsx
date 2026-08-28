@@ -17,6 +17,8 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
 import { useAuthStore } from '@/stores/auth-store'
 import { formatNumber, formatQuota, formatTokens } from '@/lib/format'
 import { ROLE } from '@/lib/roles'
@@ -40,6 +42,7 @@ interface LogStatCardsProps {
 }
 
 export function LogStatCards(props: LogStatCardsProps) {
+  const { t } = useTranslation()
   const statCardsConfig = useModelStatCardsConfig()
   const user = useAuthStore((state) => state.auth.user)
   const dataScope =
@@ -47,7 +50,9 @@ export function LogStatCards(props: LogStatCardsProps) {
       ? 'admin'
       : user?.role === ROLE.SALES
         ? 'managed'
-        : 'self'
+        : user?.role === ROLE.AGENT
+          ? 'agent'
+          : 'self'
   const [stats, setStats] = useState<{
     totalQuota: number
     totalCount: number
@@ -79,6 +84,13 @@ export function LogStatCards(props: LogStatCardsProps) {
     getUserQuotaDates(buildQueryParams(timeRange, filters), dataScope)
       .then((res) => {
         if (abortController.signal.aborted) return
+        if (!res.success) {
+          toast.error(res.message || t('Request failed'))
+          setStats(null)
+          setError(true)
+          onDataUpdate?.([], false)
+          return
+        }
         const data = res?.data || []
         setStats(calculateDashboardStats(data))
         onDataUpdate?.(data, false)
@@ -98,7 +110,7 @@ export function LogStatCards(props: LogStatCardsProps) {
     return () => {
       abortController.abort()
     }
-  }, [dataScope, filters, onDataUpdate])
+  }, [dataScope, filters, onDataUpdate, t])
 
   const adaptedStats = {
     rpm: stats?.totalCount ?? 0,

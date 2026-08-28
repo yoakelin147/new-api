@@ -190,12 +190,13 @@ const (
 	RoleGuestUser  = 0
 	RoleCommonUser = 1
 	RoleSalesUser  = 5
+	RoleAgentUser  = 6
 	RoleAdminUser  = 10
 	RoleRootUser   = 100
 )
 
 func IsValidateRole(role int) bool {
-	return role == RoleGuestUser || role == RoleCommonUser || role == RoleSalesUser || role == RoleAdminUser || role == RoleRootUser
+	return role == RoleGuestUser || role == RoleCommonUser || role == RoleSalesUser || role == RoleAgentUser || role == RoleAdminUser || role == RoleRootUser
 }
 
 var (

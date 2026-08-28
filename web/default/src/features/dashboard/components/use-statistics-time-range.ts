@@ -67,15 +67,21 @@ export function useStatisticsTimeRange() {
     [timeRange]
   )
 
-  const applyDraftRange = useCallback(() => {
-    const error = validateStatisticsTimeRange(draftRange)
-    if (error) return error
+  const applyDraftRange = useCallback(
+    (maxRangeDays?: number) => {
+      const error = validateStatisticsTimeRange(
+        draftRange,
+        maxRangeDays ? maxRangeDays * 24 * 60 * 60 : undefined
+      )
+      if (error) return error
 
-    setTimeRange(draftRange)
-    setSelectedRange(null)
-    setFilterOpen(false)
-    return null
-  }, [draftRange])
+      setTimeRange(draftRange)
+      setSelectedRange(null)
+      setFilterOpen(false)
+      return null
+    },
+    [draftRange]
+  )
 
   const resetTimeRange = useCallback(() => {
     const days = getDefaultDays(timeGranularity)

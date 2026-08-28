@@ -15,13 +15,19 @@ import (
 
 // UserBase struct remains the same as it represents the cached data structure
 type UserBase struct {
-	Id       int    `json:"id"`
-	Group    string `json:"group"`
-	Email    string `json:"email"`
-	Quota    int    `json:"quota"`
-	Status   int    `json:"status"`
-	Username string `json:"username"`
-	Setting  string `json:"setting"`
+	Id                 int     `json:"id"`
+	Role               int     `json:"role"`
+	Group              string  `json:"group"`
+	Email              string  `json:"email"`
+	Quota              int     `json:"quota"`
+	Status             int     `json:"status"`
+	Username           string  `json:"username"`
+	Setting            string  `json:"setting"`
+	AgentId            *int    `json:"agent_id,omitempty"`
+	AgentRatio         float64 `json:"agent_ratio"`
+	AgentGroupRatios   string  `json:"agent_group_ratios"`
+	AgentPricingLoaded bool    `json:"agent_pricing_loaded"`
+	AgentBalanceLoaded bool    `json:"agent_balance_loaded"`
 }
 
 func (user *UserBase) WriteContext(c *gin.Context) {
@@ -31,6 +37,9 @@ func (user *UserBase) WriteContext(c *gin.Context) {
 	common.SetContextKey(c, constant.ContextKeyUserEmail, user.Email)
 	common.SetContextKey(c, constant.ContextKeyUserName, user.Username)
 	common.SetContextKey(c, constant.ContextKeyUserSetting, user.GetSetting())
+	common.SetContextKey(c, constant.ContextKeyAgentId, user.AgentId)
+	common.SetContextKey(c, constant.ContextKeyAgentRatio, user.AgentRatio)
+	common.SetContextKey(c, constant.ContextKeyAgentGroupRatios, user.AgentGroupRatios)
 }
 
 func (user *UserBase) GetSetting() dto.UserSetting {
@@ -106,13 +115,19 @@ func GetUserCache(userId int) (userCache *UserBase, err error) {
 
 	// Create cache object from user data
 	userCache = &UserBase{
-		Id:       user.Id,
-		Group:    user.Group,
-		Quota:    user.Quota,
-		Status:   user.Status,
-		Username: user.Username,
-		Setting:  user.Setting,
-		Email:    user.Email,
+		Id:                 user.Id,
+		Role:               user.Role,
+		Group:              user.Group,
+		Quota:              user.Quota,
+		Status:             user.Status,
+		Username:           user.Username,
+		Setting:            user.Setting,
+		Email:              user.Email,
+		AgentId:            user.AgentId,
+		AgentRatio:         user.AgentRatio,
+		AgentGroupRatios:   user.AgentGroupRatios,
+		AgentPricingLoaded: true,
+		AgentBalanceLoaded: true,
 	}
 
 	return userCache, nil
@@ -127,6 +142,9 @@ func cacheGetUserBase(userId int) (*UserBase, error) {
 	err := common.RedisHGetObj(getUserCacheKey(userId), &userCache)
 	if err != nil {
 		return nil, err
+	}
+	if !userCache.AgentPricingLoaded || !userCache.AgentBalanceLoaded {
+		return nil, fmt.Errorf("cached user pricing schema is stale")
 	}
 	return &userCache, nil
 }

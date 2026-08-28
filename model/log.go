@@ -231,6 +231,12 @@ func RecordLoginLog(userId int, username string, content string, ip string, acti
 // auditInfo 存放路由/方法/结果等中间件兜底信息（写入 Other.audit_info，普通用户查询时剥离）。
 func RecordOperationAuditLog(logUserId int, content string, ip string, action string, params map[string]interface{}, adminInfo map[string]interface{}, auditInfo map[string]interface{}) {
 	username, _ := GetUsernameById(logUserId, false)
+	RecordOperationAuditLogWithUsername(logUserId, username, content, ip, action, params, adminInfo, auditInfo)
+}
+
+// RecordOperationAuditLogWithUsername 记录管理审计日志，但使用调用方已经保存的用户名。
+// 删除用户后目标记录已不存在时，仍可用删除前快照把审计日志归档到原用户名。
+func RecordOperationAuditLogWithUsername(logUserId int, username string, content string, ip string, action string, params map[string]interface{}, adminInfo map[string]interface{}, auditInfo map[string]interface{}) {
 	other := map[string]interface{}{
 		"op": buildOpField(action, params),
 	}

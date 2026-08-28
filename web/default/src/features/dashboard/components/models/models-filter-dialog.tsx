@@ -20,6 +20,7 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Filter, RotateCcw, Calendar, Search } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
 import { useAuthStore } from '@/stores/auth-store'
 import { ROLE } from '@/lib/roles'
 import { getRollingDateRange, type TimeGranularity } from '@/lib/time'
@@ -51,7 +52,7 @@ import type {
   DashboardChartPreferences,
   DashboardFilters,
 } from '@/features/dashboard/types'
-import { getManagedLogUsers } from '@/features/usage-logs/api'
+import { getAgentLogUsers, getManagedLogUsers } from '@/features/usage-logs/api'
 
 interface ModelsFilterProps {
   preferences: DashboardChartPreferences
@@ -80,10 +81,11 @@ export function ModelsFilter(props: ModelsFilterProps) {
   const user = useAuthStore((state) => state.auth.user)
   const isAdmin = Boolean(user?.role && user.role >= ROLE.ADMIN)
   const isSales = user?.role === ROLE.SALES
+  const isAgent = user?.role === ROLE.AGENT
   const managedUsersQuery = useQuery({
-    queryKey: ['managed-log-users'],
-    queryFn: getManagedLogUsers,
-    enabled: isSales,
+    queryKey: ['managed-log-users', isAgent ? 'agent' : 'sales'],
+    queryFn: isAgent ? getAgentLogUsers : getManagedLogUsers,
+    enabled: isSales || isAgent,
   })
 
   const [open, setOpen] = useState(false)
@@ -105,6 +107,16 @@ export function ModelsFilter(props: ModelsFilterProps) {
   }
 
   const handleApply = () => {
+    if (
+      isAgent &&
+      filters.start_timestamp &&
+      filters.end_timestamp &&
+      filters.end_timestamp.getTime() - filters.start_timestamp.getTime() >
+        31 * 24 * 60 * 60 * 1000
+    ) {
+      toast.error(t('Time range cannot exceed 31 days'))
+      return
+    }
     props.onFilterChange(
       cleanFilters(
         filters as unknown as Record<string, unknown>
@@ -173,7 +185,7 @@ export function ModelsFilter(props: ModelsFilterProps) {
       }
       title={t('Model Analytics Filters')}
       description={
-        isSales
+        isSales || isAgent
           ? t(
               'Filter model analytics by time range and assigned customer. All assigned customers are included by default.'
             )
@@ -298,7 +310,7 @@ export function ModelsFilter(props: ModelsFilterProps) {
             </>
           )}
 
-          {isSales && (
+          {(isSales || isAgent) && (
             <>
               <SectionDivider label={t('Customer Scope')} />
 

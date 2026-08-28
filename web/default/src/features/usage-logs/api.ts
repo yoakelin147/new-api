@@ -91,10 +91,21 @@ export const getManagedLogs = (params: GetLogsParams = {}) =>
 export const getManagedLogStats = (params: GetLogStatsParams = {}) =>
   fetchLogStats('/api/log/managed', params, true)
 
+export const getAgentLogs = (params: GetLogsParams = {}) =>
+  fetchLogs('/api/agent/logs', params, true)
+
+export const getAgentLogStats = (params: GetLogStatsParams = {}) =>
+  fetchLogStats('/api/agent/logs', params, true)
+
 export async function getManagedLogUsers(): Promise<
   ApiResponse<ManagedLogUser[]>
 > {
   const res = await api.get('/api/user/managed')
+  return res.data
+}
+
+export async function getAgentLogUsers(): Promise<ApiResponse<ManagedLogUser[]>> {
+  const res = await api.get('/api/agent/customer-options')
   return res.data
 }
 

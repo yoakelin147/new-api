@@ -79,6 +79,20 @@ func TestSalesAuthAllowsOnlySalesRole(t *testing.T) {
 	require.Contains(t, demotedRecorder.Body.String(), `"success":false`)
 }
 
+func TestAgentAuthAllowsOnlyAgentRole(t *testing.T) {
+	agentRecorder := performRoleAuthRequest(t, common.RoleAgentUser, common.RoleAgentUser, AgentAuth)
+	require.Contains(t, agentRecorder.Body.String(), `"success":true`)
+
+	commonUserRecorder := performRoleAuthRequest(t, common.RoleCommonUser, common.RoleCommonUser, AgentAuth)
+	require.Contains(t, commonUserRecorder.Body.String(), `"success":false`)
+
+	adminRecorder := performRoleAuthRequest(t, common.RoleAdminUser, common.RoleAdminUser, AgentAuth)
+	require.Contains(t, adminRecorder.Body.String(), `"success":false`)
+
+	demotedRecorder := performRoleAuthRequest(t, common.RoleAgentUser, common.RoleCommonUser, AgentAuth)
+	require.Contains(t, demotedRecorder.Body.String(), `"success":false`)
+}
+
 func TestAdministrativeAuthRejectsStaleElevatedSession(t *testing.T) {
 	adminRecorder := performRoleAuthRequest(t, common.RoleAdminUser, common.RoleAdminUser, AdminAuth)
 	require.Contains(t, adminRecorder.Body.String(), `"success":true`)

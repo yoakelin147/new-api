@@ -308,4 +308,12 @@ func TestGetQuotaDataGroupByUserToken(t *testing.T) {
 	filteredRows, err := GetQuotaDataGroupByUserToken(7, 3600, 7200+3599)
 	require.NoError(t, err)
 	assert.Equal(t, expected[:2], filteredRows)
+
+	multipleRows, err := GetQuotaDataGroupByUserTokens([]int{7}, 3600, 7200+3599)
+	require.NoError(t, err)
+	assert.Equal(t, expected[:2], multipleRows)
+
+	emptyRows, err := GetQuotaDataGroupByUserTokens([]int{}, 3600, 7200+3599)
+	require.NoError(t, err)
+	assert.Empty(t, emptyRows)
 }

@@ -1,29 +1,31 @@
-# Frontend Development - Backend built from local source
+# 本地代理商子账号功能测试环境（完整前后端）
 #
-# Usage:
-#   1. docker compose -f docker-compose.dev.yml up -d
-#   2. cd web && bun install && bun run dev
-#   3. Open http://localhost:3001 (Rsbuild dev server, API auto-proxied to :3000)
+# 一键启动：
+#   docker compose -f docker-compose.dev.yml up -d --build
 #
-# Rebuild backend after Go code changes:
-#   docker compose -f docker-compose.dev.yml up -d --build new-api
+# 访问地址：http://localhost:3001
+# 该 Compose 文件使用独立的项目名、卷、网络和容器，不会复用默认环境的 3000 端口或数据库。
 #
-# Stop:
+# 代码或前端修改后重新构建：
+#   docker compose -f docker-compose.dev.yml up -d --build
+#
+# 停止测试环境：
 #   docker compose -f docker-compose.dev.yml down
 #
-# Reset data:
+# 重置测试数据库和 Redis（仅删除本测试项目的数据卷）：
 #   docker compose -f docker-compose.dev.yml down -v
+
+name: new-api-agent-test
 
 services:
   new-api:
     build:
       context: .
-      dockerfile: Dockerfile.dev
-    image: new-api-dev:local
-    container_name: new-api-dev
+      dockerfile: Dockerfile
+    image: new-api-agent-test:local
     restart: unless-stopped
     ports:
-      - "3000:3000"
+      - "3001:3000"
     volumes:
       - dev_data:/data
     environment:
@@ -43,15 +45,13 @@ services:
       - dev-network
 
   redis:
-    image: redis:7-alpine
-    container_name: new-api-dev-redis
+    image: redis:latest
     restart: unless-stopped
     networks:
       - dev-network
 
   postgres:
-    image: postgres:15-alpine
-    container_name: new-api-dev-pg
+    image: postgres:15
     restart: unless-stopped
     environment:
       POSTGRES_USER: root

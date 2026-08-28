@@ -162,6 +162,38 @@ func SetApiRouter(router *gin.Engine) {
 			salesRoute.POST("/:id/customers/remove", controller.RemoveSalesCustomers)
 		}
 
+		agentRoute := apiRouter.Group("/agent")
+		agentRoute.Use(middleware.AgentAuth())
+		{
+			agentRoute.GET("/profile", controller.GetAgentProfile)
+			agentRoute.GET("/customers", controller.GetAgentCustomers)
+			agentRoute.POST("/customers", middleware.CriticalRateLimit(), controller.CreateAgentCustomer)
+			agentRoute.GET("/customers/:id", controller.GetAgentCustomer)
+			agentRoute.PUT("/customers/:id", controller.UpdateAgentCustomer)
+			agentRoute.DELETE("/customers/:id", controller.DeleteAgentCustomer)
+			agentRoute.POST("/customers/:id/quota", middleware.CriticalRateLimit(), controller.TransferAgentCustomerQuota)
+			agentRoute.GET("/ledger", controller.GetAgentLedger)
+			agentRoute.GET("/statistics", controller.GetAgentStatistics)
+			agentRoute.GET("/customer-options", controller.GetAgentCustomerOptions)
+			agentRoute.GET("/logs", controller.GetAgentCustomerLogs)
+			agentRoute.GET("/logs/stat", controller.GetAgentCustomerLogsStat)
+			agentRoute.GET("/cost-statistics", controller.GetAgentCustomerCostStatistics)
+			agentRoute.GET("/data", controller.GetAgentQuotaDates)
+			agentRoute.GET("/data/tokens", controller.GetAgentTokenQuotaDates)
+		}
+
+		agentAdminRoute := apiRouter.Group("/agent/admin")
+		agentAdminRoute.Use(middleware.AdminAuth())
+		{
+			agentAdminRoute.GET("/", controller.AdminListAgents)
+			agentAdminRoute.GET("/groups", controller.AdminListAgentGroups)
+			agentAdminRoute.GET("/:id/customers", controller.AdminListAgentCustomers)
+			agentAdminRoute.GET("/:id/customers/:customer_id", controller.AdminGetAgentCustomer)
+			agentAdminRoute.PUT("/:id/customers/:customer_id", controller.AdminUpdateAgentCustomer)
+			agentAdminRoute.DELETE("/:id/customers/:customer_id", controller.AdminDeleteAgentCustomer)
+			agentAdminRoute.PUT("/:id", controller.AdminUpdateAgent)
+		}
+
 		// Subscription billing (plans, purchase, admin management)
 		subscriptionRoute := apiRouter.Group("/subscription")
 		subscriptionRoute.Use(middleware.UserAuth())

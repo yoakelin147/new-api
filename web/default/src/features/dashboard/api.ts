@@ -17,6 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { api } from '@/lib/api'
+import { getAgentTokenDashboardData } from '@/features/agent/api'
 import type {
   QuotaDataItem,
   TokenCacheHitGroupStatItem,
@@ -43,19 +44,46 @@ export async function getUserQuotaDates(
     username?: string
     user_id?: number
   },
-  scope: 'self' | 'admin' | 'managed' = 'self'
+  scope: 'self' | 'admin' | 'managed' | 'agent' = 'self'
 ) {
   const endpoint =
     scope === 'admin'
       ? '/api/data'
       : scope === 'managed'
         ? '/api/data/managed'
-        : '/api/data/self'
-  const res = await api.get<{ success: boolean; data: QuotaDataItem[] }>(
-    endpoint,
-    { params }
-  )
+        : scope === 'agent'
+          ? '/api/agent/data'
+          : '/api/data/self'
+  const res = await api.get<{
+    success: boolean
+    message?: string
+    data: QuotaDataItem[]
+  }>(endpoint, { params })
   return res.data
+}
+
+export async function getAgentQuotaDataByTokens(params: {
+  start_timestamp: number
+  end_timestamp: number
+  user_id?: number
+}): Promise<{
+  success: boolean
+  message?: string
+  data: QuotaDataItem[]
+}> {
+  const response = await getAgentTokenDashboardData(params)
+  return {
+    success: response.success,
+    message: response.message,
+    data: (response.data ?? []).map(
+      (item): QuotaDataItem => ({
+        ...item,
+        token_name: item.username
+          ? `${item.username} / ${item.token_name || `#${item.token_id || 0}`}`
+          : item.token_name,
+      })
+    ),
+  }
 }
 
 // ----------------------------------------------------------------------------

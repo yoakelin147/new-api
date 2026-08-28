@@ -50,129 +50,154 @@ import { type SidebarData } from '@/components/layout/types'
 export function useSidebarData(): SidebarData {
   const { t } = useTranslation()
   const userRole = useAuthStore((state) => state.auth.user?.role)
+  const isAgent = userRole === ROLE.AGENT
+
+  const navGroups: SidebarData['navGroups'] = [
+    {
+      id: 'chat',
+      title: t('Chat'),
+      items: [
+        {
+          title: t('Playground'),
+          url: '/playground',
+          icon: FlaskConical,
+        },
+        {
+          title: t('Chat'),
+          icon: MessageSquare,
+          type: 'chat-presets',
+        },
+      ],
+    },
+    {
+      id: 'general',
+      title: t('General'),
+      items: [
+        {
+          title: t('Overview'),
+          url: '/dashboard/overview',
+          icon: Activity,
+        },
+        {
+          title: t('Dashboard'),
+          url: '/dashboard/models',
+          icon: LayoutDashboard,
+        },
+        ...(!isAgent
+          ? [
+              {
+                title: t('API Keys'),
+                url: '/keys',
+                icon: Key,
+              },
+            ]
+          : []),
+        {
+          title: t('Usage Logs'),
+          url: '/usage-logs/common',
+          icon: FileText,
+        },
+        {
+          title: t('Cost Statistics'),
+          url: '/cost-statistics',
+          icon: CircleDollarSign,
+        },
+        ...(!isAgent
+          ? [
+              {
+                title: t('Task Logs'),
+                url: '/usage-logs/task',
+                activeUrls: ['/usage-logs/drawing'],
+                configUrls: ['/usage-logs/drawing', '/usage-logs/task'],
+                icon: ListTodo,
+              },
+            ]
+          : []),
+      ],
+    },
+    {
+      id: 'agent',
+      title: t('Agent'),
+      items: isAgent
+        ? [{ title: t('Agent Center'), url: '/agent', icon: Users }]
+        : [],
+    },
+    {
+      id: 'personal',
+      title: t('Personal'),
+      items: [
+        {
+          title: t('Wallet'),
+          url: '/wallet',
+          icon: Wallet,
+        },
+        {
+          title: t('Profile'),
+          url: '/profile',
+          icon: User,
+        },
+      ],
+    },
+    {
+      id: 'admin',
+      title: t('Admin'),
+      items: [
+        {
+          title: t('Channels'),
+          url: '/channels',
+          icon: Radio,
+        },
+        {
+          title: t('Profit Statistics'),
+          url: '/profit-statistics',
+          icon: TrendingUp,
+        },
+        {
+          title: t('Health Monitoring'),
+          url: '/health-statistics',
+          icon: HeartPulse,
+        },
+        {
+          title: t('Models'),
+          url: '/models/metadata',
+          icon: Box,
+        },
+        {
+          title: t('Users'),
+          url: '/users',
+          icon: Users,
+        },
+        {
+          title: t('Redemption Codes'),
+          url: '/redemption-codes',
+          icon: Ticket,
+        },
+        {
+          title: t('Subscription Management'),
+          url: '/subscriptions',
+          icon: CreditCard,
+        },
+        {
+          title: t('Agent Management'),
+          url: '/system-settings/permissions/agents',
+          icon: Users,
+        },
+        {
+          title: t('System Settings'),
+          url:
+            userRole === ROLE.ADMIN
+              ? '/system-settings/permissions/sales'
+              : '/system-settings/site',
+          activeUrls: ['/system-settings'],
+          icon: Settings,
+        },
+      ],
+    },
+  ]
 
   return {
-    navGroups: [
-      {
-        id: 'chat',
-        title: t('Chat'),
-        items: [
-          {
-            title: t('Playground'),
-            url: '/playground',
-            icon: FlaskConical,
-          },
-          {
-            title: t('Chat'),
-            icon: MessageSquare,
-            type: 'chat-presets',
-          },
-        ],
-      },
-      {
-        id: 'general',
-        title: t('General'),
-        items: [
-          {
-            title: t('Overview'),
-            url: '/dashboard/overview',
-            icon: Activity,
-          },
-          {
-            title: t('Dashboard'),
-            url: '/dashboard/models',
-            icon: LayoutDashboard,
-          },
-          {
-            title: t('API Keys'),
-            url: '/keys',
-            icon: Key,
-          },
-          {
-            title: t('Usage Logs'),
-            url: '/usage-logs/common',
-            icon: FileText,
-          },
-          {
-            title: t('Cost Statistics'),
-            url: '/cost-statistics',
-            icon: CircleDollarSign,
-          },
-          {
-            title: t('Task Logs'),
-            url: '/usage-logs/task',
-            activeUrls: ['/usage-logs/drawing'],
-            configUrls: ['/usage-logs/drawing', '/usage-logs/task'],
-            icon: ListTodo,
-          },
-        ],
-      },
-      {
-        id: 'personal',
-        title: t('Personal'),
-        items: [
-          {
-            title: t('Wallet'),
-            url: '/wallet',
-            icon: Wallet,
-          },
-          {
-            title: t('Profile'),
-            url: '/profile',
-            icon: User,
-          },
-        ],
-      },
-      {
-        id: 'admin',
-        title: t('Admin'),
-        items: [
-          {
-            title: t('Channels'),
-            url: '/channels',
-            icon: Radio,
-          },
-          {
-            title: t('Profit Statistics'),
-            url: '/profit-statistics',
-            icon: TrendingUp,
-          },
-          {
-            title: t('Health Monitoring'),
-            url: '/health-statistics',
-            icon: HeartPulse,
-          },
-          {
-            title: t('Models'),
-            url: '/models/metadata',
-            icon: Box,
-          },
-          {
-            title: t('Users'),
-            url: '/users',
-            icon: Users,
-          },
-          {
-            title: t('Redemption Codes'),
-            url: '/redemption-codes',
-            icon: Ticket,
-          },
-          {
-            title: t('Subscription Management'),
-            url: '/subscriptions',
-            icon: CreditCard,
-          },
-          {
-            title: t('System Settings'),
-            url:
-              userRole === ROLE.ADMIN
-                ? '/system-settings/permissions/sales'
-                : '/system-settings/site',
-            activeUrls: ['/system-settings'],
-            icon: Settings,
-          },
-        ],
-      },
-    ],
+    navGroups: isAgent
+      ? navGroups.filter((group) => group.id !== 'admin')
+      : navGroups,
   }
 }

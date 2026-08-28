@@ -50,20 +50,36 @@ type User struct {
 	LinuxDOId        string         `json:"linux_do_id" gorm:"column:linux_do_id;index"`
 	Setting          string         `json:"setting" gorm:"type:text;column:setting"`
 	Remark           string         `json:"remark,omitempty" gorm:"type:varchar(255)" validate:"max=255"`
-	StripeCustomer   string         `json:"stripe_customer" gorm:"type:varchar(64);column:stripe_customer;index"`
-	CreatedAt        int64          `json:"created_at" gorm:"autoCreateTime;column:created_at"`
-	LastLoginAt      int64          `json:"last_login_at" gorm:"default:0;column:last_login_at"`
+	// AgentId records the owning agent for a customer. NULL preserves legacy users.
+	AgentId *int `json:"agent_id,omitempty" gorm:"column:agent_id;index"`
+	// AgentRatio is the customer billing multiplier; 1 keeps the legacy price path unchanged.
+	AgentRatio float64 `json:"agent_ratio" gorm:"column:agent_ratio;default:1"`
+	// AgentMinRatio is only meaningful for agent users and is the lowest customer multiplier they may set.
+	AgentMinRatio float64 `json:"agent_min_ratio" gorm:"column:agent_min_ratio;default:1"`
+	// AgentGroupRatios stores versioned per-group pricing and hidden-group grants.
+	AgentGroupRatios string `json:"-" gorm:"type:text;column:agent_group_ratios"`
+	AgentUsername    string `json:"agent_username,omitempty" gorm:"-"`
+	AgentDisplayName string `json:"agent_display_name,omitempty" gorm:"-"`
+	StripeCustomer   string `json:"stripe_customer" gorm:"type:varchar(64);column:stripe_customer;index"`
+	CreatedAt        int64  `json:"created_at" gorm:"autoCreateTime;column:created_at"`
+	LastLoginAt      int64  `json:"last_login_at" gorm:"default:0;column:last_login_at"`
 }
 
 func (user *User) ToBaseUser() *UserBase {
 	cache := &UserBase{
-		Id:       user.Id,
-		Group:    user.Group,
-		Quota:    user.Quota,
-		Status:   user.Status,
-		Username: user.Username,
-		Setting:  user.Setting,
-		Email:    user.Email,
+		Id:                 user.Id,
+		Role:               user.Role,
+		Group:              user.Group,
+		Quota:              user.Quota,
+		Status:             user.Status,
+		Username:           user.Username,
+		Setting:            user.Setting,
+		Email:              user.Email,
+		AgentId:            user.AgentId,
+		AgentRatio:         user.AgentRatio,
+		AgentGroupRatios:   user.AgentGroupRatios,
+		AgentPricingLoaded: true,
+		AgentBalanceLoaded: true,
 	}
 	return cache
 }
@@ -237,6 +253,9 @@ func GetAllUsers(pageInfo *common.PageInfo) (users []*User, total int64, err err
 	if err = tx.Commit().Error; err != nil {
 		return nil, 0, err
 	}
+	if err = enrichAgentInfo(users); err != nil {
+		return nil, 0, err
+	}
 
 	return users, total, nil
 }
@@ -305,8 +324,49 @@ func SearchUsers(keyword string, group string, role *int, status *int, startIdx 
 	if err = tx.Commit().Error; err != nil {
 		return nil, 0, err
 	}
+	if err = enrichAgentInfo(users); err != nil {
+		return nil, 0, err
+	}
 
 	return users, total, nil
+}
+
+// enrichAgentInfo adds display-only ownership metadata to administrator user lists.
+// Ownership remains sourced from users.agent_id; this does not alter the database schema.
+func enrichAgentInfo(users []*User) error {
+	ids := make([]int, 0)
+	seen := make(map[int]struct{})
+	for _, user := range users {
+		if user.AgentId == nil {
+			continue
+		}
+		if _, ok := seen[*user.AgentId]; ok {
+			continue
+		}
+		seen[*user.AgentId] = struct{}{}
+		ids = append(ids, *user.AgentId)
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	var agents []User
+	if err := DB.Select("id", "username", "display_name").Where("id IN ? AND role = ?", ids, common.RoleAgentUser).Find(&agents).Error; err != nil {
+		return err
+	}
+	byID := make(map[int]User, len(agents))
+	for _, agent := range agents {
+		byID[agent.Id] = agent
+	}
+	for _, user := range users {
+		if user.AgentId == nil {
+			continue
+		}
+		if agent, ok := byID[*user.AgentId]; ok {
+			user.AgentUsername = agent.Username
+			user.AgentDisplayName = agent.DisplayName
+		}
+	}
+	return nil
 }
 
 func GetUserById(id int, selectAll bool) (*User, error) {
@@ -346,6 +406,9 @@ func HardDeleteUserById(id int) error {
 	}
 	var tokens []Token
 	err := DB.Transaction(func(tx *gorm.DB) error {
+		if err := validateAgentUserDeletion(tx, id); err != nil {
+			return err
+		}
 		if common.RedisEnabled {
 			if err := tx.Unscoped().Select("id", commonKeyCol).Where("user_id = ?", id).Find(&tokens).Error; err != nil {
 				return err
@@ -571,6 +634,9 @@ func (user *User) Update(updatePassword bool) error {
 		"aff_count",
 		"aff_quota",
 		"aff_history",
+		"agent_id",
+		"agent_ratio",
+		"agent_min_ratio",
 	).Updates(newUser).Error; err != nil {
 		return err
 	}
@@ -583,15 +649,29 @@ func (user *User) Update(updatePassword bool) error {
 // involving that user in the same transaction.
 func (user *User) UpdateRole(role int) error {
 	err := DB.Transaction(func(tx *gorm.DB) error {
+		var current User
+		if err := tx.Select("id", "role", "agent_id", "quota").First(&current, user.Id).Error; err != nil {
+			return err
+		}
+		if err := validateAgentRoleChange(tx, &current, role); err != nil {
+			return err
+		}
 		if err := DeleteManagedUserRelations(tx, user.Id); err != nil {
 			return err
 		}
-		return tx.Model(&User{}).Where("id = ?", user.Id).Update("role", role).Error
+		updates := map[string]interface{}{"role": role}
+		if role != common.RoleCommonUser {
+			updates["agent_id"] = nil
+		}
+		return tx.Model(&User{}).Where("id = ?", user.Id).Updates(updates).Error
 	})
 	if err != nil {
 		return err
 	}
 	user.Role = role
+	if role != common.RoleCommonUser {
+		user.AgentId = nil
+	}
 	return updateUserCache(*user)
 }
 
@@ -609,6 +689,9 @@ func (user *User) Edit(updatePassword bool) error {
 	err = DB.Transaction(func(tx *gorm.DB) error {
 		var currentUser User
 		if err := tx.First(&currentUser, newUser.Id).Error; err != nil {
+			return err
+		}
+		if err := validateAgentRoleChange(tx, &currentUser, newUser.Role); err != nil {
 			return err
 		}
 
@@ -678,6 +761,9 @@ func (user *User) Delete() error {
 		return errors.New("id 为空！")
 	}
 	if err := DB.Transaction(func(tx *gorm.DB) error {
+		if err := validateAgentUserDeletion(tx, user.Id); err != nil {
+			return err
+		}
 		if err := DeleteManagedUserRelations(tx, user.Id); err != nil {
 			return err
 		}
@@ -1000,6 +1086,13 @@ func IncreaseUserQuota(id int, quota int, db bool) (err error) {
 		}
 	})
 	if !db && common.BatchUpdateEnabled {
+		immediate, err := userQuotaRequiresImmediatePersistence(id)
+		if err != nil {
+			return err
+		}
+		if immediate {
+			return increaseUserQuota(id, quota)
+		}
 		addNewRecord(BatchUpdateTypeUserQuota, id, quota)
 		return nil
 	}
@@ -1025,10 +1118,28 @@ func DecreaseUserQuota(id int, quota int, db bool) (err error) {
 		}
 	})
 	if !db && common.BatchUpdateEnabled {
+		immediate, err := userQuotaRequiresImmediatePersistence(id)
+		if err != nil {
+			return err
+		}
+		if immediate {
+			return decreaseUserQuota(id, quota)
+		}
 		addNewRecord(BatchUpdateTypeUserQuota, id, -quota)
 		return nil
 	}
 	return decreaseUserQuota(id, quota)
+}
+
+// userQuotaRequiresImmediatePersistence keeps balances involved in agent
+// transfers out of the process-local batch store. This makes their database
+// balance authoritative even when requests are distributed across instances.
+func userQuotaRequiresImmediatePersistence(id int) (bool, error) {
+	user, err := GetUserCache(id)
+	if err != nil {
+		return false, err
+	}
+	return user.AgentId != nil || user.Role == common.RoleAgentUser, nil
 }
 
 func decreaseUserQuota(id int, quota int) (err error) {

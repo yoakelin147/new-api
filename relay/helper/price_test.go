@@ -10,6 +10,7 @@ import (
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/setting/billing_setting"
 	"github.com/QuantumNous/new-api/setting/config"
+	"github.com/QuantumNous/new-api/setting/ratio_setting"
 	"github.com/QuantumNous/new-api/types"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
@@ -59,4 +60,22 @@ func TestModelPriceHelperTieredUsesPreloadedRequestInput(t *testing.T) {
 	require.Equal(t, "stream", info.TieredBillingSnapshot.EstimatedTier)
 	require.Equal(t, billing_setting.BillingModeTieredExpr, info.TieredBillingSnapshot.BillingMode)
 	require.Equal(t, common.QuotaPerUnit, info.TieredBillingSnapshot.QuotaPerUnit)
+}
+
+func TestHandleGroupRatioUsesAgentCustomerAbsoluteGroupRatio(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
+	baseRatio := ratio_setting.GetGroupRatio("default")
+
+	legacy := HandleGroupRatio(ctx, &relaycommon.RelayInfo{UserGroup: "default", UsingGroup: "default"})
+	agentID := 7
+	agentCustomer := HandleGroupRatio(ctx, &relaycommon.RelayInfo{
+		UserGroup:        "default",
+		UsingGroup:       "default",
+		AgentId:          &agentID,
+		AgentGroupRatios: `{"default":0.65}`,
+	})
+
+	require.Equal(t, baseRatio, legacy.GroupRatio)
+	require.Equal(t, 0.65, agentCustomer.GroupRatio)
 }

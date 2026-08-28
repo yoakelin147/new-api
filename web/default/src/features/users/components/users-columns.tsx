@@ -268,6 +268,31 @@ export function useUsersColumns(): ColumnDef<User>[] {
       size: 120,
     },
     {
+      id: 'agent_owner',
+      header: t('Agent owner'),
+      cell: ({ row }) => {
+        const user = row.original
+        if (!user.agent_id) {
+          return <span className='text-muted-foreground text-sm'>{t('No agent')}</span>
+        }
+        return (
+          <div className='flex min-w-[150px] flex-col'>
+            <span className='truncate text-sm font-medium'>
+              {user.agent_display_name || user.agent_username || `#${user.agent_id}`}
+            </span>
+            {user.agent_username && user.agent_display_name !== user.agent_username && (
+              <span className='text-muted-foreground truncate text-xs'>
+                {user.agent_username}
+              </span>
+            )}
+          </div>
+        )
+      },
+      enableSorting: false,
+      size: 180,
+      meta: { mobileHidden: true },
+    },
+    {
       id: 'invite_info',
       header: t('Invite Info'),
       cell: ({ row }) => {

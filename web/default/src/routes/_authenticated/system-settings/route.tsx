@@ -24,13 +24,15 @@ import { SystemSettings } from '@/features/system-settings'
 export const Route = createFileRoute('/_authenticated/system-settings')({
   beforeLoad: ({ location }) => {
     const { auth } = useAuthStore.getState()
-    const isSalesManagement =
-      location.pathname === '/system-settings/permissions/sales'
+    const isAdminPermissionManagement = [
+      '/system-settings/permissions/agents',
+      '/system-settings/permissions/sales',
+    ].includes(location.pathname)
 
     if (
       auth.user?.role === undefined ||
       auth.user.role < ROLE.ADMIN ||
-      (auth.user.role < ROLE.SUPER_ADMIN && !isSalesManagement)
+      (auth.user.role < ROLE.SUPER_ADMIN && !isAdminPermissionManagement)
     ) {
       throw redirect({
         to: '/403',

@@ -120,6 +120,13 @@ func PreWssConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, usag
 	if ok {
 		actualGroupRatio = userGroupRatio
 	}
+	if relayInfo.AgentId != nil {
+		actualGroupRatio = model.ResolveAgentCustomerGroupRatio(
+			relayInfo.AgentGroupRatios,
+			relayInfo.UsingGroup,
+			actualGroupRatio,
+		)
+	}
 
 	quotaInfo := QuotaInfo{
 		InputDetails: TokenDetails{

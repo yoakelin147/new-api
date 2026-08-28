@@ -23,6 +23,7 @@ import { useMediaQuery } from '@/hooks'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { useAuthStore } from '@/stores/auth-store'
+import { ROLE } from '@/lib/roles'
 import { cn } from '@/lib/utils'
 import { useIsAdmin } from '@/hooks/use-admin'
 import { useTableUrlState } from '@/hooks/use-table-url-state'
@@ -68,6 +69,8 @@ interface UsageLogsTableProps {
 export function UsageLogsTable({ logCategory }: UsageLogsTableProps) {
   const { t } = useTranslation()
   const isAdmin = useIsAdmin()
+  const userRole = useAuthStore((state) => state.auth.user?.role)
+  const isAgent = userRole === ROLE.AGENT
   const currentUsername = useAuthStore((state) => state.auth.user?.username)
   const { logSubject } = useUsageLogsContext()
   const isMobile = useMediaQuery('(max-width: 640px)')
@@ -116,6 +119,7 @@ export function UsageLogsTable({ logCategory }: UsageLogsTableProps) {
       'logs',
       logCategory,
       isAdmin,
+      isAgent,
       logSubject,
       currentUsername,
       pagination.pageIndex + 1,
@@ -128,6 +132,7 @@ export function UsageLogsTable({ logCategory }: UsageLogsTableProps) {
       const result = await fetchLogsByCategory({
         logCategory,
         isAdmin,
+        isAgent,
         page: pagination.pageIndex + 1,
         pageSize: pagination.pageSize,
         searchParams,

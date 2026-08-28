@@ -27,6 +27,7 @@ import {
   getAllTaskLogs,
   getUserTaskLogs,
   getManagedLogs,
+  getAgentLogs,
 } from '../api'
 import {
   LOG_TYPES,
@@ -278,6 +279,7 @@ export async function fetchLogsByCategory(
   const {
     logCategory,
     isAdmin,
+    isAgent,
     page,
     pageSize,
     searchParams,
@@ -297,6 +299,12 @@ export async function fetchLogsByCategory(
         isAdmin && logSubject === 'self' ? currentUsername : undefined,
     })
     if (isAdmin) return await getAllLogs(params)
+    if (isAgent && (logSubject === 'managed' || logSubject.startsWith('customer:'))) {
+      const customerId = logSubject.startsWith('customer:')
+        ? Number(logSubject.slice('customer:'.length))
+        : undefined
+      return await getAgentLogs({ ...params, user_id: customerId })
+    }
     if (logSubject === 'managed' || logSubject.startsWith('customer:')) {
       const customerId = logSubject.startsWith('customer:')
         ? Number(logSubject.slice('customer:'.length))

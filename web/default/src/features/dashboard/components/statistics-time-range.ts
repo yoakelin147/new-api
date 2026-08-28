@@ -40,15 +40,13 @@ export function buildStatisticsTimeRange(
 }
 
 export function validateStatisticsTimeRange(
-  range: StatisticsTimeRange
+  range: StatisticsTimeRange,
+  maxRangeSeconds = MAX_STATISTICS_CUSTOM_RANGE_SECONDS
 ): StatisticsTimeRangeValidationError | null {
   if (range.end_timestamp < range.start_timestamp) {
     return 'end_before_start'
   }
-  if (
-    range.end_timestamp - range.start_timestamp >
-    MAX_STATISTICS_CUSTOM_RANGE_SECONDS
-  ) {
+  if (range.end_timestamp - range.start_timestamp > maxRangeSeconds) {
     return 'range_too_long'
   }
   return null

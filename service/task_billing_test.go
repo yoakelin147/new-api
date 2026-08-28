@@ -11,6 +11,7 @@ import (
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/model"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
+	"github.com/QuantumNous/new-api/setting/ratio_setting"
 	"github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -133,6 +134,24 @@ func makeTask(userId, channelId, quota, tokenId int, billingSource string, subsc
 			},
 		},
 	}
+}
+
+func TestRecalculateTaskQuotaByTokensUsesSubmissionPricingSnapshot(t *testing.T) {
+	truncate(t)
+	previousModelRatios := ratio_setting.ModelRatio2JSONString()
+	require.NoError(t, ratio_setting.UpdateModelRatioByJSONString(`{"test-model":2}`))
+	t.Cleanup(func() {
+		require.NoError(t, ratio_setting.UpdateModelRatioByJSONString(previousModelRatios))
+	})
+	seedUser(t, 1, 5000)
+	task := makeTask(1, 0, 100, 0, BillingSourceWallet, 0)
+	task.PrivateData.BillingContext.ModelRatio = 4
+	task.PrivateData.BillingContext.GroupRatio = 3
+
+	RecalculateTaskQuotaByTokens(context.Background(), task, 100)
+
+	require.Equal(t, 1200, task.Quota)
+	require.Equal(t, 3900, getUserQuota(t, 1))
 }
 
 // ---------------------------------------------------------------------------
