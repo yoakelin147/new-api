@@ -536,6 +536,32 @@ func TestChatCompletionsStreamToResponsesEventsAggregatesUsageAndToolArgs(t *tes
 	assert.Equal(t, `"{\"q\":\"x\"}"`, string(events[9].Payload.Response.Output[1].Arguments))
 }
 
+func TestUsageFromChatUsagePreservesCacheForResponsesAndBilling(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		usage dto.Usage
+	}{
+		{
+			name:  "DeepSeek cache hit field",
+			usage: dto.Usage{PromptTokens: 452661, CompletionTokens: 1532, PromptCacheHitTokens: 452352},
+		},
+		{
+			name: "standard cache details",
+			usage: dto.Usage{
+				PromptTokens: 452661, CompletionTokens: 1532,
+				PromptTokensDetails: dto.InputTokenDetails{CachedTokens: 452352},
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			converted := UsageFromChatUsage(&tc.usage)
+			require.Equal(t, 452352, converted.PromptTokensDetails.CachedTokens)
+			require.NotNil(t, converted.InputTokensDetails)
+			require.Equal(t, 452352, converted.InputTokensDetails.CachedTokens)
+		})
+	}
+}
+
 func assistantMessageWithTool(content string, id string, name string, args string) dto.Message {
 	msg := dto.Message{Role: "assistant", Content: content}
 	msg.SetToolCalls([]dto.ToolCallRequest{
