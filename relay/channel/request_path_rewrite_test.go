@@ -28,7 +28,7 @@ func TestApplyRequestPathRewrite(t *testing.T) {
 }
 
 func TestApplyRequestPathRewriteSupportsAllEntryPaths(t *testing.T) {
-	for _, requestPath := range []string{"/v1/chat/completions", "/v1/responses", "/v1/messages"} {
+	for _, requestPath := range []string{"/v1/chat/completions", "/v1/responses", "/v1/messages", "/v1/tools/search", "/v1/tools/fetch"} {
 		t.Run(requestPath, func(t *testing.T) {
 			ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
 			ctx.Request = httptest.NewRequest("POST", requestPath, nil)

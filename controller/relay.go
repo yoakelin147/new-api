@@ -50,6 +50,8 @@ func relayHandler(c *gin.Context, info *relaycommon.RelayInfo) *types.NewAPIErro
 		err = relay.EmbeddingHelper(c, info)
 	case relayconstant.RelayModeResponses, relayconstant.RelayModeResponsesCompact:
 		err = relay.ResponsesHelper(c, info)
+	case relayconstant.RelayModeToolsSearch, relayconstant.RelayModeToolsFetch:
+		err = relay.DeepSeekToolsHelper(c, info)
 	default:
 		err = relay.TextHelper(c, info)
 	}
@@ -284,7 +286,9 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 }
 
 func requestValidationError(c *gin.Context, err error) *types.NewAPIError {
-	if common.GetContextKeyInt(c, constant.ContextKeyChannelType) == constant.ChannelTypeMoonshot {
+	if common.GetContextKeyInt(c, constant.ContextKeyChannelType) == constant.ChannelTypeMoonshot ||
+		common.GetContextKeyInt(c, constant.ContextKeyChannelType) == constant.ChannelTypeDeepSeek ||
+		c.Request.URL.Path == "/v1/tools/search" || c.Request.URL.Path == "/v1/tools/fetch" {
 		return types.NewErrorWithStatusCode(err, types.ErrorCodeInvalidRequest, http.StatusBadRequest, types.ErrOptionWithSkipRetry())
 	}
 	return types.NewError(err, types.ErrorCodeInvalidRequest)

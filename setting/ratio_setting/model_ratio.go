@@ -4,7 +4,9 @@ import (
 	"strings"
 
 	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
+	"github.com/QuantumNous/new-api/setting/reasoning"
 	"github.com/QuantumNous/new-api/types"
 )
 
@@ -287,6 +289,8 @@ var defaultModelRatio = map[string]float64{
 }
 
 var defaultModelPrice = map[string]float64{
+	constant.DeepSeekSearchModel:     0.00075,
+	constant.DeepSeekFetchModel:      0.00075,
 	"suno_music":                     0.1,
 	"suno_lyrics":                    0.01,
 	"dall-e-3":                       0.04,
@@ -375,10 +379,18 @@ func UpdateModelPriceByJSONString(jsonStr string) error {
 
 // GetModelPrice 返回模型的价格，如果模型不存在则返回-1，false
 func GetModelPrice(name string, printErr bool) (float64, bool) {
+	if reasoning.IsDeepSeekV4Model(strings.SplitN(name, "@", 2)[0]) {
+		if price, ok := modelPriceMap.Get(name); ok {
+			return price, true
+		}
+	}
 	name = FormatMatchingModelName(name)
 
 	if price, ok := modelPriceMap.Get(name); ok {
 		return price, true
+	}
+	if name == constant.DeepSeekSearchModel || name == constant.DeepSeekFetchModel {
+		return 0.00075, true
 	}
 
 	if strings.HasSuffix(name, CompactModelSuffix) {
@@ -411,6 +423,11 @@ func handleThinkingBudgetModel(name, prefix, wildcard string) string {
 }
 
 func GetModelRatio(name string) (float64, bool, string) {
+	if reasoning.IsDeepSeekV4Model(strings.SplitN(name, "@", 2)[0]) {
+		if ratio, ok := modelRatioMap.Get(name); ok {
+			return ratio, true, name
+		}
+	}
 	name = FormatMatchingModelName(name)
 
 	ratio, ok := modelRatioMap.Get(name)
@@ -424,6 +441,14 @@ func GetModelRatio(name string) (float64, bool, string) {
 		return 37.5, operation_setting.SelfUseModeEnabled, name
 	}
 	return ratio, true, name
+}
+
+func HasConfiguredModelRatio(name string) bool {
+	if _, ok := modelRatioMap.Get(name); ok {
+		return true
+	}
+	_, ok := modelRatioMap.Get(FormatMatchingModelName(name))
+	return ok
 }
 
 func DefaultModelRatio2JSONString() string {
@@ -734,6 +759,9 @@ func GetAudioCompletionRatioCopy() map[string]float64 {
 
 // 转换模型名，减少渠道必须配置各种带参数模型
 func FormatMatchingModelName(name string) string {
+	if reasoning.IsDeepSeekV4Model(strings.SplitN(name, "@", 2)[0]) {
+		return reasoning.DeepSeekBaseModelName(name)
+	}
 
 	if strings.HasPrefix(name, "gemini-2.5-flash-lite") {
 		name = handleThinkingBudgetModel(name, "gemini-2.5-flash-lite", "gemini-2.5-flash-lite-thinking-*")

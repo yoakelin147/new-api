@@ -5139,6 +5139,8 @@
     "测试消息已发送": "テストメッセージを送信しました",
     "测试消息发送失败": "テストメッセージの送信に失敗しました",
     "The probe interval must be between 5 and 3600 seconds": "プローブ間隔は 5～3600 秒の範囲で指定してください",
-    "The probe timeout must be between 100 and 10000 milliseconds": "プローブタイムアウトは 100～10000 ミリ秒の範囲で指定してください"
+    "The probe timeout must be between 100 and 10000 milliseconds": "プローブタイムアウトは 100～10000 ミリ秒の範囲で指定してください",
+    "DeepSeek tool compatibility": "DeepSeek ツール互換",
+    "Use DeepSeek Search and Fetch billing only for requests mapped to deepseek-* models. Other models keep their current behavior.": "マッピング後の deepseek-* モデルへのリクエストにのみ DeepSeek Search と Fetch の課金を適用します。他のモデルの動作は変わりません。"
   }
 }

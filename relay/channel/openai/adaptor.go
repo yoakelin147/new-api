@@ -86,6 +86,12 @@ func (a *Adaptor) ConvertClaudeRequest(c *gin.Context, info *relaycommon.RelayIn
 
 func (a *Adaptor) Init(info *relaycommon.RelayInfo) {
 	a.ChannelType = info.ChannelType
+	// Use the mapped upstream name; enabling this on a mixed channel must not
+	// change GPT/Claude tool prices or turn a normal function into hosted search.
+	if info.ChannelType == constant.ChannelTypeOpenAI && info.ChannelSetting.DeepSeekToolCompatibility &&
+		strings.HasPrefix(strings.ToLower(info.UpstreamModelName), "deepseek-") {
+		info.EnableDeepSeekTools()
+	}
 
 	// initialize ThinkingContentInfo when thinking_to_content is enabled
 	if info.ChannelSetting.ThinkingToContent {
@@ -614,6 +620,9 @@ func (a *Adaptor) ConvertOpenAIResponsesRequest(c *gin.Context, info *relaycommo
 	if info != nil &&
 		info.RelayMode == relayconstant.RelayModeResponses &&
 		service.ShouldResponsesUseChatCompletionsGlobal(info.ChannelId, info.ChannelType, info.OriginModelName) {
+		if err := info.ValidateDeepSeekChatConversion(request.Tools); err != nil {
+			return nil, err
+		}
 		chatRequest, err := service.ResponsesRequestToChatCompletionsRequest(&request)
 		if err != nil {
 			return nil, err

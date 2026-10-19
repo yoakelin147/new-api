@@ -5139,6 +5139,8 @@
     "测试消息已发送": "测试消息已发送",
     "测试消息发送失败": "测试消息发送失败",
     "The probe interval must be between 5 and 3600 seconds": "探测间隔必须在 5–3600 秒之间",
-    "The probe timeout must be between 100 and 10000 milliseconds": "探测超时必须在 100–10000 毫秒之间"
+    "The probe timeout must be between 100 and 10000 milliseconds": "探测超时必须在 100–10000 毫秒之间",
+    "DeepSeek tool compatibility": "DeepSeek 工具兼容",
+    "Use DeepSeek Search and Fetch billing only for requests mapped to deepseek-* models. Other models keep their current behavior.": "仅对映射后的 deepseek-* 模型请求使用 DeepSeek Search 和 Fetch 计费，其他模型保持原有行为。"
   }
 }

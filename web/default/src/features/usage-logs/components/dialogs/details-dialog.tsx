@@ -303,6 +303,16 @@ function BillingBreakdown(props: {
     })
   }
 
+  for (const key of ['deepseek_search', 'deepseek_fetch']) {
+    const usage = other.tool_usage?.[key]
+    if (usage?.call_count) {
+      rows.push({
+        label: key === 'deepseek_search' ? 'DeepSeek Search' : 'DeepSeek Fetch',
+        value: `${usage.call_count}x (${fmtPrice(usage.price)}/1K)`,
+      })
+    }
+  }
+
   if (other.image_generation_call && other.image_generation_call_price) {
     rows.push({
       label: t('Image Generation'),

@@ -58,6 +58,10 @@ func OaiResponsesHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http
 		return &usage, nil
 	}
 	// 解析 Tools 用量
+	if info.DeepSeekToolUsage != nil {
+		info.ObserveDeepSeekResponsesTools(responseBody)
+		return &usage, nil
+	}
 	for _, tool := range responsesResponse.Tools {
 		buildToolinfo, ok := info.ResponsesUsageInfo.BuiltInTools[common.Interface2String(tool["type"])]
 		if !ok || buildToolinfo == nil {
@@ -88,6 +92,9 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 			logger.LogError(c, "failed to unmarshal stream response: "+err.Error())
 			sr.Error(err)
 			return
+		}
+		if info != nil {
+			info.ObserveDeepSeekResponsesTools([]byte(data))
 		}
 		switch streamResponse.Type {
 		case "response.completed":
@@ -124,7 +131,7 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 			if streamResponse.Item != nil {
 				switch streamResponse.Item.Type {
 				case dto.BuildInCallWebSearchCall:
-					if info != nil && info.ResponsesUsageInfo != nil && info.ResponsesUsageInfo.BuiltInTools != nil {
+					if info != nil && info.DeepSeekToolUsage == nil && info.ResponsesUsageInfo != nil && info.ResponsesUsageInfo.BuiltInTools != nil {
 						if webSearchTool, exists := info.ResponsesUsageInfo.BuiltInTools[dto.BuildInToolWebSearchPreview]; exists && webSearchTool != nil {
 							webSearchTool.CallCount++
 						}

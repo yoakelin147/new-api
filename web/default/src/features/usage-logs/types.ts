@@ -202,6 +202,7 @@ export interface LogOtherData {
   web_search?: boolean
   web_search_call_count?: number
   web_search_price?: number
+  tool_usage?: Record<string, { call_count: number; price: number }>
   file_search?: boolean
   file_search_call_count?: number
   file_search_price?: number

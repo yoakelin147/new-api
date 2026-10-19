@@ -36,6 +36,7 @@ const ADVANCED_SETTINGS_FIELDS = new Set<FieldPath<ChannelFormValues>>([
   'status_code_mapping',
   'force_format',
   'thinking_to_content',
+  'deepseek_tool_compatibility',
   'pass_through_body_enabled',
   'proxy',
   'system_prompt',

@@ -13,6 +13,7 @@ import (
 	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/logger"
 	"github.com/QuantumNous/new-api/setting/ratio_setting"
+	"github.com/QuantumNous/new-api/setting/reasoning"
 )
 
 var group2model2channels map[string]map[string][]int // enabled channel
@@ -103,6 +104,16 @@ func GetRandomSatisfiedChannel(group string, model string, retry int) (*Channel,
 func GetRandomSatisfiedChannelWithFilter(group string, model string, retry int, filter ChannelFilter) (*Channel, error) {
 	// if memory cache is disabled, get channel directly from database
 	if !common.MemoryCacheEnabled {
+		if normalized := ratio_setting.FormatMatchingModelName(model); normalized != model && reasoning.IsDeepSeekV4Model(strings.SplitN(model, "@", 2)[0]) {
+			channel, err := GetChannelWithFilter(group, model, 0, filter)
+			if err != nil || channel != nil {
+				if retry != 0 && err == nil {
+					return GetChannelWithFilter(group, model, retry, filter)
+				}
+				return channel, err
+			}
+			return GetChannelWithFilter(group, normalized, retry, filter)
+		}
 		return GetChannelWithFilter(group, model, retry, filter)
 	}
 

@@ -55,6 +55,7 @@ type textQuotaSummary struct {
 	AudioInputPrice          float64
 	ImageGenerationCallPrice float64
 	ToolCallSurchargeQuota   decimal.Decimal
+	DeepSeekToolPrices       map[string]float64
 }
 
 func cacheWriteTokensTotal(summary textQuotaSummary) int {
@@ -86,6 +87,18 @@ func calculateTextToolCallSurcharge(ctx *gin.Context, relayInfo *relaycommon.Rel
 	dQuotaPerUnit := decimal.NewFromFloat(common.QuotaPerUnit)
 
 	var surcharge decimal.Decimal
+	if relayInfo.DeepSeekToolUsage != nil {
+		summary.DeepSeekToolPrices = make(map[string]float64)
+		for key, count := range relayInfo.DeepSeekToolCalls {
+			if count <= 0 {
+				continue
+			}
+			price := operation_setting.GetToolPriceForModel(key, summary.ModelName)
+			summary.DeepSeekToolPrices[key] = price
+			surcharge = surcharge.Add(decimal.NewFromFloat(price).Mul(decimal.NewFromInt(int64(count))).Div(decimal.NewFromInt(1000)).Mul(dGroupRatio).Mul(dQuotaPerUnit))
+		}
+		return surcharge
+	}
 
 	if relayInfo.ResponsesUsageInfo != nil {
 		if webSearchTool, exists := relayInfo.ResponsesUsageInfo.BuiltInTools[dto.BuildInToolWebSearchPreview]; exists && webSearchTool.CallCount > 0 {
@@ -331,7 +344,7 @@ func calculateTextQuotaSummary(ctx *gin.Context, relayInfo *relaycommon.RelayInf
 		noteQuotaClamp(relayInfo, clamp)
 	}
 
-	if summary.TotalTokens == 0 {
+	if summary.TotalTokens == 0 && relayInfo.RelayFormat != types.RelayFormatDeepSeekTools && (relayInfo.DeepSeekToolUsage == nil || summary.ToolCallSurchargeQuota.IsZero()) {
 		summary.Quota = 0
 	} else if !ratio.IsZero() && summary.Quota == 0 {
 		summary.Quota = 1
@@ -447,7 +460,7 @@ func PostTextConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, us
 		extraContent = append(extraContent, fmt.Sprintf("Image Generation Call 花费 %s", decimal.NewFromFloat(summary.ImageGenerationCallPrice).Mul(decimal.NewFromFloat(summary.GroupRatio)).Mul(decimal.NewFromFloat(common.QuotaPerUnit)).String()))
 	}
 
-	if summary.TotalTokens == 0 {
+	if summary.TotalTokens == 0 && relayInfo.RelayFormat != types.RelayFormatDeepSeekTools && (relayInfo.DeepSeekToolUsage == nil || summary.ToolCallSurchargeQuota.IsZero()) {
 		if !billingWaived {
 			extraContent = append(extraContent, "上游没有返回计费信息，无法扣费（可能是上游超时）")
 		}
@@ -547,6 +560,13 @@ func PostTextConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, us
 	}
 	if tieredBillingApplied {
 		InjectTieredBillingInfo(other, relayInfo, tieredResult)
+	}
+	if len(summary.DeepSeekToolPrices) > 0 {
+		calls := make(map[string]any)
+		for key, price := range summary.DeepSeekToolPrices {
+			calls[key] = map[string]any{"call_count": relayInfo.DeepSeekToolCalls[key], "price": price}
+		}
+		other["tool_usage"] = calls
 	}
 
 	attachQuotaSaturation(ctx, relayInfo, other)

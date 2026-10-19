@@ -5139,6 +5139,8 @@
     "测试消息已发送": "Test message sent",
     "测试消息发送失败": "Failed to send test message",
     "The probe interval must be between 5 and 3600 seconds": "The probe interval must be between 5 and 3600 seconds",
-    "The probe timeout must be between 100 and 10000 milliseconds": "The probe timeout must be between 100 and 10000 milliseconds"
+    "The probe timeout must be between 100 and 10000 milliseconds": "The probe timeout must be between 100 and 10000 milliseconds",
+    "DeepSeek tool compatibility": "DeepSeek tool compatibility",
+    "Use DeepSeek Search and Fetch billing only for requests mapped to deepseek-* models. Other models keep their current behavior.": "Use DeepSeek Search and Fetch billing only for requests mapped to deepseek-* models. Other models keep their current behavior."
   }
 }

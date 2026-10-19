@@ -57,11 +57,12 @@ func (a *Adaptor) ConvertImageRequest(c *gin.Context, info *relaycommon.RelayInf
 }
 
 func (a *Adaptor) Init(info *relaycommon.RelayInfo) {
+	info.EnableDeepSeekTools()
 }
 
 func (a *Adaptor) GetRequestURL(info *relaycommon.RelayInfo) (string, error) {
 	fimBaseUrl := info.ChannelBaseUrl
-	switch info.RelayFormat {
+	switch info.GetFinalRequestRelayFormat() {
 	case types.RelayFormatClaude:
 		return fmt.Sprintf("%s/anthropic/v1/messages", info.ChannelBaseUrl), nil
 	default:
@@ -72,7 +73,14 @@ func (a *Adaptor) GetRequestURL(info *relaycommon.RelayInfo) (string, error) {
 		case constant.RelayModeCompletions:
 			return fmt.Sprintf("%s/completions", fimBaseUrl), nil
 		case constant.RelayModeResponses:
+			if info.GetFinalRequestRelayFormat() == types.RelayFormatOpenAI || info.RequestURLPath == "/v1/chat/completions" {
+				return fmt.Sprintf("%s/v1/chat/completions", info.ChannelBaseUrl), nil
+			}
 			return fmt.Sprintf("%s/responses", info.ChannelBaseUrl), nil
+		case constant.RelayModeToolsSearch:
+			return fmt.Sprintf("%s/v1/tools/search", strings.TrimRight(info.ChannelBaseUrl, "/")), nil
+		case constant.RelayModeToolsFetch:
+			return fmt.Sprintf("%s/v1/tools/fetch", strings.TrimRight(info.ChannelBaseUrl, "/")), nil
 		default:
 			return fmt.Sprintf("%s/v1/chat/completions", info.ChannelBaseUrl), nil
 		}
@@ -101,7 +109,10 @@ func applyDeepSeekV4OpenAIThinkingSuffix(info *relaycommon.RelayInfo, request *d
 	if info != nil && info.ChannelMeta != nil && info.UpstreamModelName != "" {
 		modelName = info.UpstreamModelName
 	}
-	baseModel, thinkingType, effort, ok := reasoning.ParseDeepSeekV4ThinkingSuffix(modelName)
+	baseModel, thinkingType, effort, ok, err := reasoning.ParseDeepSeekThinking(modelName)
+	if err != nil {
+		return err
+	}
 	if !ok {
 		return nil
 	}
@@ -114,11 +125,12 @@ func applyDeepSeekV4OpenAIThinkingSuffix(info *relaycommon.RelayInfo, request *d
 	request.Model = baseModel
 	request.THINKING = thinking
 	request.ReasoningEffort = effort
+	request.Reasoning = nil
 	if info != nil {
 		if info.ChannelMeta != nil {
 			info.UpstreamModelName = baseModel
 		}
-		info.ReasoningEffort = effort
+		info.ReasoningEffort = deepSeekRunEffort(thinkingType, effort)
 	}
 	return nil
 }
@@ -128,28 +140,38 @@ func applyDeepSeekV4ClaudeThinkingSuffix(info *relaycommon.RelayInfo, request *d
 	if info != nil && info.ChannelMeta != nil && info.UpstreamModelName != "" {
 		modelName = info.UpstreamModelName
 	}
-	baseModel, thinkingType, effort, ok := reasoning.ParseDeepSeekV4ThinkingSuffix(modelName)
+	baseModel, thinkingType, effort, ok, err := reasoning.ParseDeepSeekThinking(modelName)
+	if err != nil {
+		return err
+	}
 	if !ok {
 		return nil
 	}
 	request.Model = baseModel
 	request.Thinking = &dto.Thinking{Type: thinkingType}
-	if effort == "" {
-		request.OutputConfig = nil
-	} else {
-		outputConfig, err := common.Marshal(map[string]string{
-			"effort": effort,
-		})
+	outputConfig := make(map[string]any)
+	if len(request.OutputConfig) > 0 {
+		if err := common.Unmarshal(request.OutputConfig, &outputConfig); err != nil {
+			return err
+		}
+	}
+	delete(outputConfig, "effort")
+	if effort != "" {
+		outputConfig["effort"] = effort
+	}
+	request.OutputConfig = nil
+	if len(outputConfig) > 0 {
+		encoded, err := common.Marshal(outputConfig)
 		if err != nil {
 			return fmt.Errorf("error marshalling output_config: %w", err)
 		}
-		request.OutputConfig = outputConfig
+		request.OutputConfig = encoded
 	}
 	if info != nil {
 		if info.ChannelMeta != nil {
 			info.UpstreamModelName = baseModel
 		}
-		info.ReasoningEffort = effort
+		info.ReasoningEffort = deepSeekRunEffort(thinkingType, effort)
 	}
 	return nil
 }
@@ -167,6 +189,9 @@ func (a *Adaptor) ConvertOpenAIResponsesRequest(c *gin.Context, info *relaycommo
 	if info != nil &&
 		info.RelayMode == constant.RelayModeResponses &&
 		service.ShouldResponsesUseChatCompletionsGlobal(info.ChannelId, info.ChannelType, info.OriginModelName) {
+		if err := info.ValidateDeepSeekChatConversion(request.Tools); err != nil {
+			return nil, err
+		}
 		chatRequest, err := service.ResponsesRequestToChatCompletionsRequest(&request)
 		if err != nil {
 			return nil, err
@@ -180,16 +205,21 @@ func (a *Adaptor) ConvertOpenAIResponsesRequest(c *gin.Context, info *relaycommo
 		}
 		return chatRequest, nil
 	}
-	applyDeepSeekV4ResponsesThinkingSuffix(info, &request)
+	if err := applyDeepSeekV4ResponsesThinkingSuffix(info, &request); err != nil {
+		return nil, err
+	}
 	return request, nil
 }
 
-func applyDeepSeekV4ResponsesThinkingSuffix(info *relaycommon.RelayInfo, request *dto.OpenAIResponsesRequest) {
+func applyDeepSeekV4ResponsesThinkingSuffix(info *relaycommon.RelayInfo, request *dto.OpenAIResponsesRequest) error {
 	modelName := request.Model
 	if info != nil && info.ChannelMeta != nil && info.UpstreamModelName != "" {
 		modelName = info.UpstreamModelName
 	}
-	baseModel, thinkingType, effort, ok := reasoning.ParseDeepSeekV4ThinkingSuffix(modelName)
+	baseModel, thinkingType, effort, ok, err := reasoning.ParseDeepSeekThinking(modelName)
+	if err != nil {
+		return err
+	}
 	if ok {
 		if thinkingType == "disabled" {
 			effort = "none"
@@ -205,6 +235,23 @@ func applyDeepSeekV4ResponsesThinkingSuffix(info *relaycommon.RelayInfo, request
 	}
 	if info != nil && request.Reasoning != nil {
 		info.ReasoningEffort = request.Reasoning.Effort
+	}
+	if info != nil && ok {
+		info.ReasoningEffort = deepSeekRunEffort(thinkingType, effort)
+	}
+	return nil
+}
+
+func deepSeekRunEffort(thinking, effort string) string {
+	switch {
+	case thinking == "disabled":
+		return "none"
+	case effort == "" || effort == "medium" || effort == "xhigh":
+		return "high"
+	case effort == "minimal":
+		return "low"
+	default:
+		return effort
 	}
 }
 

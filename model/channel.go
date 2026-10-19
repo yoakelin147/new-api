@@ -967,9 +967,9 @@ func (channel *Channel) ValidateSettings() error {
 	for index, rule := range channelParams.RequestPathRewrite {
 		source := strings.TrimSpace(rule.Conditions["request_path"])
 		switch source {
-		case "/v1/chat/completions", "/v1/responses", "/v1/messages":
+		case "/v1/chat/completions", "/v1/responses", "/v1/messages", "/v1/tools/search", "/v1/tools/fetch":
 		default:
-			return fmt.Errorf("request_path_rewrite[%d].conditions.request_path must be /v1/chat/completions, /v1/responses, or /v1/messages", index)
+			return fmt.Errorf("request_path_rewrite[%d].conditions.request_path is unsupported", index)
 		}
 		target := strings.TrimSpace(rule.TargetPath)
 		targetURL, err := url.ParseRequestURI(target)

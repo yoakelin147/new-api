@@ -30,6 +30,8 @@ import { useUpdateOption } from '../hooks/use-update-option'
 const OPTION_KEY = 'tool_price_setting.prices'
 
 const DEFAULT_PRICES: Record<string, number> = {
+  deepseek_search: 0.75,
+  deepseek_fetch: 0.75,
   web_search: 10.0,
   web_search_preview: 10.0,
   'web_search_preview:gpt-4o*': 25.0,
