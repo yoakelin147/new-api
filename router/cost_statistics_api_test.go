@@ -70,7 +70,7 @@ const costStatisticsRange = "?period=custom&start_timestamp=100&end_timestamp=20
 
 func TestCostStatisticsTokenMatchesDashboardSelf(t *testing.T) {
 	engine := costStatisticsTestRouter(t)
-	for _, suffix := range []string{"", "&type=consume", "&type=refund", "&export=true", "&p=2&page_size=1", "&token_name=key-a&model_name=gpt&group=default"} {
+	for _, suffix := range []string{"", "&type=consume", "&type=refund", "&export=true", "&p=2&page_size=1", "&token_name=key-a&model_name=gpt&group=default", "&granularity=month"} {
 		api := costStatisticsRequest(engine, "/api/cost_statistics/token"+costStatisticsRange+suffix, "personal-a", "", "127.0.0.1")
 		page := costStatisticsRequest(engine, "/api/cost_statistics/self"+costStatisticsRange+suffix, "personal-a", "1", "127.0.0.1")
 		require.Equal(t, http.StatusOK, api.Code)
@@ -91,9 +91,10 @@ func TestCostStatisticsTokenMatchesDashboardSelf(t *testing.T) {
 					OriginalCost float64 `json:"original_cost"`
 					RequestCount int     `json:"request_count"`
 				} `json:"items"`
-				Total    int    `json:"total"`
-				Currency string `json:"currency"`
-				Summary  struct {
+				Total       int    `json:"total"`
+				Currency    string `json:"currency"`
+				Granularity string `json:"granularity"`
+				Summary     struct {
 					Cost         float64 `json:"cost"`
 					RequestCount int     `json:"request_count"`
 				} `json:"summary"`
@@ -105,6 +106,11 @@ func TestCostStatisticsTokenMatchesDashboardSelf(t *testing.T) {
 		require.Equal(t, raw.Data.Summary.RequestCount, response.Data.Summary.RequestCount)
 		require.InDelta(t, float64(raw.Data.Summary.Quota)/500000, response.Data.Summary.Cost, 1e-12)
 		require.Equal(t, "USD", response.Data.Currency)
+		if suffix == "&granularity=month" {
+			require.Equal(t, "month", response.Data.Granularity)
+		} else {
+			require.Equal(t, "day", response.Data.Granularity)
+		}
 		require.NotContains(t, api.Body.String(), `"quota"`)
 		require.NotContains(t, api.Body.String(), `"model_ratio"`)
 		require.NotContains(t, api.Body.String(), `"channel_id"`)
@@ -144,7 +150,7 @@ func TestCostStatisticsTokenRejectsInvalidIdentityAndParameters(t *testing.T) {
 		require.Contains(t, audit.Other, `"success":false`)
 		require.NotContains(t, audit.Other, "personal-a")
 	}
-	for _, suffix := range []string{"&user_id=2", "&username=customer-b", "&channel=99", "&p=-1", "&page_size=-1", "&p=99999999999999999999999", "&type=error", "&export=maybe"} {
+	for _, suffix := range []string{"&user_id=2", "&username=customer-b", "&channel=99", "&p=-1", "&page_size=-1", "&p=99999999999999999999999", "&type=error", "&export=maybe", "&granularity=year"} {
 		w := costStatisticsRequest(engine, "/api/cost_statistics/token"+costStatisticsRange+suffix, "personal-a", "", "127.0.0.1")
 		require.Equal(t, http.StatusBadRequest, w.Code, suffix)
 	}

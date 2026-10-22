@@ -5141,6 +5141,7 @@
     "The probe interval must be between 5 and 3600 seconds": "L’intervalle de sondage doit être compris entre 5 et 3600 secondes",
     "The probe timeout must be between 100 and 10000 milliseconds": "Le délai d’expiration du sondage doit être compris entre 100 et 10000 millisecondes",
     "DeepSeek tool compatibility": "Compatibilité des outils DeepSeek",
-    "Use DeepSeek Search and Fetch billing only for requests mapped to deepseek-* models. Other models keep their current behavior.": "Appliquer la facturation DeepSeek Search et Fetch uniquement aux requêtes mappées vers les modèles deepseek-*. Les autres modèles conservent leur comportement actuel."
+    "Use DeepSeek Search and Fetch billing only for requests mapped to deepseek-* models. Other models keep their current behavior.": "Appliquer la facturation DeepSeek Search et Fetch uniquement aux requêtes mappées vers les modèles deepseek-*. Les autres modèles conservent leur comportement actuel.",
+    "Monthly Query": "Requête mensuelle"
   }
 }

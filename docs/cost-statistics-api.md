@@ -22,6 +22,7 @@ curl -sS --get 'https://YOUR_NEWAPI_DOMAIN/api/cost_statistics/token' \
 | 参数 | 默认/范围 | 含义 |
 | --- | --- | --- |
 | period | today；yesterday、week、month、last_month、custom | 今天、昨天、本周、本月、上月、自定义区间；本周从周一开始 |
+| granularity | day；month | 账单聚合粒度：按日或按月，未传默认 day；与 period 时间范围独立 |
 | start_timestamp | custom 必填 | Unix 秒，正整数，含边界 |
 | end_timestamp | custom 必填 | Unix 秒，不早于开始时间，含边界，区间最多 31×24 小时 |
 | type | all；consume、refund | 全部、消费、退款，不包含错误或审计日志 |
@@ -139,6 +140,8 @@ curl -sS --get 'https://YOUR_NEWAPI_DOMAIN/api/cost_statistics/token' \
 currency/currency_symbol 表示费用、原价、汇总金额的币种：USD 为美元，CNY 按平台汇率换算，CUSTOM 按平台自定义符号和汇率换算。平台为 TOKENS 展示时，账单接口仍返回 USD 金额。unit_price_currency 固定 USD，与 XLSX 历史美元单价一致。
 
 summary.cost 为整个筛选结果的消费减退款净金额，不是当前页合计。total 是聚合账单行数；同日同模型/令牌/分组的历史价格档或倍率不同会保留多行。账单不是逐条聊天请求原文，不返回管理渠道或内部模型倍率。
+
+按月查询示例：`/api/cost_statistics/token?period=month&granularity=month&p=1&page_size=100`。`period=month` 表示查询本月时间范围，`granularity=month` 才表示把范围内记录按月归并。响应 `data.granularity` 返回实际粒度；`date` 在 day 下为 YYYY-MM-DD，在 month 下为 YYYY-MM。月聚合仍按日志中的 Key ID、历史 Key 名称、脱敏标识、分组、历史倍率、模型单价及价格阶梯区分账单行；Key 改名或倍率改动后的记录不合并，也不使用当前 Key 名称覆盖历史。消费和退款分别成行，summary 保留净金额。所有查询/导出使用同一粒度，原有 31 天自定义区间与调用限流不变。
 
 X-Log-Source 为 clickhouse 或 sql。备用 SQL 可能不包含 ClickHouse 完整历史，接口与页面使用相同灾备逻辑。Cache-Control 禁止缓存用户账单。
 

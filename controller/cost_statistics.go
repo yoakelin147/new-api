@@ -66,12 +66,17 @@ type costStatisticsData struct {
 	Items          []*model.CostStatisticsRow  `json:"items"`
 	Summary        model.CostStatisticsSummary `json:"summary"`
 	Period         string                      `json:"period"`
+	Granularity    string                      `json:"granularity"`
 	StartTimestamp int64                       `json:"start_timestamp"`
 	EndTimestamp   int64                       `json:"end_timestamp"`
 }
 
 // Both the dashboard and customer bill use the same query and pagination.
 func queryCostStatistics(c *gin.Context, isAdmin bool, userIds []int) (*costStatisticsData, error) {
+	granularity, err := model.NormalizeCostStatisticsGranularity(c.Query("granularity"))
+	if err != nil {
+		return nil, err
+	}
 	pageInfo := common.GetPageQuery(c)
 	exportAll := c.Query("export") == "true"
 	startTimestamp, endTimestamp, period, err := resolveCostStatisticsPeriod(
@@ -104,6 +109,7 @@ func queryCostStatistics(c *gin.Context, isAdmin bool, userIds []int) (*costStat
 		ModelName:      modelName,
 		ChannelId:      channelId,
 		Group:          c.Query("group"),
+		Granularity:    granularity,
 	}
 
 	query.ExportAll = exportAll
@@ -123,7 +129,7 @@ func queryCostStatistics(c *gin.Context, isAdmin bool, userIds []int) (*costStat
 	c.Header("X-Log-Source", query.ReadState.Source())
 	return &costStatisticsData{
 		Page: pageInfo.Page, PageSize: pageInfo.PageSize, Total: total, Items: rows,
-		Summary: summary, Period: period, StartTimestamp: startTimestamp, EndTimestamp: endTimestamp,
+		Summary: summary, Period: period, Granularity: granularity, StartTimestamp: startTimestamp, EndTimestamp: endTimestamp,
 	}, nil
 }
 

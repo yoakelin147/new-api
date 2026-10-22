@@ -87,6 +87,20 @@
             }
           },
           {
+            "name": "granularity",
+            "in": "query",
+            "required": false,
+            "description": "账单聚合粒度，day按日、month按月；未传默认为day。与period查询时间范围独立，历史Key名称/分组倍率/价格档保持独立行。",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "day",
+                "month"
+              ],
+              "default": "day"
+            }
+          },
+          {
             "name": "start_timestamp",
             "in": "query",
             "required": false,
@@ -251,7 +265,8 @@
                         "end_timestamp",
                         "currency",
                         "currency_symbol",
-                        "unit_price_currency"
+                        "unit_price_currency",
+                        "granularity"
                       ],
                       "properties": {
                         "page": {
@@ -298,7 +313,7 @@
                             "properties": {
                               "date": {
                                 "type": "string",
-                                "description": "日期YYYY-MM-DD"
+                                "description": "day为YYYY-MM-DD，month为YYYY-MM；历史Key名/分组倍率/价格档仍区分账单行"
                               },
                               "type": {
                                 "type": "string",
@@ -460,6 +475,14 @@
                         "unit_price_currency": {
                           "type": "string",
                           "description": "历史单价币种固定USD"
+                        },
+                        "granularity": {
+                          "type": "string",
+                          "enum": [
+                            "day",
+                            "month"
+                          ],
+                          "description": "实际生效的账单聚合粒度"
                         }
                       }
                     }

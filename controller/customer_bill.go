@@ -55,6 +55,7 @@ type customerBillData struct {
 	Items             []CustomerBillRow   `json:"items"`
 	Summary           customerBillSummary `json:"summary"`
 	Period            string              `json:"period"`
+	Granularity       string              `json:"granularity"`
 	StartTimestamp    int64               `json:"start_timestamp"`
 	EndTimestamp      int64               `json:"end_timestamp"`
 	Currency          string              `json:"currency"`
@@ -87,6 +88,8 @@ func buildCustomerBill(data *costStatisticsData) customerBillData {
 		date := row.Date
 		if len(date) == 8 {
 			date = strings.Join([]string{date[:4], date[4:6], date[6:]}, "-")
+		} else if len(date) == 6 {
+			date = date[:4] + "-" + date[4:]
 		}
 		kind := "consume"
 		if row.Type == model.LogTypeRefund {
@@ -112,7 +115,7 @@ func buildCustomerBill(data *costStatisticsData) customerBillData {
 		})
 	}
 	return customerBillData{
-		Page: data.Page, PageSize: data.PageSize, Total: data.Total, Items: items, Period: data.Period, StartTimestamp: data.StartTimestamp, EndTimestamp: data.EndTimestamp,
+		Page: data.Page, PageSize: data.PageSize, Total: data.Total, Items: items, Period: data.Period, Granularity: data.Granularity, StartTimestamp: data.StartTimestamp, EndTimestamp: data.EndTimestamp,
 		Currency: currency, CurrencySymbol: symbol, UnitPriceCurrency: "USD",
 		Summary: customerBillSummary{Cost: decimal.NewFromInt(int64(data.Summary.Quota)).Mul(conversion).Round(12).InexactFloat64(), RequestCount: data.Summary.RequestCount, PromptTokens: data.Summary.PromptTokens, CompletionTokens: data.Summary.CompletionTokens, TotalTokens: data.Summary.TotalTokens},
 	}

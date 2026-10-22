@@ -6,12 +6,17 @@ import (
 	"strconv"
 
 	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/model"
 	"github.com/gin-gonic/gin"
 )
 
 // GetTokenCostStatistics reuses the dashboard's self query, including exports.
 // Validate pagination before the shared helper calculates SQL/slice offsets.
 func GetTokenCostStatistics(c *gin.Context) {
+	if _, err := model.NormalizeCostStatisticsGranularity(c.Query("granularity")); err != nil {
+		c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"success": false, "message": err.Error()})
+		return
+	}
 	for _, key := range []string{"user_id", "username", "channel"} {
 		if c.Query(key) != "" {
 			c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"success": false, "message": "only the authenticated user's cost statistics can be queried"})

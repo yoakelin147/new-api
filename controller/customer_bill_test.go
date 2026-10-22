@@ -48,4 +48,9 @@ func TestCustomerBillMatchesExportAmountsAndColumns(t *testing.T) {
 	require.Equal(t, -.025, bill.Items[0].OriginalCost)
 	require.Nil(t, bill.Items[0].InputUnitPrice)
 	require.Nil(t, bill.Items[0].GroupRatio)
+	data.Granularity = "month"
+	data.Items[0].Date = "202610"
+	bill = buildCustomerBill(data)
+	require.Equal(t, "month", bill.Granularity)
+	require.Equal(t, "2026-10", bill.Items[0].Date)
 }

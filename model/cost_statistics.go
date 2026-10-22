@@ -25,6 +25,7 @@ type CostStatisticsQuery struct {
 	ModelName      string
 	ChannelId      int
 	Group          string
+	Granularity    string
 	// ExportAll disables result pagination for the authenticated export path.
 	// Summary aggregation is unchanged; only the returned rows are unpaged.
 	ExportAll bool
@@ -139,6 +140,10 @@ type costStatisticsTokenAudit struct {
 }
 
 func GetCostStatistics(query CostStatisticsQuery, startIdx int, pageSize int) ([]*CostStatisticsRow, int, CostStatisticsSummary, error) {
+	granularity, err := NormalizeCostStatisticsGranularity(query.Granularity)
+	if err != nil {
+		return nil, 0, CostStatisticsSummary{}, err
+	}
 	if query.ReadState == nil {
 		query.ReadState = NewLogReadState(nil)
 	}
@@ -157,8 +162,11 @@ func GetCostStatistics(query CostStatisticsQuery, startIdx int, pageSize int) ([
 		return nil, 0, summary, err
 	}
 
-	err := forEachCostLog(query, func(log Log) error {
+	err = forEachCostLog(query, func(log Log) error {
 		date := time.Unix(log.CreatedAt, 0).Local().Format("20060102")
+		if granularity == "month" {
+			date = date[:6]
+		}
 		other := parseCostStatisticsLogOther(log.Other)
 		pricing := resolveCostStatisticsPricing(other)
 		channelId := 0
@@ -280,6 +288,19 @@ func GetCostStatistics(query CostStatisticsQuery, startIdx int, pageSize int) ([
 		endIdx = total
 	}
 	return rows[startIdx:endIdx], total, summary, nil
+}
+
+// Granularity changes only the time bucket; historical names and prices remain
+// part of costStatisticsKey for both ClickHouse and SQL reads.
+func NormalizeCostStatisticsGranularity(raw string) (string, error) {
+	switch raw {
+	case "", "day":
+		return "day", nil
+	case "month":
+		return "month", nil
+	default:
+		return "", errors.New("granularity must be day or month")
+	}
 }
 
 func tokenAuditMaskedKey(other costStatisticsLogOther) string {

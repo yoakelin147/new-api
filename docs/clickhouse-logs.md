@@ -187,3 +187,5 @@ TEST_LOG_PRIMARY_DSN='postgresql://user:password@127.0.0.1:5432/new_api_test' \
 ```
 
 `TestClickHouseOutagePersistsEveryRequestLog` 在 ClickHouse 断连期间并发写入 100 条日志，核对每条请求及全部业务字段，并确认恢复后原库记录继续保留。只有 ClickHouse 故障而原 SQL 库可写时，这一降级链路才能完成落盘；两边都失败时现有调用方记录写入错误，不能承诺该条日志已保存。自动补迁尚未实现。
+
+费用统计支持 `granularity=day|month`，缺省按日。ClickHouse 和 SQL 备用库继续通过相同日志读取入口返回原始历史字段，由 Go 统一按日/月聚合，无新增 ClickHouse 表/字段或专用 SQL。月粒度仅修改日期桶，历史 Key ID/名称、脱敏 Key、分组、倍率和价格阶梯仍参与分组，改名或改倍率不会合并不同账单。`TestCostStatisticsMonthlyClickHouseAndOriginalSQLParity` 使用独立测试库对比 ClickHouse、SQL 和故障备用读取结果，运行参数同 `TEST_CLICKHOUSE_DSN`；可通过 `TEST_LOG_PRIMARY_DSN` 使用独立 MySQL/PostgreSQL `new_api_test` 库验证备用链路。

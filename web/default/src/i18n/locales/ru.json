@@ -5141,6 +5141,7 @@
     "The probe interval must be between 5 and 3600 seconds": "Интервал проверки должен быть от 5 до 3600 секунд",
     "The probe timeout must be between 100 and 10000 milliseconds": "Тайм-аут проверки должен быть от 100 до 10000 миллисекунд",
     "DeepSeek tool compatibility": "Совместимость инструментов DeepSeek",
-    "Use DeepSeek Search and Fetch billing only for requests mapped to deepseek-* models. Other models keep their current behavior.": "Применять тарификацию DeepSeek Search и Fetch только к запросам, направленным после сопоставления на модели deepseek-*. Поведение остальных моделей не меняется."
+    "Use DeepSeek Search and Fetch billing only for requests mapped to deepseek-* models. Other models keep their current behavior.": "Применять тарификацию DeepSeek Search и Fetch только к запросам, направленным после сопоставления на модели deepseek-*. Поведение остальных моделей не меняется.",
+    "Monthly Query": "Запрос по месяцам"
   }
 }

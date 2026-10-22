@@ -114,6 +114,7 @@ const DEFAULT_DATA: CostStatisticsData = {
     total_tokens: 0,
   },
   period: 'today',
+  granularity: 'day',
   start_timestamp: 0,
   end_timestamp: 0,
 }
@@ -185,6 +186,7 @@ const COLUMN_TOGGLE_OPTIONS: Array<{
 function defaultFilters(): CostStatisticsFilters {
   return {
     period: 'today',
+    granularity: 'day',
     type: 'all',
     model: '',
     token: '',
@@ -390,6 +392,9 @@ const COST_EXPORT_HEADERS = [
 ] as const
 
 function formatExportDateValue(date: string) {
+  if (/^\d{6}$/.test(date)) {
+    return `${date.slice(0, 4)}-${date.slice(4, 6)}`
+  }
   if (/^\d{8}$/.test(date)) {
     return `${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6, 8)}`
   }
@@ -474,6 +479,10 @@ function getCostExportInfoRows(
     ],
     ['用户', subjectLabel || filters.username || '全部'],
     ['类型', getCostExportFilterTypeLabel(filters.type)],
+    [
+      '聚合粒度',
+      (data.granularity ?? filters.granularity) === 'month' ? '按月' : '按日',
+    ],
     ['记录数', String(data.total)],
     [''],
     ['字段与计算口径'],
@@ -1605,13 +1614,24 @@ export function CostStatistics() {
                 onRangeChange={handleCustomRangeChange}
               />
 
-              <Select value='day' onValueChange={() => undefined}>
+              <Select
+                items={[
+                  { value: 'day', label: t('Daily Query') },
+                  { value: 'month', label: t('Monthly Query') },
+                ]}
+                value={draftFilters.granularity ?? 'day'}
+                onValueChange={(value) => {
+                  if (value === 'day' || value === 'month')
+                    updateDraft('granularity', value)
+                }}
+              >
                 <SelectTrigger className='h-9 flex-1 rounded-full lg:max-w-[370px]'>
-                  <SelectValue>{t('Daily Query')}</SelectValue>
+                  <SelectValue />
                 </SelectTrigger>
                 <SelectContent alignItemWithTrigger={false}>
                   <SelectGroup>
                     <SelectItem value='day'>{t('Daily Query')}</SelectItem>
+                    <SelectItem value='month'>{t('Monthly Query')}</SelectItem>
                   </SelectGroup>
                 </SelectContent>
               </Select>

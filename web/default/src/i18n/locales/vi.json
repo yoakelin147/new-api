@@ -5141,6 +5141,7 @@
     "The probe interval must be between 5 and 3600 seconds": "Khoảng thăm dò phải từ 5 đến 3600 giây",
     "The probe timeout must be between 100 and 10000 milliseconds": "Thời gian chờ thăm dò phải từ 100 đến 10000 mili giây",
     "DeepSeek tool compatibility": "Tương thích công cụ DeepSeek",
-    "Use DeepSeek Search and Fetch billing only for requests mapped to deepseek-* models. Other models keep their current behavior.": "Chỉ áp dụng giá DeepSeek Search và Fetch cho yêu cầu được ánh xạ tới mô hình deepseek-*. Các mô hình khác giữ nguyên hoạt động."
+    "Use DeepSeek Search and Fetch billing only for requests mapped to deepseek-* models. Other models keep their current behavior.": "Chỉ áp dụng giá DeepSeek Search và Fetch cho yêu cầu được ánh xạ tới mô hình deepseek-*. Các mô hình khác giữ nguyên hoạt động.",
+    "Monthly Query": "Truy vấn theo tháng"
   }
 }

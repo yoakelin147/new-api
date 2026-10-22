@@ -16,7 +16,7 @@ func CustomerBillAudit() gin.HandlerFunc {
 		start := time.Now()
 		c.Next()
 		filters := map[string]interface{}{}
-		for _, key := range []string{"period", "type", "start_timestamp", "end_timestamp", "p", "page_size", "ps", "size", "export", "model_name", "token_name", "group", "user_id", "username", "channel"} {
+		for _, key := range []string{"period", "granularity", "type", "start_timestamp", "end_timestamp", "p", "page_size", "ps", "size", "export", "model_name", "token_name", "group", "user_id", "username", "channel"} {
 			if value, ok := c.GetQuery(key); ok {
 				if len(value) > 256 {
 					value = value[:256]

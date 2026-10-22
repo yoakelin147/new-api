@@ -43,6 +43,7 @@ export async function getCostStatistics(params: {
     p: params.page,
     page_size: params.pageSize,
     period: params.filters.period,
+    granularity: params.filters.granularity ?? 'day',
     start_timestamp:
       params.filters.period === 'custom'
         ? params.filters.start_timestamp

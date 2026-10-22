@@ -25,10 +25,12 @@ export type CostStatisticsPeriod =
   | 'last_month'
   | 'custom'
 export type CostStatisticsType = 'all' | 'consume' | 'refund'
+export type CostStatisticsGranularity = 'day' | 'month'
 export type CostStatisticsSubject = 'self' | 'managed' | `customer:${number}`
 
 export interface CostStatisticsFilters {
   period: CostStatisticsPeriod
+  granularity?: CostStatisticsGranularity
   type: CostStatisticsType
   model?: string
   token?: string
@@ -91,6 +93,7 @@ export interface CostStatisticsData {
   items: CostStatisticsRow[]
   summary: CostStatisticsSummary
   period: CostStatisticsPeriod
+  granularity: CostStatisticsGranularity
   start_timestamp: number
   end_timestamp: number
 }
