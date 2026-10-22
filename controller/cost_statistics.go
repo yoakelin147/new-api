@@ -51,6 +51,27 @@ func handleCostStatisticsForUsers(c *gin.Context, userIds []int) {
 }
 
 func handleCostStatisticsWithQuery(c *gin.Context, isAdmin bool, userIds []int) {
+	data, err := queryCostStatistics(c, isAdmin, userIds)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"success": true, "message": "", "data": data})
+}
+
+type costStatisticsData struct {
+	Page           int                         `json:"page"`
+	PageSize       int                         `json:"page_size"`
+	Total          int                         `json:"total"`
+	Items          []*model.CostStatisticsRow  `json:"items"`
+	Summary        model.CostStatisticsSummary `json:"summary"`
+	Period         string                      `json:"period"`
+	StartTimestamp int64                       `json:"start_timestamp"`
+	EndTimestamp   int64                       `json:"end_timestamp"`
+}
+
+// Both the dashboard and customer bill use the same query and pagination.
+func queryCostStatistics(c *gin.Context, isAdmin bool, userIds []int) (*costStatisticsData, error) {
 	pageInfo := common.GetPageQuery(c)
 	exportAll := c.Query("export") == "true"
 	startTimestamp, endTimestamp, period, err := resolveCostStatisticsPeriod(
@@ -60,8 +81,7 @@ func handleCostStatisticsWithQuery(c *gin.Context, isAdmin bool, userIds []int) 
 		c.Query("end_timestamp"),
 	)
 	if err != nil {
-		common.ApiError(c, err)
-		return
+		return nil, err
 	}
 	logType := parseCostStatisticsLogType(c.Query("type"))
 	channelId, _ := strconv.Atoi(c.Query("channel"))
@@ -95,27 +115,16 @@ func handleCostStatisticsWithQuery(c *gin.Context, isAdmin bool, userIds []int) 
 	}
 	rows, total, summary, err := model.GetCostStatistics(query, startIdx, pageSize)
 	if err != nil {
-		common.ApiError(c, err)
-		return
+		return nil, err
 	}
 
 	pageInfo.SetTotal(total)
 	pageInfo.SetItems(rows)
 	c.Header("X-Log-Source", query.ReadState.Source())
-	c.JSON(http.StatusOK, gin.H{
-		"success": true,
-		"message": "",
-		"data": gin.H{
-			"page":            pageInfo.Page,
-			"page_size":       pageInfo.PageSize,
-			"total":           pageInfo.Total,
-			"items":           pageInfo.Items,
-			"summary":         summary,
-			"period":          period,
-			"start_timestamp": startTimestamp,
-			"end_timestamp":   endTimestamp,
-		},
-	})
+	return &costStatisticsData{
+		Page: pageInfo.Page, PageSize: pageInfo.PageSize, Total: total, Items: rows,
+		Summary: summary, Period: period, StartTimestamp: startTimestamp, EndTimestamp: endTimestamp,
+	}, nil
 }
 
 func parseCostStatisticsLogType(raw string) int {

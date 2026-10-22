@@ -230,6 +230,7 @@ func RecordLoginLog(userId int, username string, content string, ip string, acti
 // auditInfo 存放路由/方法/结果等中间件兜底信息（写入 Other.audit_info，普通用户查询时剥离）。
 func RecordOperationAuditLog(logUserId int, content string, ip string, action string, params map[string]interface{}, adminInfo map[string]interface{}, auditInfo map[string]interface{}) {
 	username, _ := GetUsernameById(logUserId, false)
+	requestId, _ := auditInfo["request_id"].(string)
 	other := map[string]interface{}{
 		"op": buildOpField(action, params),
 	}
@@ -247,6 +248,7 @@ func RecordOperationAuditLog(logUserId int, content string, ip string, action st
 		Content:   content,
 		Ip:        ip,
 		Other:     common.MapToJsonStr(other),
+		RequestId: requestId,
 	}
 	if err := createLog(context.Background(), log); err != nil {
 		common.SysLog("failed to record operation audit log: " + err.Error())

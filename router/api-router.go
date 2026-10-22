@@ -314,6 +314,7 @@ func SetApiRouter(router *gin.Engine) {
 
 		costStatisticsRoute := apiRouter.Group("/cost_statistics")
 		{
+			costStatisticsRoute.GET("/token", middleware.DisableCache(), middleware.CustomerBillAudit(), middleware.PersonalAccessTokenAuth(), middleware.CostStatisticsAPIRateLimit(), controller.GetTokenCostStatistics)
 			costStatisticsRoute.GET("/", middleware.AdminAuth(), controller.GetCostStatistics)
 			costStatisticsRoute.GET("/self", middleware.UserAuth(), controller.GetSelfCostStatistics)
 			costStatisticsRoute.GET("/managed", middleware.SalesAuth(), controller.GetManagedCostStatistics)

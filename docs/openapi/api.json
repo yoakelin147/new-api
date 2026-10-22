@@ -59,6 +59,522 @@
     }
   ],
   "paths": {
+    "/api/cost_statistics/token": {
+      "get": {
+        "tags": [
+          "数据统计"
+        ],
+        "summary": "通过个人访问令牌获取本人消费账单",
+        "operationId": "getPersonalTokenCostStatistics",
+        "description": "返回费用统计XLSX对应的25项消费账单字段，金额为平台计费货币，不返回quota或管理渠道。每用户60秒最多10次。成功、失败和限流调用记录管理员管理日志，不记录访问令牌。",
+        "parameters": [
+          {
+            "name": "period",
+            "in": "query",
+            "required": false,
+            "description": "预设时间使用服务器时区，本周从周一开始",
+            "schema": {
+              "type": "string",
+              "default": "today",
+              "enum": [
+                "today",
+                "yesterday",
+                "week",
+                "month",
+                "last_month",
+                "custom"
+              ]
+            }
+          },
+          {
+            "name": "start_timestamp",
+            "in": "query",
+            "required": false,
+            "description": "period=custom 时必填；Unix 秒，包含边界",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "end_timestamp",
+            "in": "query",
+            "required": false,
+            "description": "period=custom 时必填，不早于 start；范围最长 31 天，包含边界",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "description": "统计消费、退款或两者；错误日志不计入",
+            "schema": {
+              "type": "string",
+              "default": "all",
+              "enum": [
+                "all",
+                "consume",
+                "refund"
+              ]
+            }
+          },
+          {
+            "name": "model_name",
+            "in": "query",
+            "required": false,
+            "description": "模型名称，复用页面包含搜索规则",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "token_name",
+            "in": "query",
+            "required": false,
+            "description": "调用令牌名称，不是个人访问令牌",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "group",
+            "in": "query",
+            "required": false,
+            "description": "请求分组名称",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "p",
+            "in": "query",
+            "required": false,
+            "description": "聚合结果页码",
+            "schema": {
+              "type": "integer",
+              "default": 1,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "description": "每页 1～100，默认站点 ItemsPerPage（默认 10），兼容 ps/size",
+            "schema": {
+              "type": "integer",
+              "default": 10,
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "export",
+            "in": "query",
+            "required": false,
+            "description": "true 返回筛选范围内全部聚合行，仍受时间和频率限制",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          }
+        ],
+        "security": [
+          {
+            "PersonalCostStatisticsToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "本人消费账单，25列对应XLSX；summary覆盖全部筛选结果；单价为USD，cost和original_cost为平台配置货币金额，不返回quota。",
+            "headers": {
+              "X-Log-Source": {
+                "description": "日志读取来源",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "clickhouse",
+                    "sql"
+                  ]
+                }
+              },
+              "X-RateLimit-Limit": {
+                "schema": {
+                  "type": "integer",
+                  "example": 10
+                }
+              },
+              "X-RateLimit-Window": {
+                "schema": {
+                  "type": "integer",
+                  "example": 60
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "example": "no-store, no-cache, must-revalidate, private, max-age=0"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "page",
+                        "page_size",
+                        "total",
+                        "items",
+                        "summary",
+                        "period",
+                        "start_timestamp",
+                        "end_timestamp",
+                        "currency",
+                        "currency_symbol",
+                        "unit_price_currency"
+                      ],
+                      "properties": {
+                        "page": {
+                          "type": "integer"
+                        },
+                        "page_size": {
+                          "type": "integer"
+                        },
+                        "total": {
+                          "type": "integer",
+                          "description": "聚合结果行数"
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "date",
+                              "type",
+                              "model",
+                              "token_name",
+                              "api_key_masked",
+                              "group",
+                              "username",
+                              "request_count",
+                              "billing_mode",
+                              "matched_tier",
+                              "prompt_tokens",
+                              "input_tokens",
+                              "input_unit_price",
+                              "completion_tokens",
+                              "output_unit_price",
+                              "cache_read_tokens",
+                              "cache_read_unit_price",
+                              "cache_write_tokens",
+                              "cache_write_unit_price",
+                              "cache_write_1h_tokens",
+                              "cache_write_1h_unit_price",
+                              "fixed_unit_price",
+                              "group_ratio",
+                              "cost",
+                              "original_cost"
+                            ],
+                            "properties": {
+                              "date": {
+                                "type": "string",
+                                "description": "日期YYYY-MM-DD"
+                              },
+                              "type": {
+                                "type": "string",
+                                "description": "consume消耗/refund退款",
+                                "enum": [
+                                  "consume",
+                                  "refund"
+                                ]
+                              },
+                              "model": {
+                                "type": "string",
+                                "description": "模型"
+                              },
+                              "token_name": {
+                                "type": "string",
+                                "description": "调用令牌名称"
+                              },
+                              "api_key_masked": {
+                                "type": "string",
+                                "description": "脱敏Key"
+                              },
+                              "group": {
+                                "type": "string",
+                                "description": "分组"
+                              },
+                              "username": {
+                                "type": "string",
+                                "description": "本人用户"
+                              },
+                              "request_count": {
+                                "type": "integer",
+                                "description": "请求数"
+                              },
+                              "billing_mode": {
+                                "type": "string",
+                                "description": "ratio/per_call/tiered_expr"
+                              },
+                              "matched_tier": {
+                                "type": "string",
+                                "description": "匹配阶梯"
+                              },
+                              "prompt_tokens": {
+                                "type": "integer",
+                                "description": "提示词Token"
+                              },
+                              "input_tokens": {
+                                "type": "integer",
+                                "description": "输入Token不含缓存"
+                              },
+                              "input_unit_price": {
+                                "type": "number",
+                                "description": "USD/百万输入Token",
+                                "nullable": true
+                              },
+                              "completion_tokens": {
+                                "type": "integer",
+                                "description": "补全Token"
+                              },
+                              "output_unit_price": {
+                                "type": "number",
+                                "description": "USD/百万输出Token",
+                                "nullable": true
+                              },
+                              "cache_read_tokens": {
+                                "type": "integer",
+                                "description": "缓存读取Token"
+                              },
+                              "cache_read_unit_price": {
+                                "type": "number",
+                                "description": "USD/百万缓存读取Token",
+                                "nullable": true
+                              },
+                              "cache_write_tokens": {
+                                "type": "integer",
+                                "description": "通用5m缓存写入Token"
+                              },
+                              "cache_write_unit_price": {
+                                "type": "number",
+                                "description": "USD/百万通用5m缓存写入Token",
+                                "nullable": true
+                              },
+                              "cache_write_1h_tokens": {
+                                "type": "integer",
+                                "description": "1h缓存写入Token"
+                              },
+                              "cache_write_1h_unit_price": {
+                                "type": "number",
+                                "description": "USD/百万1h缓存写入Token",
+                                "nullable": true
+                              },
+                              "fixed_unit_price": {
+                                "type": "number",
+                                "description": "USD/次",
+                                "nullable": true
+                              },
+                              "group_ratio": {
+                                "type": "number",
+                                "description": "分组倍率",
+                                "nullable": true
+                              },
+                              "cost": {
+                                "type": "number",
+                                "description": "平台已结算费用，使用data.currency，含工具附加费，退款为负"
+                              },
+                              "original_cost": {
+                                "type": "number",
+                                "description": "费用除以分组倍率，倍率0/缺失时为费用"
+                              }
+                            }
+                          }
+                        },
+                        "summary": {
+                          "type": "object",
+                          "required": [
+                            "cost",
+                            "request_count",
+                            "prompt_tokens",
+                            "completion_tokens",
+                            "total_tokens"
+                          ],
+                          "properties": {
+                            "cost": {
+                              "type": "number",
+                              "description": "全部筛选结果净金额，使用data.currency"
+                            },
+                            "request_count": {
+                              "type": "integer"
+                            },
+                            "prompt_tokens": {
+                              "type": "integer"
+                            },
+                            "completion_tokens": {
+                              "type": "integer"
+                            },
+                            "total_tokens": {
+                              "type": "integer"
+                            }
+                          }
+                        },
+                        "period": {
+                          "type": "string"
+                        },
+                        "start_timestamp": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "end_timestamp": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "currency": {
+                          "type": "string",
+                          "description": "费用金额币种USD/CNY/CUSTOM，TOKENS显示时使用USD"
+                        },
+                        "currency_symbol": {
+                          "type": "string",
+                          "description": "货币符号"
+                        },
+                        "unit_price_currency": {
+                          "type": "string",
+                          "description": "历史单价币种固定USD"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "参数无效或试图指定其他用户/管理渠道",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": false
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "个人访问令牌缺少/无效，或 New-Api-User 不匹配",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": false
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "用户已禁用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": false
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "每个用户 60 秒内最多 10 次；按 Retry-After 等待",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": false
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "等待秒数",
+                "schema": {
+                  "type": "integer",
+                  "example": 60
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "认证数据库或 Redis 限流暂不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": false
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/setup": {
       "get": {
         "summary": "获取初始化状态",
@@ -5124,6 +5640,11 @@
     },
     "responses": {},
     "securitySchemes": {
+      "PersonalCostStatisticsToken": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "个人资料中的访问令牌；不可用模型调用 Key 或上游 Key 替代，不要求 New-Api-User"
+      },
       "SessionAuth1": {
         "type": "apiKey",
         "in": "cookie",
