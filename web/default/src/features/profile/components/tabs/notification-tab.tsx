@@ -20,8 +20,16 @@ import { useState, useEffect, useCallback } from 'react'
 import { Bell, Loader2, Mail, Server, Webhook } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { useSystemConfigStore } from '@/stores/system-config-store'
+import { formatQuotaWithCurrency } from '@/lib/currency'
 import { ROLE } from '@/lib/roles'
 import { Button } from '@/components/ui/button'
+import {
+  Field,
+  FieldDescription,
+  FieldGroup,
+  FieldLabel,
+} from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
@@ -64,6 +72,7 @@ interface NotificationTabProps {
 
 export function NotificationTab({ profile, onUpdate }: NotificationTabProps) {
   const { t } = useTranslation()
+  const currency = useSystemConfigStore((state) => state.config.currency)
   const isAdmin = (profile?.role ?? 0) >= ROLE.ADMIN
   const [loading, setLoading] = useState(false)
   const [settings, setSettings] = useState<UserSettings>({
@@ -169,22 +178,39 @@ export function NotificationTab({ profile, onUpdate }: NotificationTabProps) {
       </div>
 
       {/* Warning Threshold */}
-      <div className='space-y-1.5'>
-        <Label htmlFor='threshold'>{t('Quota Warning Threshold')}</Label>
-        <Input
-          id='threshold'
-          type='number'
-          className='h-9'
-          value={settings.quota_warning_threshold}
-          onChange={(e) =>
-            updateField('quota_warning_threshold', Number(e.target.value))
-          }
-          placeholder={t('Enter threshold')}
-        />
-        <p className='text-muted-foreground text-xs'>
-          {t('Get notified when balance falls below this value')}
-        </p>
-      </div>
+      <FieldGroup>
+        <Field className='gap-1.5'>
+          <FieldLabel htmlFor='threshold' className='flex-wrap gap-x-2 gap-y-1'>
+            {t('Quota Warning Threshold (quota)')}
+            {currency.quotaDisplayType !== 'TOKENS' && (
+              <span className='tabular-nums' aria-live='polite'>
+                {t('Equivalent amount: {{amount}}', {
+                  amount: formatQuotaWithCurrency(
+                    settings.quota_warning_threshold ?? 0,
+                    { digitsLarge: 2, digitsSmall: 6, abbreviate: false }
+                  ),
+                })}
+              </span>
+            )}
+          </FieldLabel>
+          <Input
+            id='threshold'
+            type='number'
+            className='h-9'
+            aria-describedby='threshold-description'
+            value={settings.quota_warning_threshold}
+            onChange={(e) =>
+              updateField('quota_warning_threshold', Number(e.target.value))
+            }
+            placeholder={t('Enter threshold')}
+          />
+          <FieldDescription id='threshold-description' className='text-xs'>
+            {t(
+              'When your wallet or subscription balance falls below this threshold, you will be notified through your selected method.'
+            )}
+          </FieldDescription>
+        </Field>
+      </FieldGroup>
 
       {/* Email Settings */}
       {notifyType === 'email' && (
