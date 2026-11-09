@@ -109,7 +109,21 @@ func RedisHSetObj(key string, obj interface{}, expiration time.Duration) error {
 		SysLog(fmt.Sprintf("Redis HSET: key=%s, obj=%+v, expiration=%v", key, obj, expiration))
 	}
 	ctx := context.Background()
+	data := redisHashFields(obj)
 
+	txn := RDB.TxPipeline()
+	txn.HSet(ctx, key, data)
+	if expiration > 0 {
+		txn.Expire(ctx, key, expiration)
+	}
+	_, err := txn.Exec(ctx)
+	if err != nil {
+		return fmt.Errorf("failed to execute transaction: %w", err)
+	}
+	return nil
+}
+
+func redisHashFields(obj interface{}) map[string]interface{} {
 	data := make(map[string]interface{})
 
 	// 使用反射遍历结构体字段
@@ -143,19 +157,7 @@ func RedisHSetObj(key string, obj interface{}, expiration time.Duration) error {
 		data[field.Name] = fmt.Sprintf("%v", value.Interface())
 	}
 
-	txn := RDB.TxPipeline()
-	txn.HSet(ctx, key, data)
-
-	// 只有在 expiration 大于 0 时才设置过期时间
-	if expiration > 0 {
-		txn.Expire(ctx, key, expiration)
-	}
-
-	_, err := txn.Exec(ctx)
-	if err != nil {
-		return fmt.Errorf("failed to execute transaction: %w", err)
-	}
-	return nil
+	return data
 }
 
 func RedisHGetObj(key string, obj interface{}) error {
@@ -172,7 +174,10 @@ func RedisHGetObj(key string, obj interface{}) error {
 	if len(result) == 0 {
 		return fmt.Errorf("key %s not found in Redis", key)
 	}
+	return redisHashIntoObject(result, obj)
+}
 
+func redisHashIntoObject(result map[string]string, obj interface{}) error {
 	// Handle both pointer and non-pointer values
 	val := reflect.ValueOf(obj)
 	if val.Kind() != reflect.Ptr {

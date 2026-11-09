@@ -80,7 +80,7 @@ Transitive dependencies should be audited before a final external release.
 | web/default | production  | npm       | `@visactor/vchart`                                    | `2.0.21`                             | MIT                                                |
 | web/default | production  | npm       | `ai`                                                  | `6.0.158`                            | Apache-2.0                                         |
 | web/default | production  | npm       | `auto-skeleton-react`                                 | `1.0.5`                              | MIT                                                |
-| web/default | production  | npm       | `axios`                                               | `1.15.0`                             | MIT                                                |
+| web/default | production  | npm       | `axios`                                               | `1.20.0`                             | MIT                                                |
 | web/default | production  | npm       | `class-variance-authority`                            | `0.7.1`                              | Apache-2.0                                         |
 | web/default | production  | npm       | `clsx`                                                | `2.1.1`                              | MIT                                                |
 | web/default | production  | npm       | `cmdk`                                                | `1.1.1`                              | MIT                                                |
@@ -147,7 +147,7 @@ Transitive dependencies should be audited before a final external release.
 | web/classic | production  | npm       | `@visactor/react-vchart`                              | `1.8.11`                             | MIT                                                |
 | web/classic | production  | npm       | `@visactor/vchart`                                    | `1.8.11`                             | MIT                                                |
 | web/classic | production  | npm       | `@visactor/vchart-semi-theme`                         | `1.8.8`                              | MIT                                                |
-| web/classic | production  | npm       | `axios`                                               | `1.15.0`                             | MIT                                                |
+| web/classic | production  | npm       | `axios`                                               | `1.20.0`                             | MIT                                                |
 | web/classic | production  | npm       | `clsx`                                                | `2.1.1`                              | MIT                                                |
 | web/classic | production  | npm       | `dayjs`                                               | `1.11.13`                            | MIT                                                |
 | web/classic | production  | npm       | `history`                                             | `5.3.0`                              | MIT                                                |
@@ -373,3 +373,12 @@ purpose, commercial or non-commercial, and by any means.
 
 For more information, please refer to https://unlicense.org/
 
+
+## Security-Pinned Transitive Dependencies
+
+The web workspace pins these transitive dependencies for the rc.48 security backport.
+
+| Area | Dependency | Version | License |
+| --- | --- | --- | --- |
+| web/default and web/classic | `dompurify` | `3.4.17` | Apache-2.0 OR MPL-2.0 |
+| web/default and web/classic | `follow-redirects` | `1.16.2` | MIT |

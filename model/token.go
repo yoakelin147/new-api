@@ -258,8 +258,9 @@ func GetTokenById(id int) (*Token, error) {
 	var err error = nil
 	err = DB.First(&token, "id = ?", id).Error
 	if shouldUpdateRedis(true, err) {
+		snapshot := token
 		gopool.Go(func() {
-			if err := cacheSetToken(token); err != nil {
+			if err := repairTokenAuthCache(snapshot); err != nil {
 				common.SysLog("failed to update user status cache: " + err.Error())
 			}
 		})
@@ -268,11 +269,22 @@ func GetTokenById(id int) (*Token, error) {
 }
 
 func GetTokenByKey(key string, fromDB bool) (token *Token, err error) {
+	repairBeforeReturn := false
 	defer func() {
-		// Update Redis cache asynchronously on successful DB read
 		if shouldUpdateRedis(fromDB, err) && token != nil {
+			snapshot := *token
+			if repairBeforeReturn {
+				if cacheErr := repairTokenAuthCache(snapshot); cacheErr != nil {
+					common.SysLog("failed to repair token cache: " + cacheErr.Error())
+				} else if cached, cacheErr := cacheGetTokenByKey(snapshot.Key); cacheErr == nil {
+					// Return live counters after repairing metadata, not a stale DB quota.
+					token = cached
+				}
+				return
+			}
+			// Redis outages keep the existing asynchronous refresh/fallback path.
 			gopool.Go(func() {
-				if err := cacheSetToken(*token); err != nil {
+				if err := repairTokenAuthCache(snapshot); err != nil {
 					common.SysLog("failed to update user status cache: " + err.Error())
 				}
 			})
@@ -284,6 +296,7 @@ func GetTokenByKey(key string, fromDB bool) (token *Token, err error) {
 		if err == nil {
 			return token, nil
 		}
+		repairBeforeReturn = errors.Is(err, common.ErrAuthCacheInvalid)
 		// Don't return error - fall through to DB
 	}
 	fromDB = true
@@ -318,7 +331,7 @@ func (token *Token) SelectUpdate() (err error) {
 	defer func() {
 		if shouldUpdateRedis(true, err) {
 			gopool.Go(func() {
-				err := cacheSetToken(*token)
+				err := cacheSetTokenField(token.Key, "CacheMAC", "")
 				if err != nil {
 					common.SysLog("failed to update token cache: " + err.Error())
 				}

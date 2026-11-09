@@ -9,9 +9,23 @@ import (
 )
 
 func cacheSetToken(token Token) error {
+	// Update callers can hold partial/client objects; sign the persisted row only.
+	var authoritative Token
+	if err := DB.First(&authoritative, token.Id).Error; err != nil {
+		return err
+	}
+	return writeTokenAuthCache(authoritative, common.RedisHSetAuthObj)
+}
+
+func repairTokenAuthCache(token Token) error {
+	return writeTokenAuthCache(token, common.RedisHRepairAuthObj)
+}
+
+func writeTokenAuthCache(token Token, write func(string, interface{}, time.Duration, ...string) error) error {
 	key := common.GenerateHMAC(token.Key)
 	token.Clean()
-	err := common.RedisHSetObj(fmt.Sprintf("token:%s", key), &token, time.Duration(common.RedisKeyCacheSeconds())*time.Second)
+	err := write(fmt.Sprintf("token:%s", key), &token, time.Duration(common.RedisKeyCacheSeconds())*time.Second,
+		"RemainQuota", "UsedQuota", "AccessedTime")
 	if err != nil {
 		return err
 	}
@@ -56,9 +70,12 @@ func cacheGetTokenByKey(key string) (*Token, error) {
 		return nil, fmt.Errorf("redis is not enabled")
 	}
 	var token Token
-	err := common.RedisHGetObj(fmt.Sprintf("token:%s", hmacKey), &token)
+	err := common.RedisHGetAuthObj(fmt.Sprintf("token:%s", hmacKey), &token, "RemainQuota", "UsedQuota", "AccessedTime")
 	if err != nil {
 		return nil, err
+	}
+	if token.Id <= 0 || token.UserId <= 0 || token.DeletedAt.Valid {
+		return nil, fmt.Errorf("invalid token cache identity")
 	}
 	token.Key = key
 	return &token, nil

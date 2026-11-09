@@ -3,6 +3,7 @@ package common
 import (
 	"fmt"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -43,6 +44,37 @@ func GetAPIVersion(c *gin.Context) string {
 		apiVersion = c.GetString("api_version")
 	}
 	return apiVersion
+}
+
+func SanitizeURLForLog(rawURL string) string {
+	parsed, err := url.Parse(rawURL)
+	if err != nil {
+		return rawURL
+	}
+	query := parsed.Query()
+	changed := false
+	for key := range query {
+		if isSensitiveURLQueryKey(key) {
+			query.Set(key, "***masked***")
+			changed = true
+		}
+	}
+	if changed {
+		parsed.RawQuery = query.Encode()
+		return parsed.String()
+	}
+	return rawURL
+}
+
+func isSensitiveURLQueryKey(key string) bool {
+	name := strings.ToLower(strings.TrimSpace(key))
+	switch name {
+	case "key", "api_key", "api-key", "apikey", "x-api-key", "access_token", "refresh_token", "id_token",
+		"token", "authorization", "auth", "client_secret", "secret", "password", "passwd", "signature", "sig",
+		"awsaccesskeyid", "x-amz-credential", "x-amz-security-token", "x-amz-signature":
+		return true
+	}
+	return strings.Contains(name, "token") || strings.Contains(name, "secret") || strings.Contains(name, "signature")
 }
 
 func createTaskError(err error, code string, statusCode int, localError bool) *dto.TaskError {
@@ -172,6 +204,9 @@ func ValidateMultipartDirect(c *gin.Context, info *RelayInfo) *dto.TaskError {
 	if taskErr := validateTaskDurationBounds(req); taskErr != nil {
 		return taskErr
 	}
+	if taskErr := validateTaskCallback(req, info); taskErr != nil {
+		return taskErr
+	}
 
 	action := constant.TaskActionTextGenerate
 	if isAsyncImageGenerationPath(c.Request.URL.Path) {
@@ -248,6 +283,9 @@ func ValidateBasicTaskRequest(c *gin.Context, info *RelayInfo, action string) *d
 	if taskErr := validateTaskDurationBounds(req); taskErr != nil {
 		return taskErr
 	}
+	if taskErr := validateTaskCallback(req, info); taskErr != nil {
+		return taskErr
+	}
 
 	if len(req.Images) == 0 && strings.TrimSpace(req.Image) != "" {
 		// 兼容单图上传
@@ -255,5 +293,21 @@ func ValidateBasicTaskRequest(c *gin.Context, info *RelayInfo, action string) *d
 	}
 
 	storeTaskRequest(c, info, action, req)
+	return nil
+}
+
+func validateTaskCallback(req TaskSubmitReq, info *RelayInfo) *dto.TaskError {
+	if info.ChannelMeta == nil {
+		return nil
+	}
+	// Client callbacks would receive vendor task results outside our gateway.
+	switch info.ChannelType {
+	case constant.ChannelTypeKling, constant.ChannelTypeVidu, constant.ChannelTypeMiniMax, constant.ChannelTypeDoubaoVideo:
+		for name, value := range req.Metadata {
+			if strings.EqualFold(name, "callback_url") && value != nil {
+				return createTaskError(fmt.Errorf("callback_url is not supported; query the task instead"), "invalid_request", http.StatusBadRequest, true)
+			}
+		}
+	}
 	return nil
 }

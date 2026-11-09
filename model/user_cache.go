@@ -1,6 +1,7 @@
 package model
 
 import (
+	"errors"
 	"fmt"
 	"time"
 
@@ -68,11 +69,16 @@ func updateUserCache(user User) error {
 	if !common.RedisEnabled {
 		return nil
 	}
-
-	return common.RedisHSetObj(
+	// Profile updates can carry stale/partial fields; sign the database row.
+	authoritative, err := GetUserById(user.Id, false)
+	if err != nil {
+		return err
+	}
+	return common.RedisHRepairAuthObj(
 		getUserCacheKey(user.Id),
-		user.ToBaseUser(),
+		authoritative.ToBaseUser(),
 		time.Duration(common.RedisKeyCacheSeconds())*time.Second,
+		"Quota",
 	)
 }
 
@@ -80,11 +86,22 @@ func updateUserCache(user User) error {
 func GetUserCache(userId int) (userCache *UserBase, err error) {
 	var user *User
 	var fromDB bool
+	repairBeforeReturn := false
 	defer func() {
 		// Update Redis cache asynchronously on successful DB read
 		if shouldUpdateRedis(fromDB, err) && user != nil {
+			if repairBeforeReturn {
+				if cacheErr := common.RedisHRepairAuthObj(getUserCacheKey(user.Id), user.ToBaseUser(),
+					time.Duration(common.RedisKeyCacheSeconds())*time.Second, "Quota"); cacheErr != nil {
+					common.SysLog("failed to repair user cache: " + cacheErr.Error())
+				} else if cached, cacheErr := cacheGetUserBase(user.Id); cacheErr == nil {
+					userCache = cached
+				}
+				return
+			}
 			gopool.Go(func() {
-				if err := updateUserCache(*user); err != nil {
+				if err := common.RedisHRepairAuthObj(getUserCacheKey(user.Id), user.ToBaseUser(),
+					time.Duration(common.RedisKeyCacheSeconds())*time.Second, "Quota"); err != nil {
 					common.SysLog("failed to update user status cache: " + err.Error())
 				}
 			})
@@ -96,6 +113,7 @@ func GetUserCache(userId int) (userCache *UserBase, err error) {
 	if err == nil {
 		return userCache, nil
 	}
+	repairBeforeReturn = errors.Is(err, common.ErrAuthCacheInvalid)
 
 	// If Redis fails, get from DB
 	fromDB = true
@@ -124,9 +142,12 @@ func cacheGetUserBase(userId int) (*UserBase, error) {
 	}
 	var userCache UserBase
 	// Try getting from Redis first
-	err := common.RedisHGetObj(getUserCacheKey(userId), &userCache)
+	err := common.RedisHGetAuthObj(getUserCacheKey(userId), &userCache, "Quota")
 	if err != nil {
 		return nil, err
+	}
+	if userCache.Id != userId {
+		return nil, fmt.Errorf("invalid user cache identity")
 	}
 	return &userCache, nil
 }
@@ -189,11 +210,7 @@ func updateUserStatusCache(userId int, status bool) error {
 	if !common.RedisEnabled {
 		return nil
 	}
-	statusInt := common.UserStatusEnabled
-	if !status {
-		statusInt = common.UserStatusDisabled
-	}
-	return common.RedisHSetField(getUserCacheKey(userId), "Status", fmt.Sprintf("%d", statusInt))
+	return common.RedisHSetField(getUserCacheKey(userId), "CacheMAC", "")
 }
 
 func updateUserQuotaCache(userId int, quota int) error {
@@ -207,7 +224,7 @@ func updateUserGroupCache(userId int, group string) error {
 	if !common.RedisEnabled {
 		return nil
 	}
-	return common.RedisHSetField(getUserCacheKey(userId), "Group", group)
+	return common.RedisHSetField(getUserCacheKey(userId), "CacheMAC", "")
 }
 
 func UpdateUserGroupCache(userId int, group string) error {
@@ -218,14 +235,14 @@ func updateUserNameCache(userId int, username string) error {
 	if !common.RedisEnabled {
 		return nil
 	}
-	return common.RedisHSetField(getUserCacheKey(userId), "Username", username)
+	return common.RedisHSetField(getUserCacheKey(userId), "CacheMAC", "")
 }
 
 func updateUserSettingCache(userId int, setting string) error {
 	if !common.RedisEnabled {
 		return nil
 	}
-	return common.RedisHSetField(getUserCacheKey(userId), "Setting", setting)
+	return common.RedisHSetField(getUserCacheKey(userId), "CacheMAC", "")
 }
 
 // GetUserLanguage returns the user's language preference from cache

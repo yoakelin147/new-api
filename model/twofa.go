@@ -120,15 +120,42 @@ func (t *TwoFA) ResetFailedAttempts() error {
 
 // IncrementFailedAttempts 增加失败尝试次数
 func (t *TwoFA) IncrementFailedAttempts() error {
-	t.FailedAttempts++
-
-	// 检查是否需要锁定
-	if t.FailedAttempts >= common.MaxFailAttempts {
-		lockUntil := time.Now().Add(time.Duration(common.LockoutDuration) * time.Second)
-		t.LockedUntil = &lockUntil
+	if t.Id == 0 {
+		return errors.New("2FA record ID is empty")
 	}
-
-	return t.Update()
+	for range 5 {
+		var current TwoFA
+		if err := DB.Select("id", "failed_attempts", "locked_until").First(&current, t.Id).Error; err != nil {
+			return err
+		}
+		now := time.Now()
+		if current.LockedUntil != nil && now.Before(*current.LockedUntil) {
+			t.FailedAttempts, t.LockedUntil = current.FailedAttempts, current.LockedUntil
+			return nil
+		}
+		nextAttempts := current.FailedAttempts + 1
+		if current.LockedUntil != nil {
+			// An expired lockout starts a new failure window, not an immediate relock.
+			nextAttempts = 1
+		}
+		var lockedUntil *time.Time
+		if nextAttempts >= common.MaxFailAttempts {
+			deadline := now.Add(time.Duration(common.LockoutDuration) * time.Second)
+			lockedUntil = &deadline
+		}
+		result := DB.Model(&TwoFA{}).
+			Where("id = ? AND failed_attempts = ? AND (locked_until IS NULL OR locked_until <= ?)", current.Id, current.FailedAttempts, now).
+			Updates(map[string]interface{}{"failed_attempts": nextAttempts, "locked_until": lockedUntil})
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected == 0 {
+			continue
+		}
+		t.FailedAttempts, t.LockedUntil = nextAttempts, lockedUntil
+		return nil
+	}
+	return errors.New("conflicting updates to the 2FA failure count, please retry")
 }
 
 // IsLocked 检查账户是否被锁定

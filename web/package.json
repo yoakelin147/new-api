@@ -7,7 +7,7 @@
   ],
   "catalog": {
     "@lobehub/icons": "^5.10.0",
-    "axios": "^1.16.1",
+    "axios": "1.20.0",
     "clsx": "^2.1.1",
     "dayjs": "^1.11.20",
     "prettier": "^3.8.3",
@@ -16,5 +16,9 @@
     "react-markdown": "^10.1.0",
     "remark-gfm": "^4.0.1",
     "sse.js": "^2.8.0"
+  },
+  "overrides": {
+    "dompurify": "3.4.17",
+    "follow-redirects": "1.16.2"
   }
 }
