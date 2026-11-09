@@ -439,7 +439,17 @@ func TokenAuth() func(c *gin.Context) {
 
 		userGroup := userCache.Group
 		tokenGroup := token.Group
-		if tokenGroup != "" {
+		groupChain, chainErr := token.GetGroupChain()
+		if chainErr == nil {
+			chainErr = service.ValidateTokenGroupChain(userGroup, tokenGroup, groupChain)
+		}
+		if chainErr != nil {
+			abortWithOpenAiMessage(c, http.StatusForbidden, "令牌分组链无效或分组未授权，请更新令牌设置")
+			return
+		}
+		if len(groupChain) > 0 {
+			userGroup = groupChain[0]
+		} else if tokenGroup != "" {
 			// check common.UserUsableGroups[userGroup]
 			if _, ok := service.GetUserUsableGroups(userGroup)[tokenGroup]; !ok {
 				abortWithOpenAiMessage(c, http.StatusForbidden, fmt.Sprintf("无权访问 %s 分组", tokenGroup))
@@ -483,6 +493,11 @@ func SetupContextForToken(c *gin.Context, token *model.Token, parts ...string) e
 		c.Set("token_model_limit_enabled", false)
 	}
 	common.SetContextKey(c, constant.ContextKeyTokenGroup, token.Group)
+	groups, err := token.GetGroupChain()
+	if err != nil {
+		return err
+	}
+	common.SetContextKey(c, constant.ContextKeyTokenGroupChain, groups)
 	common.SetContextKey(c, constant.ContextKeyTokenCrossGroupRetry, token.CrossGroupRetry)
 	if len(parts) > 1 {
 		if model.IsAdmin(token.UserId) {

@@ -19,6 +19,10 @@ For commercial licensing, please contact support@quantumnous.com
 // Static translation keys that don't get picked up by the t('...') regex.
 // These cover dynamic labels (e.g. constants, configs) that are passed into t at runtime.
 export const STATIC_I18N_KEYS = [
+  'Custom parameters must be valid JSON.',
+  'Custom parameters must be a JSON object.',
+  'Model, group, and messages are set by the playground. Remove them from custom parameters.',
+  'The stream parameter must be true or false.',
   // Header navigation
   'Home',
   'Console',

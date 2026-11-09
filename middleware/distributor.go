@@ -90,6 +90,14 @@ func Distribute() func(c *gin.Context) {
 				usingGroup := common.GetContextKeyString(c, constant.ContextKeyUsingGroup)
 				// check path is /pg/chat/completions
 				if strings.HasPrefix(c.Request.URL.Path, "/pg/chat/completions") {
+					user, cacheErr := model.GetUserCache(c.GetInt("id"))
+					if cacheErr != nil {
+						abortWithOpenAiMessage(c, http.StatusInternalServerError, "读取用户配置失败")
+						return
+					}
+					user.WriteContext(c)
+					usingGroup = user.Group
+					common.SetContextKey(c, constant.ContextKeyUsingGroup, usingGroup)
 					playgroundRequest := &dto.PlayGroundRequest{}
 					err = common.UnmarshalBodyReusable(c, playgroundRequest)
 					if err != nil {
@@ -106,7 +114,15 @@ func Distribute() func(c *gin.Context) {
 					}
 				}
 
-				if preferredChannelID, found := service.GetPreferredChannelByAffinity(c, modelRequest.Model, usingGroup); found {
+				useAffinity := len(service.GetTokenGroupChain(c)) == 0 && len(service.GetUserGroupPreferredChannelIDs(c, usingGroup)) == 0
+				if usingGroup == "auto" && common.GetContextKeyString(c, constant.ContextKeyUserGroupChannelPreferences) != "" && common.GetContextKeyString(c, constant.ContextKeyUserGroupChannelPreferences) != "{}" {
+					useAffinity = false
+				}
+				preferredChannelID, affinityFound := 0, false
+				if useAffinity {
+					preferredChannelID, affinityFound = service.GetPreferredChannelByAffinity(c, modelRequest.Model, usingGroup)
+				}
+				if affinityFound {
 					affinityUsable := false
 					preferred, err := model.CacheGetChannel(preferredChannelID)
 					if err == nil && preferred != nil && preferred.Status == common.ChannelStatusEnabled && (channelFilter == nil || channelFilter(preferred)) {

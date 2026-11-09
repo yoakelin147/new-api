@@ -54,6 +54,8 @@ export const DEFAULT_CONFIG: PlaygroundConfig = {
   presence_penalty: 0,
   seed: null,
   stream: true,
+  custom_parameters_enabled: false,
+  custom_parameters: '{}',
 }
 
 export const DEFAULT_PARAMETER_ENABLED: ParameterEnabled = {

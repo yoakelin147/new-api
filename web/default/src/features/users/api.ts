@@ -28,6 +28,29 @@ import type {
   ApiResponse,
 } from './types'
 
+export type UserGroupRouting = {
+  preferences: Record<string, number[]>
+  groups: Record<string, string>
+  channels: { id: number; name: string; group: string; status: number }[]
+}
+
+export async function getUserGroupChannelPreferences(
+  userId: number
+): Promise<ApiResponse<UserGroupRouting>> {
+  return (await api.get(`/api/user/${userId}/group_channel_preferences`)).data
+}
+
+export async function updateUserGroupChannelPreferences(
+  userId: number,
+  preferences: Record<string, number[]>
+): Promise<ApiResponse> {
+  return (
+    await api.put(`/api/user/${userId}/group_channel_preferences`, {
+      preferences,
+    })
+  ).data
+}
+
 // ============================================================================
 // User Management APIs
 // ============================================================================

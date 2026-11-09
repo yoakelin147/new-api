@@ -57,6 +57,7 @@ export interface ContentPart {
 }
 
 export interface ChatCompletionRequest {
+  [key: string]: unknown
   model: string
   group?: string
   messages: ChatCompletionMessage[]
@@ -117,6 +118,8 @@ export interface PlaygroundConfig {
   presence_penalty: number
   seed: number | null
   stream: boolean
+  custom_parameters_enabled: boolean
+  custom_parameters: string
 }
 
 export interface ParameterEnabled {

@@ -214,6 +214,9 @@ func RelayTaskSubmit(c *gin.Context, info *relaycommon.RelayInfo) (*TaskSubmitRe
 			return nil, service.TaskErrorFromAPIError(apiErr)
 		}
 	}
+	if apiErr := service.PrepareGroupChainReservation(c, info, info.PriceData.Quota); apiErr != nil {
+		return nil, service.TaskErrorFromAPIError(apiErr)
+	}
 
 	// 8. 构建请求体
 	requestBody, err := adaptor.BuildRequestBody(c, info)

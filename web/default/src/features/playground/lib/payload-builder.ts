@@ -22,6 +22,7 @@ import type {
   PlaygroundConfig,
   ParameterEnabled,
 } from '../types'
+import { parseCustomParameters } from './custom-parameters'
 import { formatMessageForAPI, isValidMessage } from './message-utils'
 
 /**
@@ -42,6 +43,18 @@ export function buildChatCompletionPayload(
     group: config.group,
     messages: processedMessages,
     stream: config.stream,
+  }
+
+  if (config.custom_parameters_enabled) {
+    const custom = parseCustomParameters(config.custom_parameters)
+    return {
+      ...custom,
+      model: config.model,
+      group: config.group,
+      messages: processedMessages,
+      stream:
+        typeof custom.stream === 'boolean' ? custom.stream : config.stream,
+    }
   }
 
   // Add enabled parameters

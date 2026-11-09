@@ -36,10 +36,18 @@ export function getApiKeyFormSchema(t: TFunction) {
       model_limits: z.array(z.string()),
       allow_ips: z.string().optional(),
       group: z.string().optional(),
+      group_chain: z.array(z.string()).max(20),
       cross_group_retry: z.boolean().optional(),
       tokenCount: z.number().min(1).optional(),
     })
     .superRefine((data, ctx) => {
+      if (data.group === '__group_chain__' && data.group_chain.length === 0) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['group_chain'],
+          message: t('Select at least one group'),
+        })
+      }
       if (data.unlimited_quota) {
         return
       }
@@ -70,18 +78,21 @@ export const API_KEY_FORM_DEFAULT_VALUES: ApiKeyFormValues = {
   unlimited_quota: true,
   model_limits: [],
   allow_ips: '',
-  group: DEFAULT_GROUP,
-  cross_group_retry: true,
+  group: '__group_chain__',
+  group_chain: [],
+  cross_group_retry: false,
   tokenCount: 1,
 }
 
 export function getApiKeyFormDefaultValues(
-  defaultUseAutoGroup: boolean
+  availableGroups: readonly string[]
 ): ApiKeyFormValues {
+  const defaultGroup = availableGroups.includes('default')
+    ? 'default'
+    : availableGroups.find((group) => group !== 'auto')
   return {
     ...API_KEY_FORM_DEFAULT_VALUES,
-    group: defaultUseAutoGroup ? 'auto' : DEFAULT_GROUP,
-    cross_group_retry: defaultUseAutoGroup,
+    group_chain: defaultGroup ? [defaultGroup] : [],
   }
 }
 
@@ -107,7 +118,8 @@ export function transformFormDataToPayload(
     model_limits_enabled: data.model_limits.length > 0,
     model_limits: data.model_limits.join(','),
     allow_ips: data.allow_ips || '',
-    group: data.group || '',
+    group: data.group === '__group_chain__' ? '' : data.group || '',
+    group_chain: data.group === '__group_chain__' ? data.group_chain : [],
     cross_group_retry: data.group === 'auto' ? !!data.cross_group_retry : false,
   }
 }
@@ -132,7 +144,10 @@ export function transformApiKeyToFormDefaults(
       ? apiKey.model_limits.split(',').filter(Boolean)
       : [],
     allow_ips: apiKey.allow_ips || '',
-    group: apiKey.group || DEFAULT_GROUP,
+    group: apiKey.group_chain?.length
+      ? '__group_chain__'
+      : apiKey.group || DEFAULT_GROUP,
+    group_chain: apiKey.group_chain || [],
     cross_group_retry: !!apiKey.cross_group_retry,
     tokenCount: 1,
   }

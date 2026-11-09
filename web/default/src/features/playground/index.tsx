@@ -18,8 +18,10 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { useCallback, useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
 import { getUserModels, getUserGroups } from './api'
 import { PlaygroundChat } from './components/playground-chat'
 import { PlaygroundInput } from './components/playground-input'
@@ -36,6 +38,7 @@ export function Playground() {
     models,
     groups,
     updateMessages,
+    clearMessages,
     setModels,
     setGroups,
     updateConfig,
@@ -126,10 +129,7 @@ export function Playground() {
     const assistantMessage = createLoadingAssistantMessage()
 
     const newMessages = [...messages, userMessage, assistantMessage]
-    updateMessages(newMessages)
-
-    // Send chat request
-    sendChat(newMessages)
+    return sendChat(newMessages)
   }
 
   const handleCopyMessage = (message: MessageType) => {
@@ -148,7 +148,6 @@ export function Playground() {
     const loadingMessage = createLoadingAssistantMessage()
     const newMessages = [...messagesUpToHere, loadingMessage]
 
-    updateMessages(newMessages)
     sendChat(newMessages)
   }
 
@@ -184,7 +183,6 @@ export function Playground() {
         ...updated.slice(0, index + 1),
         createLoadingAssistantMessage(),
       ]
-      updateMessages(toSubmit)
       sendChat(toSubmit)
     },
     [editingMessageKey, messages, updateMessages, sendChat]
@@ -197,6 +195,23 @@ export function Playground() {
 
   return (
     <div className='relative flex size-full flex-col overflow-hidden'>
+      <div className='flex shrink-0 justify-end px-4 pt-3 sm:px-6'>
+        <Button
+          type='button'
+          variant='outline'
+          size='sm'
+          className='gap-2'
+          disabled={messages.length === 0}
+          onClick={() => {
+            stopGeneration()
+            setEditingMessageKey(null)
+            clearMessages()
+          }}
+        >
+          <Trash2 className='size-4' aria-hidden='true' />
+          {t('Clear chat')}
+        </Button>
+      </div>
       {/* Full-width scroll container: scrolling works even over side whitespace */}
       <div className='flex flex-1 flex-col overflow-hidden'>
         <PlaygroundChat

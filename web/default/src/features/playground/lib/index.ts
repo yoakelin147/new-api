@@ -18,5 +18,6 @@ For commercial licensing, please contact support@quantumnous.com
 */
 export * from './message-utils'
 export * from './payload-builder'
+export * from './custom-parameters'
 export * from './storage'
 export * from './message-styles'

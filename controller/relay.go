@@ -198,7 +198,7 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 	relayInfo.RetryIndex = 0
 	relayInfo.LastError = nil
 
-	for ; retryParam.GetRetry() <= common.RetryTimes; retryParam.IncreaseRetry() {
+	for ; retryParam.GetRetry() <= retryParam.MaxRetries(); retryParam.IncreaseRetry() {
 		relayInfo.RetryIndex = retryParam.GetRetry()
 		channel, channelErr := getChannel(c, relayInfo, retryParam)
 		if channelErr != nil {
@@ -208,6 +208,18 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		}
 
 		addUsedChannel(c, channel.Id)
+		if len(service.GetTokenGroupChain(c)) > 0 && relayInfo.TieredBillingSnapshot == nil {
+			// Reprice and reserve before crossing from a cheap/free group to a paid group.
+			selectedPrice, priceErr := helper.ModelPriceHelper(c, relayInfo, tokens, meta)
+			if priceErr != nil {
+				newAPIError = types.NewError(priceErr, types.ErrorCodeModelPriceError, types.ErrOptionWithSkipRetry())
+				break
+			}
+			if billingErr := service.PrepareGroupChainReservation(c, relayInfo, selectedPrice.QuotaToPreConsume); billingErr != nil {
+				newAPIError = billingErr
+				break
+			}
+		}
 		if billingErr := service.PrepareTieredBillingForSelectedGroup(c, relayInfo); billingErr != nil {
 			newAPIError = billingErr
 			break
@@ -260,7 +272,7 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 
 		processChannelError(c, *types.NewChannelError(channel.Id, channel.Type, channel.Name, channel.ChannelInfo.IsMultiKey, common.GetContextKeyString(c, constant.ContextKeyChannelKey), channel.GetAutoBan()), newAPIError)
 
-		shouldContinue := shouldRetry(c, newAPIError, common.RetryTimes-retryParam.GetRetry())
+		shouldContinue := shouldRetry(c, newAPIError, retryParam.MaxRetries()-retryParam.GetRetry())
 		if shouldContinue && newAPIError.GetErrorCode() == types.ErrorCodeChannelUpstreamTimeout {
 			c.Set("upstream_circuit_breaker_retry", true)
 		}
@@ -374,7 +386,12 @@ func getChannel(c *gin.Context, info *relaycommon.RelayInfo, retryParam *service
 	selectionParam := *retryParam
 	selectionParam.ChannelFilter = channelFilter
 	channel, selectGroup, err := service.CacheGetRandomSatisfiedChannel(&selectionParam)
-	if err == nil && channel == nil && len(usedChannelIDs) > 0 {
+	if retryParam.TokenGroup == "auto" && common.GetContextKeyString(c, constant.ContextKeyUserGroupChannelPreferences) != "" && common.GetContextKeyString(c, constant.ContextKeyUserGroupChannelPreferences) != "{}" {
+		baseFilter := retryParam.ChannelFilter
+		*retryParam = selectionParam
+		retryParam.ChannelFilter = baseFilter
+	}
+	if err == nil && channel == nil && len(usedChannelIDs) > 0 && len(service.GetTokenGroupChain(c)) == 0 {
 		// 当所有候选渠道都已尝试过时，保留原有优先级/重试行为，避免把请求直接变成“无可用渠道”。
 		channel, selectGroup, err = service.CacheGetRandomSatisfiedChannel(retryParam)
 	}
@@ -396,6 +413,9 @@ func getChannel(c *gin.Context, info *relaycommon.RelayInfo, retryParam *service
 }
 
 func shouldRetry(c *gin.Context, openaiErr *types.NewAPIError, retryTimes int) bool {
+	if (len(service.GetTokenGroupChain(c)) > 0 || common.GetContextKeyString(c, constant.ContextKeyUserGroupChannelPreferences) != "" && common.GetContextKeyString(c, constant.ContextKeyUserGroupChannelPreferences) != "{}") && (c.Request.Context().Err() != nil || c.Writer.Written()) {
+		return false
+	}
 	if openaiErr == nil {
 		return false
 	}
@@ -588,7 +608,11 @@ func RelayTask(c *gin.Context) {
 		ChannelFilter: service.BuildAsyncTaskChannelFilter(c, relayInfo.OriginModelName),
 	}
 
-	for ; retryParam.GetRetry() <= common.RetryTimes; retryParam.IncreaseRetry() {
+	maxTaskRetries := retryParam.MaxRetries()
+	if relayInfo.LockedChannel != nil {
+		maxTaskRetries = common.RetryTimes
+	}
+	for ; retryParam.GetRetry() <= maxTaskRetries; retryParam.IncreaseRetry() {
 		var channel *model.Channel
 
 		if lockedCh, ok := relayInfo.LockedChannel.(*model.Channel); ok && lockedCh != nil {
@@ -607,6 +631,7 @@ func RelayTask(c *gin.Context) {
 				taskErr = service.TaskErrorWrapperLocal(channelErr.Err, "get_channel_failed", http.StatusInternalServerError)
 				break
 			}
+			maxTaskRetries = retryParam.MaxRetries()
 		}
 
 		addUsedChannel(c, channel.Id)
@@ -637,7 +662,7 @@ func RelayTask(c *gin.Context) {
 				types.NewOpenAIError(taskErr.Error, types.ErrorCodeBadResponseStatusCode, taskErr.StatusCode))
 		}
 
-		if !shouldRetryTaskRelay(c, channel.Id, taskErr, common.RetryTimes-retryParam.GetRetry()) {
+		if !shouldRetryTaskRelay(c, channel.Id, taskErr, maxTaskRetries-retryParam.GetRetry()) {
 			break
 		}
 	}
@@ -690,6 +715,9 @@ func respondTaskError(c *gin.Context, taskErr *dto.TaskError) {
 }
 
 func shouldRetryTaskRelay(c *gin.Context, channelId int, taskErr *dto.TaskError, retryTimes int) bool {
+	if (len(service.GetTokenGroupChain(c)) > 0 || common.GetContextKeyString(c, constant.ContextKeyUserGroupChannelPreferences) != "" && common.GetContextKeyString(c, constant.ContextKeyUserGroupChannelPreferences) != "{}") && (c.Request.Context().Err() != nil || c.Writer.Written()) {
+		return false
+	}
 	if taskErr == nil {
 		return false
 	}

@@ -111,6 +111,8 @@ export function usePlaygroundState() {
         presence_penalty: DEFAULT_CONFIG.presence_penalty,
         seed: DEFAULT_CONFIG.seed,
         stream: DEFAULT_CONFIG.stream,
+        custom_parameters_enabled: DEFAULT_CONFIG.custom_parameters_enabled,
+        custom_parameters: DEFAULT_CONFIG.custom_parameters,
       }
       saveConfig(updated)
       return updated

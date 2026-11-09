@@ -195,6 +195,14 @@ export function useApiKeysColumns(): ColumnDef<ApiKey>[] {
         const group = row.getValue('group') as string
         const ratio = group && group !== 'auto' ? groupRatios[group] : undefined
 
+        if (apiKey.group_chain?.length > 0) {
+          return (
+            <TruncatedCell tooltipContent={apiKey.group_chain.join(' → ')}>
+              {apiKey.group_chain.join(' → ')}
+            </TruncatedCell>
+          )
+        }
+
         if (group === 'auto') {
           return (
             <Tooltip>

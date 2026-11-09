@@ -34,6 +34,10 @@ export const apiKeySchema = z.object({
   created_time: z.number(),
   accessed_time: z.number(),
   group: z.string().nullish().default(''),
+  group_chain: z
+    .array(z.string())
+    .nullish()
+    .transform((value) => value ?? []),
   cross_group_retry: z
     .preprocess((v) => {
       if (v === 1) return true
@@ -91,6 +95,7 @@ export interface ApiKeyFormData {
   model_limits: string
   allow_ips: string
   group: string
+  group_chain: string[]
   cross_group_retry: boolean
 }
 

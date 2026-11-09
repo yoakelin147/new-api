@@ -9,22 +9,34 @@ import (
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/i18n"
 	"github.com/QuantumNous/new-api/model"
+	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
 
 	"github.com/gin-gonic/gin"
 )
 
-func buildMaskedTokenResponse(token *model.Token) *model.Token {
+type tokenGroupRequest struct {
+	model.Token
+	GroupChain []string `json:"group_chain"`
+}
+
+type tokenGroupResponse struct {
+	*model.Token
+	GroupChain []string `json:"group_chain"`
+}
+
+func buildMaskedTokenResponse(token *model.Token) *tokenGroupResponse {
 	if token == nil {
 		return nil
 	}
 	maskedToken := *token
 	maskedToken.Key = token.GetMaskedKey()
-	return &maskedToken
+	groups, _ := token.GetGroupChain()
+	return &tokenGroupResponse{Token: &maskedToken, GroupChain: groups}
 }
 
-func buildMaskedTokenResponses(tokens []*model.Token) []*model.Token {
-	maskedTokens := make([]*model.Token, 0, len(tokens))
+func buildMaskedTokenResponses(tokens []*model.Token) []*tokenGroupResponse {
+	maskedTokens := make([]*tokenGroupResponse, 0, len(tokens))
 	for _, token := range tokens {
 		maskedTokens = append(maskedTokens, buildMaskedTokenResponse(token))
 	}
@@ -165,9 +177,13 @@ func GetTokenUsage(c *gin.Context) {
 }
 
 func AddToken(c *gin.Context) {
-	token := model.Token{}
+	token := tokenGroupRequest{}
 	err := c.ShouldBindJSON(&token)
 	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	if err := prepareTokenGroupChain(c, &token); err != nil {
 		common.ApiError(c, err)
 		return
 	}
@@ -220,6 +236,7 @@ func AddToken(c *gin.Context) {
 		ModelLimits:        token.ModelLimits,
 		AllowIps:           token.AllowIps,
 		Group:              token.Group,
+		GroupChain:         token.Token.GroupChain,
 		CrossGroupRetry:    token.CrossGroupRetry,
 	}
 	err = cleanToken.Insert()
@@ -250,7 +267,7 @@ func DeleteToken(c *gin.Context) {
 func UpdateToken(c *gin.Context) {
 	userId := c.GetInt("id")
 	statusOnly := c.Query("status_only")
-	token := model.Token{}
+	token := tokenGroupRequest{}
 	err := c.ShouldBindJSON(&token)
 	if err != nil {
 		common.ApiError(c, err)
@@ -289,6 +306,10 @@ func UpdateToken(c *gin.Context) {
 	if statusOnly != "" {
 		cleanToken.Status = token.Status
 	} else {
+		if err := prepareTokenGroupChain(c, &token); err != nil {
+			common.ApiError(c, err)
+			return
+		}
 		// If you add more fields, please also update token.Update()
 		cleanToken.Name = token.Name
 		cleanToken.ExpiredTime = token.ExpiredTime
@@ -298,6 +319,7 @@ func UpdateToken(c *gin.Context) {
 		cleanToken.ModelLimits = token.ModelLimits
 		cleanToken.AllowIps = token.AllowIps
 		cleanToken.Group = token.Group
+		cleanToken.GroupChain = token.Token.GroupChain
 		cleanToken.CrossGroupRetry = token.CrossGroupRetry
 	}
 	err = cleanToken.Update()
@@ -310,6 +332,23 @@ func UpdateToken(c *gin.Context) {
 		"message": "",
 		"data":    buildMaskedTokenResponse(cleanToken),
 	})
+}
+
+func prepareTokenGroupChain(c *gin.Context, token *tokenGroupRequest) error {
+	if len(token.GroupChain) == 0 {
+		token.Token.GroupChain = ""
+		return nil
+	}
+	user, err := model.GetUserCache(c.GetInt("id"))
+	if err != nil {
+		return err
+	}
+	if err := service.ValidateTokenGroupChain(user.Group, token.Group, token.GroupChain); err != nil {
+		return err
+	}
+	encoded, err := common.Marshal(token.GroupChain)
+	token.Token.GroupChain = string(encoded)
+	return err
 }
 
 type TokenBatch struct {

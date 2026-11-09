@@ -36,6 +36,8 @@ import {
   sideDrawerFormClassName,
   sideDrawerHeaderClassName,
 } from '@/components/drawer-layout'
+import { JsonCodeEditor } from '@/components/json-code-editor'
+import { parseCustomParameters } from '../lib/custom-parameters'
 import type { ParameterEnabled, PlaygroundConfig } from '../types'
 
 type ParameterKey = keyof ParameterEnabled
@@ -114,6 +116,17 @@ export function PlaygroundParameters({
   onReset,
 }: PlaygroundParametersProps) {
   const { t } = useTranslation()
+  let customError: string | null = null
+  if (config.custom_parameters_enabled) {
+    try {
+      parseCustomParameters(config.custom_parameters)
+    } catch (error) {
+      customError =
+        error instanceof Error
+          ? error.message
+          : 'Custom parameters must be valid JSON.'
+    }
+  }
 
   return (
     <Sheet>
@@ -141,12 +154,79 @@ export function PlaygroundParameters({
         </SheetHeader>
 
         <div className={sideDrawerFormClassName()}>
+          <div className='space-y-3 border-b pb-4'>
+            <div className='flex items-center justify-between gap-4'>
+              <label
+                htmlFor='playground-custom-parameters-enabled'
+                className='text-sm font-medium'
+              >
+                {t('Use custom parameters')}
+              </label>
+              <Switch
+                id='playground-custom-parameters-enabled'
+                checked={config.custom_parameters_enabled}
+                disabled={disabled}
+                onCheckedChange={(checked) =>
+                  onConfigChange('custom_parameters_enabled', checked)
+                }
+                aria-label={t('Use custom parameters')}
+              />
+            </div>
+            <p
+              id='playground-custom-parameters-help'
+              className='text-muted-foreground text-sm'
+            >
+              {t(
+                'Use only the JSON parameters below. Model, group, and chat messages are filled in by the playground.'
+              )}
+            </p>
+            {config.custom_parameters_enabled && (
+              <div className='space-y-2'>
+                <label
+                  htmlFor='playground-custom-parameters'
+                  className='text-sm font-medium'
+                >
+                  {t('Custom parameters JSON')}
+                </label>
+                <JsonCodeEditor
+                  id='playground-custom-parameters'
+                  className='[&_textarea]:text-base md:[&_textarea]:text-sm'
+                  value={config.custom_parameters}
+                  disabled={disabled}
+                  onChange={(value) =>
+                    onConfigChange('custom_parameters', value)
+                  }
+                  aria-invalid={Boolean(customError)}
+                  aria-describedby={
+                    customError
+                      ? 'playground-custom-parameters-help playground-custom-parameters-error'
+                      : 'playground-custom-parameters-help'
+                  }
+                />
+                {customError && (
+                  <p
+                    id='playground-custom-parameters-error'
+                    role='alert'
+                    className='text-destructive text-sm'
+                  >
+                    {t(customError)}
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
           <div className='flex items-center justify-between gap-4 border-b pb-4'>
             <div>
               <div className='text-sm font-medium'>{t('Stream')}</div>
+              {config.custom_parameters_enabled && (
+                <p className='text-muted-foreground mt-1 text-sm'>
+                  {t('Used when stream is not specified in custom JSON.')}
+                </p>
+              )}
             </div>
             <Switch
               checked={config.stream}
+              disabled={disabled}
               onCheckedChange={(checked) => onConfigChange('stream', checked)}
               aria-label={t('Stream')}
             />
@@ -168,6 +248,7 @@ export function PlaygroundParameters({
                   </div>
                   <Switch
                     checked={enabled}
+                    disabled={disabled || config.custom_parameters_enabled}
                     onCheckedChange={(checked) => {
                       if (checked && config[parameter.key] === null) {
                         onConfigChange(parameter.key, 0 as never)
@@ -184,7 +265,9 @@ export function PlaygroundParameters({
                   min={parameter.min}
                   max={parameter.max}
                   step={parameter.step}
-                  disabled={!enabled}
+                  disabled={
+                    disabled || !enabled || config.custom_parameters_enabled
+                  }
                   onChange={(event) => {
                     const nextValue = Number(event.target.value)
                     if (!Number.isFinite(nextValue)) return

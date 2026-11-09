@@ -59,7 +59,7 @@ import type {
 import { PlaygroundParameters } from './playground-parameters'
 
 interface PlaygroundInputProps {
-  onSubmit: (text: string) => void
+  onSubmit: (text: string) => boolean
   onStop?: () => void
   disabled?: boolean
   isGenerating?: boolean
@@ -119,8 +119,7 @@ export function PlaygroundInput({
 
   const handleSubmit = (message: PromptInputMessage) => {
     if (!message.text?.trim() || disabled) return
-    onSubmit(message.text)
-    setText('')
+    if (onSubmit(message.text)) setText('')
   }
 
   const handleFileAction = (action: string) => {

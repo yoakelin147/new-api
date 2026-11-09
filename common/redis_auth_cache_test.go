@@ -41,6 +41,33 @@ func TestAuthHashRejectsTamperingReplayAndExpiry(t *testing.T) {
 	require.Error(t, verifyAuthHash(key, fields, []string{"RemainQuota"}), "a valid but expired signed snapshot cannot be replayed")
 }
 
+func TestAuthCacheGroupRoutingRoundTripAndTamperProtection(t *testing.T) {
+	type routingMetadata struct {
+		Id                      int
+		GroupChain              string
+		GroupChannelPreferences string
+	}
+	want := routingMetadata{Id: 7, GroupChain: `["kimi","default"]`, GroupChannelPreferences: `{"kimi":2}`}
+	fields := map[string]string{}
+	for key, value := range redisHashFields(&want) {
+		fields[key] = fmt.Sprint(value)
+	}
+	var got routingMetadata
+	require.NoError(t, redisHashIntoObject(fields, &got))
+	require.Equal(t, want, got)
+	fields["CacheExpiresAt"] = strconv.FormatInt(time.Now().Add(time.Minute).UnixMilli(), 10)
+	mac, err := authHashMAC("routing:test", fields, nil)
+	require.NoError(t, err)
+	fields["CacheMAC"] = mac
+	require.NoError(t, verifyAuthHash("routing:test", fields, nil))
+	for _, key := range []string{"GroupChain", "GroupChannelPreferences"} {
+		original := fields[key]
+		fields[key] = "tampered"
+		require.Error(t, verifyAuthHash("routing:test", fields, nil))
+		fields[key] = original
+	}
+}
+
 type authCacheCommandCapture struct {
 	commands [][]interface{}
 	stop     error

@@ -30,6 +30,7 @@ import {
   ShieldAlert,
   Link2,
   CreditCard,
+  ListOrdered,
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -154,6 +155,18 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
             {t('Edit')}
             <DropdownMenuShortcut>
               <Pencil size={16} />
+            </DropdownMenuShortcut>
+          </DropdownMenuItem>
+
+          <DropdownMenuItem
+            onClick={() => {
+              setCurrentRow(user)
+              setOpen('group-channels')
+            }}
+          >
+            {t('Group preferred channels')}
+            <DropdownMenuShortcut>
+              <ListOrdered size={16} />
             </DropdownMenuShortcut>
           </DropdownMenuItem>
 

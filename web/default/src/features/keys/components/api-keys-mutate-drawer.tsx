@@ -26,7 +26,6 @@ import { toast } from 'sonner'
 import { getUserModels, getUserGroups } from '@/lib/api'
 import { getCurrencyDisplay, getCurrencyLabel } from '@/lib/currency'
 import { cn } from '@/lib/utils'
-import { useStatus } from '@/hooks/use-status'
 import { Button } from '@/components/ui/button'
 import {
   Collapsible,
@@ -75,6 +74,7 @@ import {
   transformApiKeyToFormDefaults,
 } from '../lib'
 import { type ApiKey } from '../types'
+import { ApiKeyGroupChain } from './api-key-group-chain'
 import {
   ApiKeyGroupCombobox,
   type ApiKeyGroupOption,
@@ -95,10 +95,8 @@ export function ApiKeysMutateDrawer({
   const { t } = useTranslation()
   const isUpdate = !!currentRow
   const { triggerRefresh } = useApiKeys()
-  const { status } = useStatus()
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [advancedOpen, setAdvancedOpen] = useState(false)
-  const defaultUseAutoGroup = status?.default_use_auto_group === true
 
   // Fetch models
   const { data: modelsData } = useQuery({
@@ -126,12 +124,11 @@ export function ApiKeysMutateDrawer({
       ratio: info.ratio,
     })
   )
-  const backendHasAuto = groups.some((g) => g.value === 'auto')
   const schema = getApiKeyFormSchema(t)
 
   const form = useForm<ApiKeyFormValues>({
     resolver: zodResolver(schema),
-    defaultValues: getApiKeyFormDefaultValues(defaultUseAutoGroup),
+    defaultValues: getApiKeyFormDefaultValues(Object.keys(groupsRaw)),
   })
 
   // Load existing data when updating
@@ -144,16 +141,20 @@ export function ApiKeysMutateDrawer({
       })
     } else if (open && !isUpdate) {
       form.reset(
-        getApiKeyFormDefaultValues(defaultUseAutoGroup && backendHasAuto)
+        getApiKeyFormDefaultValues(Object.keys(groupsData?.data || {}))
       )
     }
-  }, [open, isUpdate, currentRow, form, defaultUseAutoGroup, backendHasAuto])
+  }, [open, isUpdate, currentRow, form, groupsData?.data])
 
   // Correct group after groups load: if the form value is not in available groups, fall back
   useEffect(() => {
     if (groups.length === 0) return
     const currentGroup = form.getValues('group')
-    if (currentGroup && !groups.some((g) => g.value === currentGroup)) {
+    if (
+      currentGroup &&
+      currentGroup !== '__group_chain__' &&
+      !groups.some((g) => g.value === currentGroup)
+    ) {
       const fallback =
         groups.find((g) => g.value === 'default')?.value ??
         groups[0]?.value ??
@@ -305,7 +306,16 @@ export function ApiKeysMutateDrawer({
                     <FormLabel>{t('Group')}</FormLabel>
                     <FormControl>
                       <ApiKeyGroupCombobox
-                        options={groups}
+                        options={[
+                          ...groups,
+                          {
+                            value: '__group_chain__',
+                            label: t('Multiple groups'),
+                            desc: t(
+                              'Try groups from top to bottom. Fall back when the current group is unavailable.'
+                            ),
+                          },
+                        ]}
                         value={field.value}
                         onValueChange={field.onChange}
                         placeholder={t('Select a group')}
@@ -315,6 +325,28 @@ export function ApiKeysMutateDrawer({
                   </FormItem>
                 )}
               />
+
+              {selectedGroup === '__group_chain__' && (
+                <FormField
+                  control={form.control}
+                  name='group_chain'
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormControl>
+                        <ApiKeyGroupChain
+                          options={groups.filter(
+                            (group) => group.value !== 'auto'
+                          )}
+                          value={field.value}
+                          onChange={field.onChange}
+                          disabled={isSubmitting}
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              )}
 
               {selectedGroup === 'auto' && (
                 <FormField
