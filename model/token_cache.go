@@ -8,6 +8,11 @@ import (
 	"github.com/QuantumNous/new-api/constant"
 )
 
+// Keep the rc48 cache name; renaming it would split rolling-upgrade counters.
+func getTokenCacheKey(key string) string {
+	return fmt.Sprintf("token:%s", common.GenerateHMAC(key))
+}
+
 func cacheSetToken(token Token) error {
 	// Update callers can hold partial/client objects; sign the persisted row only.
 	var authoritative Token
@@ -22,9 +27,9 @@ func repairTokenAuthCache(token Token) error {
 }
 
 func writeTokenAuthCache(token Token, write func(string, interface{}, time.Duration, ...string) error) error {
-	key := common.GenerateHMAC(token.Key)
+	key := getTokenCacheKey(token.Key)
 	token.Clean()
-	err := write(fmt.Sprintf("token:%s", key), &token, time.Duration(common.RedisKeyCacheSeconds())*time.Second,
+	err := write(key, &token, time.Duration(common.RedisKeyCacheSeconds())*time.Second,
 		"RemainQuota", "UsedQuota", "AccessedTime")
 	if err != nil {
 		return err
@@ -33,8 +38,7 @@ func writeTokenAuthCache(token Token, write func(string, interface{}, time.Durat
 }
 
 func cacheDeleteToken(key string) error {
-	key = common.GenerateHMAC(key)
-	err := common.RedisDelKey(fmt.Sprintf("token:%s", key))
+	err := common.RedisDelKey(getTokenCacheKey(key))
 	if err != nil {
 		return err
 	}
@@ -42,8 +46,7 @@ func cacheDeleteToken(key string) error {
 }
 
 func cacheIncrTokenQuota(key string, increment int64) error {
-	key = common.GenerateHMAC(key)
-	err := common.RedisHIncrBy(fmt.Sprintf("token:%s", key), constant.TokenFiledRemainQuota, increment)
+	err := common.RedisHIncrBy(getTokenCacheKey(key), constant.TokenFiledRemainQuota, increment)
 	if err != nil {
 		return err
 	}
@@ -55,8 +58,7 @@ func cacheDecrTokenQuota(key string, decrement int64) error {
 }
 
 func cacheSetTokenField(key string, field string, value string) error {
-	key = common.GenerateHMAC(key)
-	err := common.RedisHSetField(fmt.Sprintf("token:%s", key), field, value)
+	err := common.RedisHSetField(getTokenCacheKey(key), field, value)
 	if err != nil {
 		return err
 	}
@@ -65,12 +67,11 @@ func cacheSetTokenField(key string, field string, value string) error {
 
 // CacheGetTokenByKey 从缓存中获取 token，如果缓存中不存在，则从数据库中获取
 func cacheGetTokenByKey(key string) (*Token, error) {
-	hmacKey := common.GenerateHMAC(key)
 	if !common.RedisEnabled {
 		return nil, fmt.Errorf("redis is not enabled")
 	}
 	var token Token
-	err := common.RedisHGetAuthObj(fmt.Sprintf("token:%s", hmacKey), &token, "RemainQuota", "UsedQuota", "AccessedTime")
+	err := common.RedisHGetAuthObj(getTokenCacheKey(key), &token, "RemainQuota", "UsedQuota", "AccessedTime")
 	if err != nil {
 		return nil, err
 	}

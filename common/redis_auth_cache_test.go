@@ -3,6 +3,7 @@ package common
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"strconv"
 	"testing"
@@ -38,6 +39,47 @@ func TestAuthHashRejectsTamperingReplayAndExpiry(t *testing.T) {
 	fields["CacheMAC"], err = authHashMAC(key, fields, []string{"RemainQuota"})
 	require.NoError(t, err)
 	require.Error(t, verifyAuthHash(key, fields, []string{"RemainQuota"}), "a valid but expired signed snapshot cannot be replayed")
+}
+
+type authCacheCommandCapture struct {
+	commands [][]interface{}
+	stop     error
+}
+
+func (h *authCacheCommandCapture) BeforeProcess(ctx context.Context, cmd redis.Cmder) (context.Context, error) {
+	h.commands = append(h.commands, cmd.Args())
+	return ctx, h.stop
+}
+func (h *authCacheCommandCapture) AfterProcess(context.Context, redis.Cmder) error { return nil }
+func (h *authCacheCommandCapture) BeforeProcessPipeline(ctx context.Context, _ []redis.Cmder) (context.Context, error) {
+	return ctx, h.stop
+}
+func (h *authCacheCommandCapture) AfterProcessPipeline(context.Context, []redis.Cmder) error {
+	return nil
+}
+
+// Unlike a single-node Redis emulator, inspecting the emitted Lua key count
+// protects against reintroducing multi-slot auth cache transactions.
+func TestAuthCacheLuaUsesOneRedisKey(t *testing.T) {
+	previousClient := RDB
+	client := redis.NewClient(&redis.Options{Addr: "capture-only.invalid:6379"})
+	hook := &authCacheCommandCapture{stop: errors.New("capture-only")}
+	client.AddHook(hook)
+	RDB = client
+	t.Cleanup(func() { RDB = previousClient; _ = client.Close() })
+	for _, key := range []string{"user:5", "token:test-hash"} {
+		for _, write := range []func(string, interface{}, time.Duration, ...string) error{RedisHSetAuthObj, RedisHRepairAuthObj} {
+			err := write(key, &struct {
+				Id    int
+				Quota int
+			}{Id: 5, Quota: 100}, time.Minute, "Quota")
+			require.ErrorIs(t, err, hook.stop)
+			args := hook.commands[len(hook.commands)-1]
+			require.Equal(t, "evalsha", args[0])
+			require.Equal(t, "1", fmt.Sprint(args[2]))
+			require.Equal(t, key, args[3])
+		}
+	}
 }
 
 func TestAuthCacheOutageIsNotARepairableHash(t *testing.T) {

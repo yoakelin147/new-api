@@ -15,6 +15,11 @@ import (
 	"gorm.io/gorm"
 )
 
+func TestAuthCacheKeepsRC48KeyNames(t *testing.T) {
+	require.Equal(t, "user:5", getUserCacheKey(5))
+	require.Equal(t, "token:"+common.GenerateHMAC("test-token"), getTokenCacheKey("test-token"))
+}
+
 func TestAuthCacheIntegrityFallbackAndQuotaRepair(t *testing.T) {
 	address := os.Getenv("TEST_AUTH_CACHE_REDIS")
 	if address == "" {
@@ -40,7 +45,7 @@ func TestAuthCacheIntegrityFallbackAndQuotaRepair(t *testing.T) {
 		RemainQuota: 100, ExpiredTime: -1, ModelLimitsEnabled: true, ModelLimits: "allowed-model", AllowIps: &allowIPs}
 	require.NoError(t, DB.Create(&user).Error)
 	require.NoError(t, DB.Create(&token).Error)
-	userKey, tokenKey := getUserCacheKey(user.Id), "token:"+common.GenerateHMAC(token.Key)
+	userKey, tokenKey := getUserCacheKey(user.Id), getTokenCacheKey(token.Key)
 	t.Cleanup(func() { client.Del(ctx, userKey, tokenKey) })
 	require.NoError(t, updateUserCache(User{Id: user.Id, Group: "untrusted", Status: common.UserStatusDisabled}))
 	require.NoError(t, cacheSetToken(Token{Id: token.Id, Key: "untrusted", UserId: user.Id + 1, UnlimitedQuota: true}))
