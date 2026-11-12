@@ -102,9 +102,8 @@ type cleanupOnCloseReadCloser struct {
 }
 
 func (r *cleanupOnCloseReadCloser) Close() error {
-	err := r.ReadCloser.Close()
 	r.cleanup()
-	return err
+	return r.ReadCloser.Close()
 }
 
 func getHeaderPassthroughRegex(pattern string) (*regexp.Regexp, error) {
@@ -581,11 +580,13 @@ func doRequest(c *gin.Context, req *http.Request, info *common.RelayInfo) (*http
 
 	var breakerTimeout time.Duration
 	var cleanupAfterRequest func()
+	var headerDeadline *streamHeaderDeadline
 	if operation_setting.IsUpstreamCircuitBreakerEnabled() {
 		breakerTimeout = operation_setting.UpstreamCircuitBreakerTimeout()
 		if info.IsStream {
-			// 流式客户端断开由 StreamScannerHandler 在拿到响应后按官方逻辑清理，
-			// 这里不能提前绑定下游 Context，否则会跳过已收到流数据的 usage 结算。
+			headerDeadline = newStreamHeaderDeadline(req.Context(), c.Request.Context(), breakerTimeout)
+			req = req.WithContext(headerDeadline.ctx)
+			cleanupAfterRequest = headerDeadline.close
 			var transport *http.Transport
 			if client.Transport == nil {
 				if defaultTransport, ok := http.DefaultTransport.(*http.Transport); ok {
@@ -596,10 +597,16 @@ func doRequest(c *gin.Context, req *http.Request, info *common.RelayInfo) (*http
 			}
 			if transport != nil {
 				transport.ResponseHeaderTimeout = breakerTimeout
+				if transport.TLSHandshakeTimeout == 0 || transport.TLSHandshakeTimeout > breakerTimeout {
+					transport.TLSHandshakeTimeout = breakerTimeout
+				}
 				streamClient := *client
 				streamClient.Transport = transport
 				client = &streamClient
-				cleanupAfterRequest = transport.CloseIdleConnections
+				cleanupAfterRequest = func() {
+					headerDeadline.close()
+					transport.CloseIdleConnections()
+				}
 			}
 		} else {
 			ctx, cancel := context.WithTimeout(c.Request.Context(), breakerTimeout)
@@ -630,24 +637,53 @@ func doRequest(c *gin.Context, req *http.Request, info *common.RelayInfo) (*http
 		}
 	}
 
+	req, timing := traceUpstreamRequest(req)
+	if headerDeadline != nil {
+		timing.started = headerDeadline.deadlineAt.Add(-breakerTimeout)
+	}
 	resp, err := client.Do(req)
+	if err == nil && resp != nil && headerDeadline != nil {
+		if headerErr := headerDeadline.receivedHeaders(resp.StatusCode); headerErr != nil {
+			cleanupAfterRequest()
+			if resp.Body != nil {
+				_ = resp.Body.Close()
+			}
+			resp, err = nil, headerErr
+		}
+	}
 	if err != nil {
+		phase := timing.phase.Load().(string)
+		elapsed := time.Since(timing.started).Seconds()
+		breakerExpired := errors.Is(context.Cause(req.Context()), errStreamHeaderDeadline) ||
+			!info.IsStream && errors.Is(req.Context().Err(), context.DeadlineExceeded) ||
+			headerDeadline != nil && !time.Now().Before(headerDeadline.deadlineAt)
 		if cleanupAfterRequest != nil {
 			cleanupAfterRequest()
 		}
-		logger.LogError(c, "do request failed: "+err.Error())
+		logger.LogError(c, fmt.Sprintf("do request failed: phase=%s elapsed=%.3fs breaker_limit=%.3fs: %s", phase, elapsed, breakerTimeout.Seconds(), err.Error()))
+		if info.IsStream && headerDeadline != nil && c.Request.Context().Err() != nil {
+			return nil, types.NewError(err, types.ErrorCodeDoRequestFailed, types.ErrOptionWithSkipRetry(), types.ErrOptionWithHideErrMsg("client disconnected before upstream response headers"))
+		}
 		if !info.IsStream && c.Request.Context().Err() != nil {
 			// 保留原有错误提示，但按普通上游错误参与重试判定。
 			// 客户端连接断开不应阻止平台切换到其他可用渠道；下游最终是否仍能接收结果由网关决定。
 			return nil, types.NewError(err, types.ErrorCodeDoRequestFailed, types.ErrOptionWithHideErrMsg("client disconnected during upstream request"))
 		}
 		var netErr net.Error
-		isUpstreamTimeout := errors.Is(req.Context().Err(), context.DeadlineExceeded) || errors.As(err, &netErr) && netErr.Timeout()
-		if operation_setting.IsUpstreamCircuitBreakerRetryEnabled() && isUpstreamTimeout {
+		isUpstreamTimeout := breakerExpired || errors.As(err, &netErr) && netErr.Timeout()
+		if breakerExpired || operation_setting.IsUpstreamCircuitBreakerRetryEnabled() && isUpstreamTimeout {
+			message := fmt.Sprintf("upstream network timeout during %s after %.3f seconds", phase, elapsed)
+			if breakerExpired {
+				message = fmt.Sprintf("upstream circuit breaker timeout after %d seconds (phase=%s, elapsed=%.3fs)", int64(breakerTimeout.Seconds()), phase, elapsed)
+			}
+			options := []types.NewAPIErrorOptions{types.ErrOptionWithStatusCode(599)}
+			if !operation_setting.IsUpstreamCircuitBreakerRetryEnabled() {
+				options = append(options, types.ErrOptionWithSkipRetry())
+			}
 			return nil, types.NewError(
-				fmt.Errorf("upstream circuit breaker timeout after %d seconds", int64(breakerTimeout.Seconds())),
+				errors.New(message),
 				types.ErrorCodeChannelUpstreamTimeout,
-				types.ErrOptionWithStatusCode(599),
+				options...,
 			)
 		}
 		return nil, types.NewError(err, types.ErrorCodeDoRequestFailed, types.ErrOptionWithHideErrMsg("upstream error: do request failed"))
@@ -657,6 +693,9 @@ func doRequest(c *gin.Context, req *http.Request, info *common.RelayInfo) (*http
 			cleanupAfterRequest()
 		}
 		return nil, errors.New("resp is nil")
+	}
+	if cleanupAfterRequest != nil && resp.Body == nil {
+		cleanupAfterRequest()
 	}
 	if cleanupAfterRequest != nil && resp.Body != nil {
 		resp.Body = &cleanupOnCloseReadCloser{

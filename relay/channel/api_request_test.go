@@ -360,7 +360,7 @@ func TestDoRequestCircuitBreakerDoesNotSetTotalStreamTimeout(t *testing.T) {
 	require.Equal(t, "data: ok\n\n", string(body))
 }
 
-func TestDoRequestStreamClientCancellationWaitsForUpstreamResponse(t *testing.T) {
+func TestDoRequestStreamClientCancellationBeforeHeaders(t *testing.T) {
 	originalSetting := *operation_setting.GetUpstreamCircuitBreakerSetting()
 	originalRelayTimeout := common.RelayTimeout
 	t.Cleanup(func() {
@@ -418,8 +418,16 @@ func TestDoRequestStreamClientCancellationWaitsForUpstreamResponse(t *testing.T)
 			}
 			close(releaseUpstream)
 
+			if breakerEnabled {
+				require.NotNil(t, earlyResult, "enabled header protection must stop already-cancelled requests")
+				require.Nil(t, earlyResult.response)
+				var apiErr *types.NewAPIError
+				require.ErrorAs(t, earlyResult.err, &apiErr)
+				require.True(t, types.IsSkipRetryError(apiErr))
+				return
+			}
 			if earlyResult != nil {
-				require.Failf(t, "stream request returned before upstream response", "unexpected error: %v", earlyResult.err)
+				require.Failf(t, "disabled header protection changed legacy cancellation behaviour", "unexpected error: %v", earlyResult.err)
 			}
 
 			select {
