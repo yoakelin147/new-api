@@ -67,3 +67,26 @@ func ApplyKimiMessagesCompatibility(source *dto.ClaudeRequest, target *dto.Gener
 
 	return nil
 }
+
+func applyKimiCacheControl(source *dto.ClaudeRequest, target *dto.GeneralOpenAIRequest) error {
+	if len(source.CacheControl) == 0 || common.GetJsonType(source.CacheControl) == "null" {
+		return nil
+	}
+	var control struct {
+		Type string `json:"type"`
+		TTL  string `json:"ttl"`
+	}
+	if err := common.Unmarshal(source.CacheControl, &control); err != nil {
+		return fmt.Errorf("invalid cache_control: %w", err)
+	}
+	if control.Type != "ephemeral" || control.TTL != "" && control.TTL != "5m" && control.TTL != "1h" {
+		return errors.New("cache_control requires type ephemeral and ttl 5m or 1h")
+	}
+	options := map[string]string{"mode": "implicit"}
+	if control.TTL != "" {
+		options["ttl"] = control.TTL
+	}
+	var err error
+	target.PromptCacheOptions, err = common.Marshal(options)
+	return err
+}

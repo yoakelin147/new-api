@@ -48,6 +48,11 @@ func (a *Adaptor) ConvertClaudeRequest(c *gin.Context, info *relaycommon.RelayIn
 	if err := ApplyKimiMessagesCompatibility(req, request); err != nil {
 		return nil, err
 	}
+	if isKimiK3OrLater(getUpstreamModelName(info, req.Model)) {
+		if err := applyKimiCacheControl(req, request); err != nil {
+			return nil, types.WithOpenAIError(types.OpenAIError{Message: err.Error(), Type: "invalid_request_error", Code: string(types.ErrorCodeInvalidRequest)}, http.StatusBadRequest, types.ErrOptionWithSkipRetry())
+		}
+	}
 	if info.SupportStreamOptions && info.IsStream {
 		request.StreamOptions = &dto.StreamOptions{IncludeUsage: true}
 	}
@@ -147,23 +152,6 @@ func (a *Adaptor) ConvertOpenAIResponsesRequest(c *gin.Context, info *relaycommo
 	info.FinalRequestRelayFormat = types.RelayFormatOpenAI
 	if c != nil {
 		c.Set(ginKeyResponsesViaChatCompletions, true)
-	}
-	if len(request.PromptCacheOptions) > 0 {
-		data, err := common.Marshal(converted)
-		if err != nil {
-			return nil, err
-		}
-		var body map[string]any
-		if err := common.Unmarshal(data, &body); err != nil {
-			return nil, err
-		}
-		var options any
-		if err := common.Unmarshal(request.PromptCacheOptions, &options); err != nil {
-			return nil, err
-		}
-		body["prompt_cache_options"] = options
-		info.AppendRequestConversion(types.RelayFormatOpenAI)
-		return body, nil
 	}
 	return converted, nil
 }
