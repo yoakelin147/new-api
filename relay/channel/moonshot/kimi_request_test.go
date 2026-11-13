@@ -55,6 +55,20 @@ func TestKimiDynamicToolsPreservedWithMappedModel(t *testing.T) {
 	}
 }
 
+func TestKimiGlobalToolStrictPreserved(t *testing.T) {
+	for _, strict := range []string{"true", "false"} {
+		t.Run(strict, func(t *testing.T) {
+			body := `{"model":"kimi-k3.1-pro","messages":[{"role":"user","content":"Call tool"}],"tools":[{"type":"function","function":{"name":"submit","strict":` + strict + `,"parameters":{"type":"object","properties":{"value":{"type":"string"}},"required":["value"],"additionalProperties":false}}}],"tool_choice":"required"}`
+			c, request := kimiTestRequest(t, body)
+			converted, err := (&Adaptor{}).ConvertOpenAIRequest(c, nil, request)
+			require.NoError(t, err)
+			encoded, err := common.Marshal(converted)
+			require.NoError(t, err)
+			require.JSONEq(t, body, string(encoded))
+		})
+	}
+}
+
 func TestKimiDynamicToolsRejectedAsBadRequest(t *testing.T) {
 	tests := map[string]string{
 		"user role":          `{"role":"user","content":"","tools":[` + dynamicTool + `]}`,

@@ -336,12 +336,27 @@ func responsesRequestToolsToChat(raw json.RawMessage) ([]dto.ToolCallRequest, er
 		if name == "" {
 			continue
 		}
+		strictValue, hasStrict := tool["strict"]
+		if !hasStrict {
+			if function, ok := tool["function"].(map[string]any); ok {
+				strictValue, hasStrict = function["strict"]
+			}
+		}
+		var strict *bool
+		if hasStrict && strictValue != nil {
+			value, ok := strictValue.(bool)
+			if !ok {
+				return nil, errors.New("function tool strict must be a boolean")
+			}
+			strict = &value
+		}
 		out = append(out, dto.ToolCallRequest{
 			Type: "function",
 			Function: dto.FunctionRequest{
 				Name:        name,
 				Description: description,
 				Parameters:  parameters,
+				Strict:      strict,
 			},
 		})
 	}

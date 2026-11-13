@@ -36,6 +36,7 @@ func TestKimiTextHelperOutboundIsolation(t *testing.T) {
 		wantTools         bool
 	}{
 		{"moonshot", constant.ChannelTypeMoonshot, "kimi-k3", false, false, true},
+		{"moonshot-k31", constant.ChannelTypeMoonshot, "kimi-k3.1-pro", false, false, true},
 		{"future", constant.ChannelTypeMoonshot, "kimi-k4", false, false, true},
 		{"openai", constant.ChannelTypeOpenAI, "kimi-k3", false, false, false},
 		{"k2", constant.ChannelTypeMoonshot, "kimi-k2.5", false, false, false},

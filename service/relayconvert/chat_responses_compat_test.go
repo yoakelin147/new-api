@@ -37,6 +37,22 @@ func TestChatCompletionsRequestToResponsesRequestInstructionsAndTools(t *testing
 	assert.Equal(t, "function_call_output", gjson.GetBytes(got.Input, "3.type").String())
 }
 
+func TestToolStrictSurvivesChatResponsesRoundTrip(t *testing.T) {
+	for _, strict := range []*bool{nil, lo.ToPtr(true), lo.ToPtr(false)} {
+		request := &dto.GeneralOpenAIRequest{
+			Model: "gpt-test", Messages: []dto.Message{{Role: "user", Content: "hello"}},
+			Tools: []dto.ToolCallRequest{{Type: "function", Function: dto.FunctionRequest{
+				Name: "submit", Parameters: map[string]any{"type": "object"}, Strict: strict,
+			}}},
+		}
+		responses, err := ChatCompletionsRequestToResponsesRequest(request)
+		require.NoError(t, err)
+		roundTrip, err := ResponsesRequestToChatCompletionsRequest(responses)
+		require.NoError(t, err)
+		require.Equal(t, request.Tools, roundTrip.Tools)
+	}
+}
+
 func TestChatCompletionsRequestToResponsesRequestRejectsMultipleChoices(t *testing.T) {
 	_, err := ChatCompletionsRequestToResponsesRequest(&dto.GeneralOpenAIRequest{
 		Model: "gpt-test",

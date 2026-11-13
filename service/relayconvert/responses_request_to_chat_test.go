@@ -55,6 +55,16 @@ func TestResponsesRequestToChatCompletionsRequestInstructionsAndScalarInput(t *t
 	assert.Equal(t, "abc", gjson.GetBytes(got.Metadata, "trace").String())
 }
 
+func TestResponsesToolStrictNestedAndInvalidValues(t *testing.T) {
+	tools, err := responsesRequestToolsToChat([]byte(`[{"type":"function","function":{"name":"submit","strict":false}}]`))
+	require.NoError(t, err)
+	require.Equal(t, []dto.ToolCallRequest{{Type: "function", Function: dto.FunctionRequest{
+		Name: "submit", Strict: lo.ToPtr(false),
+	}}}, tools)
+	_, err = responsesRequestToolsToChat([]byte(`[{"type":"function","name":"submit","strict":"true"}]`))
+	require.ErrorContains(t, err, "strict must be a boolean")
+}
+
 func TestResponsesRequestToChatCompletionsRequestMultimodalInput(t *testing.T) {
 	got, err := ResponsesRequestToChatCompletionsRequest(&dto.OpenAIResponsesRequest{
 		Model: "gpt-test",
