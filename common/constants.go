@@ -184,6 +184,7 @@ var CohereSafetySetting string
 const (
 	RequestIdKey         = "X-Oneapi-Request-Id"
 	UpstreamRequestIdKey = "X-Upstream-Request-Id"
+	NginxRequestIdKey    = "wj-request-id"
 )
 
 const (

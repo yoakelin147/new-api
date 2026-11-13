@@ -5174,6 +5174,7 @@
     "Channel priority for {{group}}": "Priorité des canaux de {{group}}",
     "Move channel {{id}} up": "Monter le canal {{id}}",
     "Move channel {{id}} down": "Descendre le canal {{id}}",
-    "Remove channel {{id}}": "Retirer le canal {{id}}"
+    "Remove channel {{id}}": "Retirer le canal {{id}}",
+    "Nginx Request ID": "ID de requête Nginx"
   }
 }

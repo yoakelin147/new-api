@@ -117,6 +117,7 @@ export interface ChannelAffinityInfo {
 
 export interface LogOtherData {
   admin_info?: {
+    wj_request_id?: string
     is_multi_key?: boolean
     multi_key_index?: number
     use_channel?: number[]

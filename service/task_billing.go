@@ -142,7 +142,14 @@ func taskBillingOther(task *model.Task) map[string]interface{} {
 			"masked_key": task.PrivateData.TokenKeyMasked,
 		}
 	}
-	return other
+	return model.AttachNginxRequestAudit(other, task.PrivateData.NginxRequestId)
+}
+
+func taskLogContext(ctx context.Context, task *model.Task) context.Context {
+	if id, _ := ctx.Value(common.NginxRequestIdKey).(string); id != "" {
+		return ctx
+	}
+	return context.WithValue(ctx, common.NginxRequestIdKey, task.PrivateData.NginxRequestId)
 }
 
 // taskModelName 从 BillingContext 或 Properties 中获取模型名称。
@@ -156,6 +163,7 @@ func taskModelName(task *model.Task) string {
 // RefundTaskQuota 统一的任务失败退款逻辑。
 // 当异步任务失败时，将预扣的 quota 退还给用户（支持钱包和订阅），并退还令牌额度。
 func RefundTaskQuota(ctx context.Context, task *model.Task, reason string) {
+	ctx = taskLogContext(ctx, task)
 	quota := task.Quota
 	if quota == 0 {
 		return
@@ -192,6 +200,7 @@ func RefundTaskQuota(ctx context.Context, task *model.Task, reason string) {
 // reason 用于日志记录（例如 "token重算" 或 "adaptor调整"）。
 // clamps 可选：若计算 actualQuota 时发生额度饱和，将其记入日志 admin_info（仅管理员可见）。
 func RecalculateTaskQuota(ctx context.Context, task *model.Task, actualQuota int, reason string, clamps ...*common.QuotaClamp) {
+	ctx = taskLogContext(ctx, task)
 	if actualQuota <= 0 {
 		return
 	}

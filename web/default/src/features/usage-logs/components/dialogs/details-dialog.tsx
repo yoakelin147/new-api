@@ -593,6 +593,13 @@ export function DetailsDialog(props: DetailsDialogProps) {
               mono
             />
           )}
+          {props.isAdmin && (
+            <DetailRow
+              label={t('Nginx Request ID')}
+              value={other?.admin_info?.wj_request_id ?? ''}
+              mono
+            />
+          )}
           {props.log.upstream_request_id && (
             <DetailRow
               label={t('Upstream Request ID')}

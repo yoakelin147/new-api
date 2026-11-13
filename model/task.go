@@ -97,6 +97,7 @@ func (m Properties) Value() (driver.Value, error) {
 }
 
 type TaskPrivateData struct {
+	NginxRequestId string `json:"wj_request_id,omitempty"`
 	Key            string `json:"key,omitempty"`
 	UpstreamTaskID string `json:"upstream_task_id,omitempty"` // 上游真实 task ID
 	ResultURL      string `json:"result_url,omitempty"`       // 任务成功后的结果 URL（视频地址等）
@@ -187,6 +188,7 @@ func InitTask(platform constant.TaskPlatform, relayInfo *commonRelay.RelayInfo) 
 	}
 	if relayInfo != nil {
 		privateData.TokenId = relayInfo.TokenId
+		privateData.NginxRequestId = relayInfo.NginxRequestId
 		privateData.TokenKeyMasked = MaskTokenKeyForAudit(relayInfo.TokenKey)
 	}
 

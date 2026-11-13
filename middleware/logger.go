@@ -21,8 +21,10 @@ func RouteTag(tag string) gin.HandlerFunc {
 func SetUpLogger(server *gin.Engine) {
 	server.Use(gin.LoggerWithFormatter(func(param gin.LogFormatterParams) string {
 		var requestID string
+		var nginxRequestID string
 		if param.Keys != nil {
 			requestID, _ = param.Keys[common.RequestIdKey].(string)
+			nginxRequestID, _ = param.Keys[common.NginxRequestIdKey].(string)
 		}
 		tag, _ := param.Keys[RouteTagKey].(string)
 		if tag == "" {
@@ -34,7 +36,7 @@ func SetUpLogger(server *gin.Engine) {
 		} else if param.Request.URL.RawQuery != "" {
 			path = param.Request.URL.EscapedPath() + relaycommon.SanitizeURLForLog("?"+param.Request.URL.Query().Encode())
 		}
-		return fmt.Sprintf("[GIN] %s | %s | %s | %3d | %13v | %15s | %7s %s\n",
+		return fmt.Sprintf("[GIN] %s | %s | %s | %3d | %13v | %15s | %7s %s | wj-request-id=%s\n",
 			param.TimeStamp.Format("2006/01/02 - 15:04:05"),
 			tag,
 			requestID,
@@ -43,6 +45,7 @@ func SetUpLogger(server *gin.Engine) {
 			param.ClientIP,
 			param.Method,
 			path,
+			nginxRequestID,
 		)
 	}))
 }
