@@ -5174,7 +5174,6 @@
     "Channel priority for {{group}}": "Thứ tự ưu tiên kênh cho {{group}}",
     "Move channel {{id}} up": "Di chuyển kênh {{id}} lên",
     "Move channel {{id}} down": "Di chuyển kênh {{id}} xuống",
-    "Remove channel {{id}}": "Xóa kênh {{id}}",
-    "Nginx Request ID": "ID yêu cầu Nginx"
+    "Remove channel {{id}}": "Xóa kênh {{id}}"
   }
 }

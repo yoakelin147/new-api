@@ -20,7 +20,7 @@ proxy_set_header wj-request-id $request_id;
 }
 ```
 
-管理员使用日志详情在“请求 ID”下方显示“Nginx 请求 ID”。普通用户、令牌查询和销售查询继续通过现有 admin_info 过滤，不返回该字段。SQL 和 ClickHouse 保持现有 other 列；不新增数据库列或 Redis 键。异步任务将提交时 ID 放入现有 private_data JSON，后续退款/差额账单的 other.admin_info 也保留该关联。
+管理员使用日志详情在“上游请求 ID”下方显示“wj-id”。普通用户、令牌查询和销售查询继续通过现有 admin_info 过滤，不返回该字段。SQL 和 ClickHouse 保持现有 other 列；不新增数据库列或 Redis 键。异步任务将提交时 ID 放入现有 private_data JSON，后续退款/差额账单的 other.admin_info 也保留该关联。
 
 请求相关 INFO/ERR 和 GIN 日志末尾追加 `wj-request-id=...`；原有请求 ID、状态、路径顺序保留。无请求上下文或缺失头字段时值为空。后台异步任务日志在没有当前请求 ID 时使用提交任务的 Nginx ID。
 

@@ -5174,7 +5174,6 @@
     "Channel priority for {{group}}": "{{group}} 的渠道调用顺序",
     "Move channel {{id}} up": "上移渠道 {{id}}",
     "Move channel {{id}} down": "下移渠道 {{id}}",
-    "Remove channel {{id}}": "移除渠道 {{id}}",
-    "Nginx Request ID": "Nginx 请求 ID"
+    "Remove channel {{id}}": "移除渠道 {{id}}"
   }
 }

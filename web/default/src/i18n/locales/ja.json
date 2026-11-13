@@ -5174,7 +5174,6 @@
     "Channel priority for {{group}}": "{{group}} のチャネル優先順位",
     "Move channel {{id}} up": "チャネル {{id}} を上へ移動",
     "Move channel {{id}} down": "チャネル {{id}} を下へ移動",
-    "Remove channel {{id}}": "チャネル {{id}} を削除",
-    "Nginx Request ID": "Nginx リクエスト ID"
+    "Remove channel {{id}}": "チャネル {{id}} を削除"
   }
 }
