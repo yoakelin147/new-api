@@ -57,6 +57,7 @@ export const userSchema = z.object({
   last_login_at: z.number().optional(),
   DeletedAt: z.any().nullable().optional(),
   remark: z.string().optional(),
+  sales_user_ids: z.array(z.number().int().positive()).optional(),
 })
 export type User = z.infer<typeof userSchema>
 
@@ -104,6 +105,7 @@ export interface UserFormData {
   email?: string
   password?: string
   role?: number // Used when creating a user or switching common/sales roles
+  sales_user_ids?: number[]
   quota?: number // Only used when updating user
   group?: string // Only used when updating user
   remark?: string // Only used when updating user

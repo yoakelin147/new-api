@@ -5174,6 +5174,12 @@
     "Channel priority for {{group}}": "Priorité des canaux de {{group}}",
     "Move channel {{id}} up": "Monter le canal {{id}}",
     "Move channel {{id}} down": "Descendre le canal {{id}}",
-    "Remove channel {{id}}": "Retirer le canal {{id}}"
+    "Remove channel {{id}}": "Retirer le canal {{id}}",
+    "Assigned sales users": "Commerciaux associés",
+    "Search and select sales users": "Rechercher et sélectionner des commerciaux",
+    "No matching sales users": "Aucun commercial correspondant",
+    "Select multiple sales users. Each can view this customer’s usage logs and cost statistics. Leave empty for no assignment.": "Sélectionnez plusieurs commerciaux. Chacun peut consulter les journaux d’utilisation et les statistiques de coûts de ce client. Laissez vide pour aucune attribution.",
+    "Failed to load sales users": "Échec du chargement des commerciaux",
+    "Failed to load user": "Échec du chargement de l’utilisateur"
   }
 }

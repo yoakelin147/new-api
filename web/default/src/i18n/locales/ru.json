@@ -5174,6 +5174,12 @@
     "Channel priority for {{group}}": "Приоритет каналов для {{group}}",
     "Move channel {{id}} up": "Переместить канал {{id}} вверх",
     "Move channel {{id}} down": "Переместить канал {{id}} вниз",
-    "Remove channel {{id}}": "Удалить канал {{id}}"
+    "Remove channel {{id}}": "Удалить канал {{id}}",
+    "Assigned sales users": "Назначенные менеджеры по продажам",
+    "Search and select sales users": "Найти и выбрать менеджеров",
+    "No matching sales users": "Подходящие менеджеры не найдены",
+    "Select multiple sales users. Each can view this customer’s usage logs and cost statistics. Leave empty for no assignment.": "Можно выбрать нескольких менеджеров. Каждый сможет просматривать журналы использования и статистику расходов этого клиента. Пустое поле означает отсутствие назначений.",
+    "Failed to load sales users": "Не удалось загрузить менеджеров",
+    "Failed to load user": "Не удалось загрузить пользователя"
   }
 }

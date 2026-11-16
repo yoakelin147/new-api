@@ -5174,6 +5174,12 @@
     "Channel priority for {{group}}": "Channel priority for {{group}}",
     "Move channel {{id}} up": "Move channel {{id}} up",
     "Move channel {{id}} down": "Move channel {{id}} down",
-    "Remove channel {{id}}": "Remove channel {{id}}"
+    "Remove channel {{id}}": "Remove channel {{id}}",
+    "Assigned sales users": "Assigned sales users",
+    "Search and select sales users": "Search and select sales users",
+    "No matching sales users": "No matching sales users",
+    "Select multiple sales users. Each can view this customer’s usage logs and cost statistics. Leave empty for no assignment.": "Select multiple sales users. Each can view this customer’s usage logs and cost statistics. Leave empty for no assignment.",
+    "Failed to load sales users": "Failed to load sales users",
+    "Failed to load user": "Failed to load user"
   }
 }

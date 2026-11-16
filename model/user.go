@@ -15,6 +15,7 @@ import (
 
 	"github.com/bytedance/gopkg/util/gopool"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 const UserNameMaxLength = 20
@@ -598,6 +599,10 @@ func (user *User) UpdateRole(role int) error {
 }
 
 func (user *User) Edit(updatePassword bool) error {
+	return user.EditWithSales(updatePassword, nil, 0)
+}
+
+func (user *User) EditWithSales(updatePassword bool, salesUserIds *[]int, createdBy int) error {
 	var err error
 	if updatePassword {
 		user.Password, err = common.Password2Hash(user.Password)
@@ -610,7 +615,7 @@ func (user *User) Edit(updatePassword bool) error {
 	var savedUser User
 	err = DB.Transaction(func(tx *gorm.DB) error {
 		var currentUser User
-		if err := tx.First(&currentUser, newUser.Id).Error; err != nil {
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&currentUser, newUser.Id).Error; err != nil {
 			return err
 		}
 
@@ -632,6 +637,11 @@ func (user *User) Edit(updatePassword bool) error {
 		}
 		if err := tx.Model(&currentUser).Updates(updates).Error; err != nil {
 			return err
+		}
+		if salesUserIds != nil {
+			if err := SetCustomerSales(tx, newUser.Id, *salesUserIds, createdBy); err != nil {
+				return err
+			}
 		}
 		return tx.First(&savedUser, newUser.Id).Error
 	})

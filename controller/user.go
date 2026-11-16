@@ -24,6 +24,7 @@ import (
 
 	"github.com/gin-contrib/sessions"
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 )
 
 type LoginRequest struct {
@@ -335,10 +336,18 @@ func GetUser(c *gin.Context) {
 		common.ApiErrorI18n(c, i18n.MsgUserNoPermissionSameLevel)
 		return
 	}
+	salesUserIds, err := model.GetCustomerSalesUserIds(user.Id)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"message": "",
-		"data":    user,
+		"data": struct {
+			*model.User
+			SalesUserIds []int `json:"sales_user_ids"`
+		}{user, salesUserIds},
 	})
 	return
 }
@@ -614,9 +623,14 @@ func GetUserModels(c *gin.Context) {
 	return
 }
 
+type adminUserRequest struct {
+	model.User
+	SalesUserIds *[]int `json:"sales_user_ids"` // nil preserves existing assignments; [] clears them.
+}
+
 func UpdateUser(c *gin.Context) {
-	var updatedUser model.User
-	err := json.NewDecoder(c.Request.Body).Decode(&updatedUser)
+	var updatedUser adminUserRequest
+	err := common.DecodeJson(c.Request.Body, &updatedUser)
 	if err != nil || updatedUser.Id == 0 {
 		common.ApiErrorI18n(c, i18n.MsgInvalidParams)
 		return
@@ -624,7 +638,7 @@ func UpdateUser(c *gin.Context) {
 	if updatedUser.Password == "" {
 		updatedUser.Password = "$I_LOVE_U" // make Validator happy :)
 	}
-	if err := common.Validate.Struct(&updatedUser); err != nil {
+	if err := common.Validate.Struct(&updatedUser.User); err != nil {
 		common.ApiErrorI18n(c, i18n.MsgUserInputInvalid, map[string]any{"Error": err.Error()})
 		return
 	}
@@ -661,16 +675,20 @@ func UpdateUser(c *gin.Context) {
 		updatedUser.Password = "" // rollback to what it should be
 	}
 	updatePassword := updatedUser.Password != ""
-	if err := updatedUser.Edit(updatePassword); err != nil {
+	if err := updatedUser.User.EditWithSales(updatePassword, updatedUser.SalesUserIds, c.GetInt("id")); err != nil {
 		common.ApiError(c, err)
 		return
 	}
-	recordManageAuditFor(c, updatedUser.Id, "user.update", map[string]interface{}{
+	auditParams := map[string]interface{}{
 		"username":  originUser.Username,
 		"id":        updatedUser.Id,
 		"role_from": originUser.Role,
 		"role_to":   updatedUser.Role,
-	})
+	}
+	if updatedUser.SalesUserIds != nil {
+		auditParams["sales_user_ids"] = *updatedUser.SalesUserIds
+	}
+	recordManageAuditFor(c, updatedUser.Id, "user.update", auditParams)
 	if updatedUser.Role != originUser.Role {
 		if err := model.InvalidateUserTokensCache(updatedUser.Id); err != nil {
 			common.SysLog(fmt.Sprintf("failed to invalidate tokens cache for user %d: %s", updatedUser.Id, err.Error()))
@@ -910,15 +928,15 @@ func DeleteSelf(c *gin.Context) {
 }
 
 func CreateUser(c *gin.Context) {
-	var user model.User
-	err := json.NewDecoder(c.Request.Body).Decode(&user)
+	var user adminUserRequest
+	err := common.DecodeJson(c.Request.Body, &user)
 	user.Username = strings.TrimSpace(user.Username)
 	user.Email = strings.TrimSpace(user.Email)
 	if err != nil || user.Username == "" || user.Password == "" {
 		common.ApiErrorI18n(c, i18n.MsgInvalidParams)
 		return
 	}
-	if err := common.Validate.Struct(&user); err != nil {
+	if err := common.Validate.Struct(&user.User); err != nil {
 		common.ApiErrorI18n(c, i18n.MsgUserInputInvalid, map[string]any{"Error": err.Error()})
 		return
 	}
@@ -960,15 +978,28 @@ func CreateUser(c *gin.Context) {
 		Email:       user.Email,
 		Role:        user.Role, // 保持管理员设置的角色
 	}
-	if err := cleanUser.Insert(0); err != nil {
+	if err := model.DB.Transaction(func(tx *gorm.DB) error {
+		if err := cleanUser.InsertWithTx(tx, 0); err != nil {
+			return err
+		}
+		if user.SalesUserIds != nil {
+			return model.SetCustomerSales(tx, cleanUser.Id, *user.SalesUserIds, c.GetInt("id"))
+		}
+		return nil
+	}); err != nil {
 		common.ApiError(c, err)
 		return
 	}
+	cleanUser.FinalizeOAuthUserCreation(0)
 
-	recordManageAuditFor(c, cleanUser.Id, "user.create", map[string]interface{}{
+	auditParams := map[string]interface{}{
 		"username": cleanUser.Username,
 		"role":     cleanUser.Role,
-	})
+	}
+	if user.SalesUserIds != nil {
+		auditParams["sales_user_ids"] = *user.SalesUserIds
+	}
+	recordManageAuditFor(c, cleanUser.Id, "user.create", auditParams)
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"message": "",

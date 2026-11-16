@@ -8,6 +8,7 @@ import (
 	"github.com/QuantumNous/new-api/common"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // ManagedUserRelation records the customers whose read-only data scope is
@@ -215,6 +216,71 @@ func CanAccessManagedCustomer(managerUserId int, customerUserId int) (bool, erro
 		Where("manager_user_id = ? AND customer_user_id = ?", managerUserId, customerUserId).
 		Count(&count).Error
 	return count > 0, err
+}
+
+func GetCustomerSalesUserIds(customerUserId int) ([]int, error) {
+	salesUserIds := []int{}
+	err := DB.Model(&ManagedUserRelation{}).
+		Joins("JOIN users ON users.id = managed_user_relations.manager_user_id").
+		Where("customer_user_id = ? AND users.role = ? AND users.deleted_at IS NULL", customerUserId, common.RoleSalesUser).
+		Order("manager_user_id").Pluck("manager_user_id", &salesUserIds).Error
+	return salesUserIds, err
+}
+
+// SetCustomerSales replaces assignments within the caller's user-save transaction.
+// Unchanged relations retain their original creator and timestamps.
+func SetCustomerSales(tx *gorm.DB, customerUserId int, salesUserIds []int, createdBy int) error {
+	var customer User
+	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id", "role").First(&customer, customerUserId).Error; err != nil {
+		return err
+	}
+	if len(salesUserIds) > 0 && customer.Role != common.RoleCommonUser {
+		return errors.New("只有普通用户可以关联销售")
+	}
+	selected := make(map[int]bool, len(salesUserIds))
+	for _, id := range salesUserIds {
+		if id <= 0 || selected[id] {
+			return errors.New("销售列表包含无效或重复的账号 ID")
+		}
+		selected[id] = true
+	}
+	if len(salesUserIds) > 0 {
+		var sales []User
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id").
+			Where("id IN ? AND role = ?", salesUserIds, common.RoleSalesUser).Order("id").Find(&sales).Error; err != nil {
+			return err
+		}
+		if len(sales) != len(salesUserIds) {
+			return errors.New("销售账号不存在或角色不正确，请刷新销售列表")
+		}
+	}
+	var existing []int
+	if err := tx.Model(&ManagedUserRelation{}).Where("customer_user_id = ?", customerUserId).
+		Pluck("manager_user_id", &existing).Error; err != nil {
+		return err
+	}
+	newRelations := make([]ManagedUserRelation, 0, len(salesUserIds))
+	for _, id := range existing {
+		delete(selected, id)
+	}
+	for _, id := range salesUserIds {
+		if selected[id] {
+			newRelations = append(newRelations, ManagedUserRelation{
+				ManagerUserId: id, CustomerUserId: customerUserId, CreatedBy: createdBy,
+			})
+		}
+	}
+	remove := tx.Where("customer_user_id = ?", customerUserId)
+	if len(salesUserIds) > 0 {
+		remove = remove.Where("manager_user_id NOT IN ?", salesUserIds)
+	}
+	if err := remove.Delete(&ManagedUserRelation{}).Error; err != nil {
+		return err
+	}
+	if len(newRelations) > 0 {
+		return tx.Create(&newRelations).Error
+	}
+	return nil
 }
 
 func DeleteManagedUserRelations(tx *gorm.DB, userId int) error {

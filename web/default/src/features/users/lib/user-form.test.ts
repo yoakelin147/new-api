@@ -20,6 +20,8 @@ import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 import {
   transformFormDataToPayload,
+  transformUserToFormDefaults,
+  USER_FORM_DEFAULT_VALUES,
   userFormSchema,
   type UserFormValues,
 } from './user-form.ts'
@@ -47,4 +49,42 @@ describe('user creation email', () => {
     )
     assert.equal(userFormSchema.parse({ ...values, email: '   ' }).email, '')
   })
+})
+
+test('customer sales selection supports create, edit, clear and role changes', () => {
+  const values = { ...USER_FORM_DEFAULT_VALUES, sales_user_ids: [1, 2] }
+  assert.deepEqual(transformFormDataToPayload(values).sales_user_ids, [1, 2])
+  assert.deepEqual(
+    transformFormDataToPayload(values, 10).sales_user_ids,
+    [1, 2]
+  )
+  assert.deepEqual(
+    transformFormDataToPayload({ ...values, sales_user_ids: [] }, 10)
+      .sales_user_ids,
+    []
+  )
+  for (const role of [5, 10, 100]) {
+    assert.equal(
+      transformFormDataToPayload({ ...values, role }, 10).sales_user_ids,
+      undefined
+    )
+  }
+  const customer = {
+    id: 10,
+    username: 'customer',
+    display_name: '',
+    role: 1,
+    status: 1,
+    quota: 0,
+    used_quota: 0,
+    request_count: 0,
+    group: 'default',
+    sales_user_ids: [2],
+  }
+  assert.deepEqual(transformUserToFormDefaults(customer).sales_user_ids, [2])
+  assert.deepEqual(
+    transformUserToFormDefaults({ ...customer, sales_user_ids: undefined })
+      .sales_user_ids,
+    []
+  )
 })

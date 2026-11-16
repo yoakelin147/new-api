@@ -41,6 +41,7 @@ export const userFormSchema = z.object({
   quota_dollars: z.number().min(0).optional(),
   group: z.string().optional(),
   remark: z.string().optional(),
+  sales_user_ids: z.array(z.number().int().positive()).optional(),
 })
 
 export type UserFormValues = z.infer<typeof userFormSchema>
@@ -58,6 +59,7 @@ export const USER_FORM_DEFAULT_VALUES: UserFormValues = {
   quota_dollars: 0,
   group: DEFAULT_GROUP,
   remark: '',
+  sales_user_ids: [],
 }
 
 // ============================================================================
@@ -75,6 +77,9 @@ export function transformFormDataToPayload(
     username: data.username,
     display_name: data.display_name || data.username,
     password: data.password || undefined,
+  }
+  if ((data.role ?? 1) === 1) {
+    payload.sales_user_ids = data.sales_user_ids ?? []
   }
 
   // For create: only send required fields
@@ -105,5 +110,6 @@ export function transformUserToFormDefaults(user: User): UserFormValues {
     quota_dollars: quotaUnitsToDollars(user.quota),
     group: user.group || DEFAULT_GROUP,
     remark: user.remark || '',
+    sales_user_ids: user.sales_user_ids ?? [],
   }
 }

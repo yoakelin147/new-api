@@ -5174,6 +5174,12 @@
     "Channel priority for {{group}}": "{{group}} 的渠道调用顺序",
     "Move channel {{id}} up": "上移渠道 {{id}}",
     "Move channel {{id}} down": "下移渠道 {{id}}",
-    "Remove channel {{id}}": "移除渠道 {{id}}"
+    "Remove channel {{id}}": "移除渠道 {{id}}",
+    "Assigned sales users": "关联销售",
+    "Search and select sales users": "搜索并选择销售，可多选",
+    "No matching sales users": "没有匹配的销售账号",
+    "Select multiple sales users. Each can view this customer’s usage logs and cost statistics. Leave empty for no assignment.": "可关联多个销售，每位销售均可查看此客户的使用日志和费用统计。留空表示不关联销售。",
+    "Failed to load sales users": "销售列表加载失败",
+    "Failed to load user": "用户信息加载失败"
   }
 }

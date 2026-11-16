@@ -19,7 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
 import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Pencil } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -63,6 +63,9 @@ import {
   sideDrawerFormClassName,
   sideDrawerHeaderClassName,
 } from '@/components/drawer-layout'
+import { MultiSelect } from '@/components/multi-select'
+import { getSalesUsers } from '@/features/system-settings/permissions/sales/api'
+import type { SalesUser } from '@/features/system-settings/permissions/sales/types'
 import { createUser, updateUser, getUser, getGroups } from '../api'
 import {
   BINDING_FIELDS,
@@ -96,6 +99,7 @@ export function UsersMutateDrawer({
   const isUpdate = !!currentRow
   const operatorRole = useAuthStore((state) => state.auth.user?.role)
   const { triggerRefresh } = useUsers()
+  const queryClient = useQueryClient()
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [quotaDialogOpen, setQuotaDialogOpen] = useState(false)
 
@@ -113,20 +117,53 @@ export function UsersMutateDrawer({
     defaultValues: USER_FORM_DEFAULT_VALUES,
   })
 
+  const isCustomer = form.watch('role') === USER_ROLE.USER
+  const userQuery = useQuery({
+    queryKey: ['user', currentRow?.id],
+    queryFn: async () => {
+      const result = await getUser(currentRow!.id)
+      if (!result.success || !result.data) {
+        throw new Error(result.message || 'Failed to load user')
+      }
+      return result.data
+    },
+    enabled: open && isUpdate,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  })
+  const salesQuery = useQuery({
+    queryKey: ['sales-users', 'user-form-options'],
+    queryFn: async () => {
+      const sales: SalesUser[] = []
+      for (let page = 1; ; page++) {
+        const result = await getSalesUsers('', page, 100)
+        if (!result.success || !result.data) {
+          throw new Error(result.message || 'Failed to load sales users')
+        }
+        sales.push(...(result.data.items ?? []))
+        if (sales.length >= result.data.total || !result.data.items?.length) {
+          return sales
+        }
+      }
+    },
+    enabled: open && isCustomer,
+  })
+  const salesOptions = (salesQuery.data ?? []).map((sales) => ({
+    value: String(sales.id),
+    label: `${sales.username}${sales.display_name && sales.display_name !== sales.username ? ` · ${sales.display_name}` : ''} (#${sales.id})${sales.status === 2 ? ` · ${t('Disabled')}` : ''}`,
+  }))
+  const userNotReady =
+    isUpdate && (!userQuery.data || userQuery.isFetching || userQuery.isError)
+
   // Load existing data when updating
   useEffect(() => {
-    if (open && isUpdate && currentRow) {
-      // For update, fetch fresh data
-      getUser(currentRow.id).then((result) => {
-        if (result.success && result.data) {
-          form.reset(transformUserToFormDefaults(result.data))
-        }
-      })
+    if (open && isUpdate && userQuery.data) {
+      form.reset(transformUserToFormDefaults(userQuery.data))
     } else if (open && !isUpdate) {
       // For create, reset to defaults
       form.reset(USER_FORM_DEFAULT_VALUES)
     }
-  }, [open, isUpdate, currentRow, form])
+  }, [open, isUpdate, userQuery.data, form])
 
   const { meta: currencyMeta } = getCurrencyDisplay()
   const currencyLabel = getCurrencyLabel()
@@ -146,6 +183,11 @@ export function UsersMutateDrawer({
     currentRow?.role === USER_ROLE.SALES
 
   const onSubmit = async (data: UserFormValues) => {
+    if (
+      userNotReady ||
+      (isCustomer && (salesQuery.isPending || salesQuery.isError))
+    )
+      return
     if (!isUpdate) {
       const passwordLength = data.password?.length || 0
       if (passwordLength < 8 || passwordLength > 20) {
@@ -172,6 +214,13 @@ export function UsersMutateDrawer({
         )
         onOpenChange(false)
         triggerRefresh()
+        for (const key of [
+          'sales-users',
+          'sales-customers',
+          'available-sales-customers',
+        ]) {
+          void queryClient.invalidateQueries({ queryKey: [key] })
+        }
       } else {
         toast.error(
           result.message ||
@@ -189,10 +238,7 @@ export function UsersMutateDrawer({
 
   const refreshUserData = async () => {
     if (!currentRow) return
-    const result = await getUser(currentRow.id)
-    if (result.success && result.data) {
-      form.reset(transformUserToFormDefaults(result.data))
-    }
+    await userQuery.refetch()
     triggerRefresh()
   }
 
@@ -226,6 +272,18 @@ export function UsersMutateDrawer({
               onSubmit={form.handleSubmit(onSubmit)}
               className={sideDrawerFormClassName()}
             >
+              {userQuery.isError && (
+                <div role='alert' className='text-destructive text-sm'>
+                  {t('Failed to load user')}
+                  <Button
+                    type='button'
+                    variant='link'
+                    onClick={() => void userQuery.refetch()}
+                  >
+                    {t('Retry')}
+                  </Button>
+                </div>
+              )}
               {/* Basic Information */}
               <SideDrawerSection>
                 <h3 className='text-sm font-medium'>
@@ -285,6 +343,63 @@ export function UsersMutateDrawer({
                         <FormDescription>
                           {t("Set the user's role (cannot be Root)")}
                         </FormDescription>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                )}
+
+                {isCustomer && (
+                  <FormField
+                    control={form.control}
+                    name='sales_user_ids'
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>
+                          {t('Assigned sales users')} ({t('Optional')})
+                        </FormLabel>
+                        <FormControl>
+                          <MultiSelect
+                            options={salesOptions}
+                            selected={(field.value ?? []).map(String)}
+                            onChange={(values) =>
+                              field.onChange(values.map(Number))
+                            }
+                            placeholder={
+                              salesQuery.isPending
+                                ? t('Loading...')
+                                : t('Search and select sales users')
+                            }
+                            emptyText={t('No matching sales users')}
+                            disabled={
+                              isSubmitting ||
+                              userNotReady ||
+                              salesQuery.isPending ||
+                              salesQuery.isError
+                            }
+                            maxVisibleChips={4}
+                          />
+                        </FormControl>
+                        <FormDescription>
+                          {t(
+                            'Select multiple sales users. Each can view this customer’s usage logs and cost statistics. Leave empty for no assignment.'
+                          )}
+                        </FormDescription>
+                        {salesQuery.isError && (
+                          <div
+                            role='alert'
+                            className='text-destructive text-sm'
+                          >
+                            {t('Failed to load sales users')}
+                            <Button
+                              type='button'
+                              variant='link'
+                              onClick={() => void salesQuery.refetch()}
+                            >
+                              {t('Retry')}
+                            </Button>
+                          </div>
+                        )}
                         <FormMessage />
                       </FormItem>
                     )}
@@ -495,7 +610,15 @@ export function UsersMutateDrawer({
             <SheetClose render={<Button variant='outline' />}>
               {t('Close')}
             </SheetClose>
-            <Button form='user-form' type='submit' disabled={isSubmitting}>
+            <Button
+              form='user-form'
+              type='submit'
+              disabled={
+                isSubmitting ||
+                userNotReady ||
+                (isCustomer && (salesQuery.isPending || salesQuery.isError))
+              }
+            >
               {isSubmitting ? t('Saving...') : t('Save changes')}
             </Button>
           </SheetFooter>

@@ -5174,6 +5174,12 @@
     "Channel priority for {{group}}": "{{group}} のチャネル優先順位",
     "Move channel {{id}} up": "チャネル {{id}} を上へ移動",
     "Move channel {{id}} down": "チャネル {{id}} を下へ移動",
-    "Remove channel {{id}}": "チャネル {{id}} を削除"
+    "Remove channel {{id}}": "チャネル {{id}} を削除",
+    "Assigned sales users": "担当営業",
+    "Search and select sales users": "営業担当者を検索して選択",
+    "No matching sales users": "一致する営業アカウントがありません",
+    "Select multiple sales users. Each can view this customer’s usage logs and cost statistics. Leave empty for no assignment.": "複数の営業担当者を選択できます。各担当者はこの顧客の利用ログと費用統計を閲覧できます。空欄の場合は担当者なしです。",
+    "Failed to load sales users": "営業一覧の読み込みに失敗しました",
+    "Failed to load user": "ユーザー情報の読み込みに失敗しました"
   }
 }

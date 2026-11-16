@@ -5174,6 +5174,12 @@
     "Channel priority for {{group}}": "Thứ tự ưu tiên kênh cho {{group}}",
     "Move channel {{id}} up": "Di chuyển kênh {{id}} lên",
     "Move channel {{id}} down": "Di chuyển kênh {{id}} xuống",
-    "Remove channel {{id}}": "Xóa kênh {{id}}"
+    "Remove channel {{id}}": "Xóa kênh {{id}}",
+    "Assigned sales users": "Nhân viên kinh doanh được liên kết",
+    "Search and select sales users": "Tìm và chọn nhân viên kinh doanh",
+    "No matching sales users": "Không tìm thấy nhân viên kinh doanh phù hợp",
+    "Select multiple sales users. Each can view this customer’s usage logs and cost statistics. Leave empty for no assignment.": "Có thể chọn nhiều nhân viên kinh doanh. Mỗi người đều có thể xem nhật ký sử dụng và thống kê chi phí của khách hàng này. Để trống nếu không liên kết.",
+    "Failed to load sales users": "Không thể tải danh sách nhân viên kinh doanh",
+    "Failed to load user": "Không thể tải thông tin người dùng"
   }
 }
