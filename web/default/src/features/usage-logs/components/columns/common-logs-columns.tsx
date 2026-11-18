@@ -126,11 +126,12 @@ function buildTypeDetailSegments(
     return text ? [{ text }] : []
   }
 
-  if (log.type === 6) {
+  if (log.type === 6 && !other?.video_token_billing) {
     return [{ text: t('Async task refund') }]
   }
 
-  if (log.type !== 2) return []
+  if (log.type !== 2 && !(log.type === 6 && !!other?.video_token_billing))
+    return []
 
   const isViolation = isViolationFeeLog(other)
   if (isViolation) {
@@ -164,7 +165,27 @@ function buildTypeDetailSegments(
   }
   const isTieredExpr = other.billing_mode === 'tiered_expr'
   const tieredSummary = getTieredBillingSummary(other)
-  if (isTieredExpr) {
+  if (other.video_token_billing) {
+    const video = other.video_token_billing
+    const phaseLabels = {
+      precharge: 'Video precharge',
+      settlement: 'Video settlement',
+      refund: 'Video refund',
+      unresolved: 'Video usage pending',
+    }
+    segments.push({
+      text: `${t(phaseLabels[other.billing_phase ?? 'precharge'])} · ${video.resolution} · ${formatPrice(video.unit_price)}`,
+    })
+    segments.push({
+      text: `${t(video.has_video ? 'With reference video' : 'Without reference video')} · ${video.settled ? video.tokens : video.estimated_tokens} tokens`,
+      muted: true,
+    })
+    if (video.settled)
+      segments.push({
+        text: `${t('Final task cost')}: ${formatLogQuota(video.actual_quota)}`,
+        muted: true,
+      })
+  } else if (isTieredExpr) {
     if (tieredSummary) {
       const baseEntries = tieredSummary.priceEntries
         .filter((entry) => ['inputPrice', 'outputPrice'].includes(entry.field))
@@ -572,10 +593,20 @@ export function useCommonLogsColumns(
       header: t('Timing'),
       cell: ({ row }) => {
         const log = row.original
+        const other = parseLogOther(log.other)
+        if (other?.video_token_billing) {
+          return log.use_time > 0 ? (
+            <StatusBadge
+              label={formatUseTime(log.use_time)}
+              variant='neutral'
+              title={t('Task elapsed time (including queue)')}
+              copyable={false}
+            />
+          ) : null
+        }
         if (!isTimingLogType(log.type)) return null
 
         const useTime = row.getValue('use_time') as number
-        const other = parseLogOther(log.other)
         const frt = other?.frt
         const tokensPerSecond =
           useTime > 0 && log.completion_tokens > 0

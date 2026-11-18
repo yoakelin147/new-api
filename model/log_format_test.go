@@ -55,6 +55,19 @@ func TestFormatUserLogsStripsModelMappingDetails(t *testing.T) {
 	require.Contains(t, parsed, "model_ratio")
 }
 
+func TestFormatUserLogsHidesUpstreamIDAndKeepsRequestID(t *testing.T) {
+	logs := []*Log{
+		{RequestId: "client-request", UpstreamRequestId: "upstream-secret", Other: `{"video_token_billing":{"tokens":42}}`},
+		{RequestId: "request-no-other", UpstreamRequestId: "upstream-no-other"},
+	}
+	formatUserLogs(logs, 0)
+	for _, log := range logs {
+		require.Empty(t, log.UpstreamRequestId)
+		require.NotEmpty(t, log.RequestId)
+	}
+	require.Contains(t, logs[0].Other, `"tokens":42`)
+}
+
 func TestFormatUserLogsStripsClientGoneBillingDetails(t *testing.T) {
 	const internalMessage = "客户端已断开且未获取到上游输出 Token，本次请求不计费"
 	other := common.MapToJsonStr(map[string]interface{}{

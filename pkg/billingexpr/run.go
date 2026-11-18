@@ -57,16 +57,19 @@ func runProgram(prog *vm.Program, params TokenParams, request RequestInput) (flo
 	}
 
 	env := map[string]interface{}{
-		"p":     params.P,
-		"c":     params.C,
-		"len":   params.Len,
-		"cr":    params.CR,
-		"cc":    params.CC,
-		"cc1h":  params.CC1h,
-		"img":   params.Img,
-		"img_o": params.ImgO,
-		"ai":    params.AI,
-		"ao":    params.AO,
+		"video_resolution":    "720p",
+		"video_has_reference": false,
+		"video":               func(_ string, _ float64, _ string, _ string, _ string, _ string, cost float64) float64 { return cost },
+		"p":                   params.P,
+		"c":                   params.C,
+		"len":                 params.Len,
+		"cr":                  params.CR,
+		"cc":                  params.CC,
+		"cc1h":                params.CC1h,
+		"img":                 params.Img,
+		"img_o":               params.ImgO,
+		"ai":                  params.AI,
+		"ao":                  params.AO,
 		"tier": func(name string, value float64) float64 {
 			trace.MatchedTier = name
 			trace.Cost = value
@@ -77,6 +80,9 @@ func runProgram(prog *vm.Program, params TokenParams, request RequestInput) (flo
 		},
 		"param": func(path string) interface{} {
 			path = strings.TrimSpace(path)
+			if value, exists := request.Params[path]; exists {
+				return value
+			}
 			if path == "" || len(request.Body) == 0 {
 				return nil
 			}
@@ -102,6 +108,15 @@ func runProgram(prog *vm.Program, params TokenParams, request RequestInput) (flo
 		"abs":     math.Abs,
 		"ceil":    math.Ceil,
 		"floor":   math.Floor,
+	}
+	if config, err := videoConfigFromNode(prog.Node()); err != nil {
+		return 0, trace, err
+	} else if config != nil {
+		env["video_resolution"] = config.DefaultResolution
+	}
+	if request.Video != nil {
+		env["video_resolution"] = request.Video.Resolution
+		env["video_has_reference"] = request.Video.HasReference
 	}
 
 	out, err := expr.Run(prog, env)

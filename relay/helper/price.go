@@ -71,6 +71,11 @@ func ModelPriceHelper(c *gin.Context, info *relaycommon.RelayInfo, promptTokens 
 
 	// Check if this model uses tiered_expr billing
 	if billing_setting.GetBillingMode(info.OriginModelName) == billing_setting.BillingModeTieredExpr {
+		expression, _ := billing_setting.GetBillingExpr(info.OriginModelName)
+		vars := billingexpr.UsedVars(expression)
+		if vars["video"] || vars["video_resolution"] || vars["video_has_reference"] {
+			return types.PriceData{}, fmt.Errorf("video billing expressions require an asynchronous video task endpoint")
+		}
 		return modelPriceHelperTiered(c, info, promptTokens, meta, groupRatioInfo)
 	}
 
@@ -166,6 +171,16 @@ func ModelPriceHelper(c *gin.Context, info *relaycommon.RelayInfo, promptTokens 
 // ModelPriceHelperPerCall 按次/按量计费的 PriceHelper (MJ、Task)
 func ModelPriceHelperPerCall(c *gin.Context, info *relaycommon.RelayInfo) (types.PriceData, error) {
 	groupRatioInfo := HandleGroupRatio(c, info)
+	if c.GetBool("async_video_expression") && billing_setting.GetBillingMode(info.OriginModelName) == billing_setting.BillingModeTieredExpr {
+		return taskExpressionPrice(c, info, groupRatioInfo)
+	}
+	if billing_setting.GetBillingMode(info.OriginModelName) == billing_setting.BillingModeTieredExpr {
+		expression, _ := billing_setting.GetBillingExpr(info.OriginModelName)
+		vars := billingexpr.UsedVars(expression)
+		if vars["video"] || vars["video_resolution"] || vars["video_has_reference"] {
+			return types.PriceData{}, fmt.Errorf("video billing expressions require an asynchronous video task endpoint")
+		}
+	}
 
 	modelPrice, success := ratio_setting.GetModelPrice(info.OriginModelName, true)
 	usePrice := success

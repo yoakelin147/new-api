@@ -259,7 +259,20 @@ func getModelRequest(c *gin.Context) (*ModelRequest, bool, error) {
 	var modelRequest ModelRequest
 	shouldSelectChannel := true
 	var err error
-	if strings.Contains(c.Request.URL.Path, "/mj/") {
+	if c.Request.URL.Path == constant.DoubaoVideoTaskPath || strings.HasPrefix(c.Request.URL.Path, constant.DoubaoVideoTaskPath+"/") {
+		if c.Request.Method == http.MethodPost {
+			req, requestErr := getModelFromRequest(c)
+			if requestErr != nil {
+				return nil, false, requestErr
+			}
+			modelRequest.Model = req.Model
+			c.Set("relay_mode", relayconstant.RelayModeVideoSubmit)
+		} else {
+			shouldSelectChannel = false
+			modelRequest.Model = getTaskOriginModelName(c)
+			c.Set("relay_mode", relayconstant.RelayModeVideoFetchByID)
+		}
+	} else if strings.Contains(c.Request.URL.Path, "/mj/") {
 		relayMode := relayconstant.Path2RelayModeMidjourney(c.Request.URL.Path)
 		if relayMode == relayconstant.RelayModeMidjourneyTaskFetch ||
 			relayMode == relayconstant.RelayModeMidjourneyTaskFetchByCondition ||

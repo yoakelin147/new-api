@@ -9,9 +9,16 @@ import (
 )
 
 type RequestInput struct {
-	Headers     map[string]string
-	Body        []byte
-	EvaluatedAt time.Time
+	Headers     map[string]string `json:"headers,omitempty"`
+	Body        []byte            `json:"-"`
+	EvaluatedAt time.Time         `json:"evaluated_at"`
+	Params      map[string]any    `json:"params,omitempty"`
+	Video       *VideoInput       `json:"video,omitempty"`
+}
+
+type VideoInput struct {
+	Resolution   string `json:"resolution"`
+	HasReference bool   `json:"has_reference"`
 }
 
 // TokenParams holds all token dimensions passed into an Expr evaluation.

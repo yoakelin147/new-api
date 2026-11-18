@@ -16,7 +16,11 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { BILLING_CACHE_VAR_MAP } from './billing-expr'
+import {
+  BILLING_CACHE_VAR_MAP,
+  splitBillingExprAndRequestRules,
+} from './billing-expr'
+import { tryParseVideoExpr } from './video-expr'
 
 export const CACHE_MODE_TIMED = 'timed'
 export const CACHE_MODE_GENERIC = 'generic'
@@ -332,7 +336,8 @@ export function evalExprLocally(
   promptTokens: number,
   completionTokens: number,
   extraTokenValues: ExtraTokenValues,
-  now = new Date()
+  now = new Date(),
+  video?: { resolution: string; hasReference: boolean }
 ): EvalResult {
   try {
     if (!exprStr || !exprStr.trim()) {
@@ -358,6 +363,13 @@ export function evalExprLocally(
       return values[key]
     }
     const env: Record<string, unknown> = {
+      video_resolution:
+        video?.resolution ??
+        tryParseVideoExpr(splitBillingExprAndRequestRules(exprStr).billingExpr)
+          ?.default_resolution ??
+        '720p',
+      video_has_reference: video?.hasReference ?? false,
+      video: (...args: unknown[]) => args[6],
       p: promptTokens,
       c: completionTokens,
       len,

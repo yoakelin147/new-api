@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 
 	"github.com/QuantumNous/new-api/common"
@@ -115,6 +116,7 @@ const (
 func formatUserLogs(logs []*Log, startIdx int) {
 	for i := range logs {
 		logs[i].ChannelName = ""
+		logs[i].UpstreamRequestId = ""
 		logs[i].Content = stripInternalLogContent(logs[i].Content)
 		var otherMap map[string]interface{}
 		otherMap, _ = common.StrToMap(logs[i].Other)
@@ -435,15 +437,18 @@ func AttachNginxRequestAudit(other map[string]interface{}, nginxID string) map[s
 }
 
 type RecordTaskBillingLogParams struct {
-	UserId    int
-	LogType   int
-	Content   string
-	ChannelId int
-	ModelName string
-	Quota     int
-	TokenId   int
-	Group     string
-	Other     map[string]interface{}
+	Task              *Task
+	CompletionTokens  int
+	TokenNameSnapshot *string
+	UserId            int
+	LogType           int
+	Content           string
+	ChannelId         int
+	ModelName         string
+	Quota             int
+	TokenId           int
+	Group             string
+	Other             map[string]interface{}
 }
 
 func RecordTaskBillingLog(params RecordTaskBillingLogParams) {
@@ -457,23 +462,45 @@ func RecordTaskBillingLog(params RecordTaskBillingLogParams) {
 			tokenName = token.Name
 		}
 	}
-	log := &Log{
-		UserId:    params.UserId,
-		Username:  username,
-		CreatedAt: common.GetTimestamp(),
-		Type:      params.LogType,
-		Content:   params.Content,
-		TokenName: tokenName,
-		ModelName: params.ModelName,
-		Quota:     params.Quota,
-		ChannelId: params.ChannelId,
-		TokenId:   params.TokenId,
-		Group:     params.Group,
-		Other:     common.MapToJsonStr(params.Other),
+	if params.TokenNameSnapshot != nil {
+		tokenName = *params.TokenNameSnapshot
 	}
-	err := createLog(context.Background(), log)
+	log := &Log{
+		CompletionTokens: params.CompletionTokens,
+		UserId:           params.UserId,
+		Username:         username,
+		CreatedAt:        common.GetTimestamp(),
+		Type:             params.LogType,
+		Content:          params.Content,
+		TokenName:        tokenName,
+		ModelName:        params.ModelName,
+		Quota:            params.Quota,
+		ChannelId:        params.ChannelId,
+		TokenId:          params.TokenId,
+		Group:            params.Group,
+		Other:            common.MapToJsonStr(params.Other),
+	}
+	ctx := context.Background()
+	if task := params.Task; task != nil {
+		log.RequestId = task.PrivateData.RequestId
+		log.UpstreamRequestId = task.PrivateData.UpstreamRequestId
+		ctx = context.WithValue(ctx, common.RequestIdKey, log.RequestId)
+		ctx = context.WithValue(ctx, common.NginxRequestIdKey, task.PrivateData.NginxRequestId)
+		other := params.Other
+		if other == nil {
+			other = make(map[string]interface{})
+		}
+		if task.PrivateData.RequestPath != "" {
+			other["request_path"] = task.PrivateData.RequestPath
+		}
+		log.Other = common.MapToJsonStr(AttachNginxRequestAudit(other, task.PrivateData.NginxRequestId))
+		if task.SubmitTime > 0 && task.FinishTime > task.SubmitTime {
+			log.UseTime = int(min(task.FinishTime-task.SubmitTime, int64(math.MaxInt32)))
+		}
+	}
+	err := createLog(ctx, log)
 	if err != nil {
-		common.SysLog("failed to record task billing log: " + err.Error())
+		logger.LogError(ctx, "failed to record task billing log: "+err.Error())
 	}
 }
 

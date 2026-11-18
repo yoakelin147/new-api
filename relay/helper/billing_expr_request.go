@@ -74,6 +74,11 @@ func cloneRequestInput(src billingexpr.RequestInput) billingexpr.RequestInput {
 	input := billingexpr.RequestInput{
 		Headers:     cloneStringMap(src.Headers),
 		EvaluatedAt: src.EvaluatedAt,
+		Params:      src.Params,
+	}
+	if src.Video != nil {
+		copy := *src.Video
+		input.Video = &copy
 	}
 	if len(src.Body) > 0 {
 		input.Body = append([]byte(nil), src.Body...)

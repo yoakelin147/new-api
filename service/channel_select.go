@@ -53,6 +53,11 @@ func BuildAsyncTaskChannelFilter(c *gin.Context, modelName string) model.Channel
 	if c == nil || c.Request == nil || c.Request.URL == nil {
 		return nil
 	}
+	if c.Request.URL.Path == constant.DoubaoVideoTaskPath || strings.HasPrefix(c.Request.URL.Path, constant.DoubaoVideoTaskPath+"/") {
+		return func(channel *model.Channel) bool {
+			return channel != nil && channel.Type == constant.ChannelTypeDoubaoVideo
+		}
+	}
 	if c.Request.Method != http.MethodPost || !strings.HasPrefix(c.Request.URL.Path, "/v1/images/generations/async") {
 		return nil
 	}

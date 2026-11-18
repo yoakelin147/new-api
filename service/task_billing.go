@@ -36,6 +36,17 @@ func LogTaskConsumption(c *gin.Context, info *relaycommon.RelayInfo) {
 		}
 	}
 	other := make(map[string]interface{})
+	if snapshot := info.PriceData.VideoTokenBilling; snapshot != nil {
+		for key, value := range videoTokenLogFields(snapshot, "precharge") {
+			other[key] = value
+		}
+		dimensions := snapshot.Resolution
+		if snapshot.EstimatedWidth > 0 && snapshot.EstimatedHeight > 0 {
+			dimensions = fmt.Sprintf("%dx%d（预估）", snapshot.EstimatedWidth, snapshot.EstimatedHeight)
+		}
+		other["task_id"] = info.PublicTaskID
+		logContent = fmt.Sprintf("操作 %s，视频Token预扣：tokens=%d，分辨率=%s，时长=%d秒，单价=%g美元/百万Token", info.Action, snapshot.EstimatedTokens, dimensions, snapshot.OutputSeconds, snapshot.UnitPrice)
+	}
 	other["is_task"] = true
 	other["request_path"] = c.Request.URL.Path
 	other["model_price"] = info.PriceData.ModelPrice
@@ -121,6 +132,15 @@ func taskAdjustTokenQuota(ctx context.Context, task *model.Task, delta int) {
 func taskBillingOther(task *model.Task) map[string]interface{} {
 	other := make(map[string]interface{})
 	if bc := task.PrivateData.BillingContext; bc != nil {
+		if bc.VideoTokenBilling != nil {
+			phase := "refund"
+			if bc.VideoTokenBilling.Settled {
+				phase = "settlement"
+			}
+			for key, value := range videoTokenLogFields(bc.VideoTokenBilling, phase) {
+				other[key] = value
+			}
+		}
 		other["model_price"] = bc.ModelPrice
 		if bc.ModelRatio > 0 {
 			other["model_ratio"] = bc.ModelRatio
@@ -146,10 +166,13 @@ func taskBillingOther(task *model.Task) map[string]interface{} {
 }
 
 func taskLogContext(ctx context.Context, task *model.Task) context.Context {
-	if id, _ := ctx.Value(common.NginxRequestIdKey).(string); id != "" {
-		return ctx
+	if task.PrivateData.RequestId != "" {
+		ctx = context.WithValue(ctx, common.RequestIdKey, task.PrivateData.RequestId)
 	}
-	return context.WithValue(ctx, common.NginxRequestIdKey, task.PrivateData.NginxRequestId)
+	if task.PrivateData.NginxRequestId != "" {
+		ctx = context.WithValue(ctx, common.NginxRequestIdKey, task.PrivateData.NginxRequestId)
+	}
+	return ctx
 }
 
 // taskModelName 从 BillingContext 或 Properties 中获取模型名称。
@@ -177,12 +200,17 @@ func RefundTaskQuota(ctx context.Context, task *model.Task, reason string) {
 
 	// 2. 退还令牌额度
 	taskAdjustTokenQuota(ctx, task, -quota)
+	if bc := task.PrivateData.BillingContext; bc != nil && bc.VideoTokenBilling != nil {
+		model.AdjustUserUsedQuota(task.UserId, -quota)
+		model.UpdateChannelUsedQuota(task.ChannelId, -quota)
+	}
 
 	// 3. 记录日志
 	other := taskBillingOther(task)
 	other["task_id"] = task.TaskID
 	other["reason"] = reason
-	model.RecordTaskBillingLog(model.RecordTaskBillingLogParams{
+	params := model.RecordTaskBillingLogParams{
+		Task:      task,
 		UserId:    task.UserId,
 		LogType:   model.LogTypeRefund,
 		Content:   "",
@@ -192,39 +220,45 @@ func RefundTaskQuota(ctx context.Context, task *model.Task, reason string) {
 		TokenId:   task.PrivateData.TokenId,
 		Group:     task.Group,
 		Other:     other,
-	})
+	}
+	if bc := task.PrivateData.BillingContext; bc != nil && bc.VideoTokenBilling != nil {
+		params.TokenNameSnapshot = &bc.VideoTokenBilling.TokenName
+	}
+	model.RecordTaskBillingLog(params)
+	logger.LogInfo(ctx, fmt.Sprintf("任务 %s 退款：%s，request_path=%s", task.TaskID, logger.LogQuota(quota), task.PrivateData.RequestPath))
 }
 
 // RecalculateTaskQuota 通用的异步差额结算。
 // actualQuota 是任务完成后的实际应扣额度，与预扣额度 (task.Quota) 做差额结算。
 // reason 用于日志记录（例如 "token重算" 或 "adaptor调整"）。
 // clamps 可选：若计算 actualQuota 时发生额度饱和，将其记入日志 admin_info（仅管理员可见）。
-func RecalculateTaskQuota(ctx context.Context, task *model.Task, actualQuota int, reason string, clamps ...*common.QuotaClamp) {
+func RecalculateTaskQuota(ctx context.Context, task *model.Task, actualQuota int, reason string, clamps ...*common.QuotaClamp) bool {
 	ctx = taskLogContext(ctx, task)
-	if actualQuota <= 0 {
-		return
+	if actualQuota < 0 || (actualQuota == 0 && (task.PrivateData.BillingContext == nil || task.PrivateData.BillingContext.VideoTokenBilling == nil)) {
+		return false
 	}
 	preConsumedQuota := task.Quota
 	quotaDelta := actualQuota - preConsumedQuota
 
-	if quotaDelta == 0 {
+	if quotaDelta == 0 && (task.PrivateData.BillingContext == nil || task.PrivateData.BillingContext.VideoTokenBilling == nil) {
 		logger.LogInfo(ctx, fmt.Sprintf("任务 %s 预扣费准确（%s，%s）",
 			task.TaskID, logger.LogQuota(actualQuota), reason))
-		return
+		return true
 	}
 
-	logger.LogInfo(ctx, fmt.Sprintf("任务 %s 差额结算：delta=%s（实际：%s，预扣：%s，%s）",
+	logger.LogInfo(ctx, fmt.Sprintf("任务 %s 差额结算：delta=%s（实际：%s，预扣：%s，%s），request_path=%s",
 		task.TaskID,
 		logger.LogQuota(quotaDelta),
 		logger.LogQuota(actualQuota),
 		logger.LogQuota(preConsumedQuota),
 		reason,
+		task.PrivateData.RequestPath,
 	))
 
 	// 调整资金来源
 	if err := taskAdjustFunding(task, quotaDelta); err != nil {
 		logger.LogError(ctx, fmt.Sprintf("差额结算资金调整失败 task %s: %s", task.TaskID, err.Error()))
-		return
+		return false
 	}
 
 	// 调整令牌额度
@@ -234,14 +268,21 @@ func RecalculateTaskQuota(ctx context.Context, task *model.Task, actualQuota int
 
 	var logType int
 	var logQuota int
-	if quotaDelta > 0 {
+	videoBilling := task.PrivateData.BillingContext != nil && task.PrivateData.BillingContext.VideoTokenBilling != nil
+	if quotaDelta >= 0 {
 		logType = model.LogTypeConsume
 		logQuota = quotaDelta
-		model.UpdateUserUsedQuotaAndRequestCount(task.UserId, quotaDelta)
-		model.UpdateChannelUsedQuota(task.ChannelId, quotaDelta)
+		if !videoBilling {
+			model.UpdateUserUsedQuotaAndRequestCount(task.UserId, quotaDelta)
+			model.UpdateChannelUsedQuota(task.ChannelId, quotaDelta)
+		}
 	} else {
 		logType = model.LogTypeRefund
 		logQuota = -quotaDelta
+	}
+	if videoBilling && quotaDelta != 0 {
+		model.AdjustUserUsedQuota(task.UserId, quotaDelta)
+		model.UpdateChannelUsedQuota(task.ChannelId, quotaDelta)
 	}
 	other := taskBillingOther(task)
 	other["task_id"] = task.TaskID
@@ -250,7 +291,8 @@ func RecalculateTaskQuota(ctx context.Context, task *model.Task, actualQuota int
 	for _, clamp := range clamps {
 		attachQuotaSaturationToOther(other, clamp)
 	}
-	model.RecordTaskBillingLog(model.RecordTaskBillingLogParams{
+	params := model.RecordTaskBillingLogParams{
+		Task:      task,
 		UserId:    task.UserId,
 		LogType:   logType,
 		Content:   reason,
@@ -260,7 +302,14 @@ func RecalculateTaskQuota(ctx context.Context, task *model.Task, actualQuota int
 		TokenId:   task.PrivateData.TokenId,
 		Group:     task.Group,
 		Other:     other,
-	})
+	}
+	if videoBilling {
+		snapshot := task.PrivateData.BillingContext.VideoTokenBilling
+		params.CompletionTokens = snapshot.Tokens
+		params.TokenNameSnapshot = &snapshot.TokenName
+	}
+	model.RecordTaskBillingLog(params)
+	return true
 }
 
 // RecalculateTaskQuotaByTokens 根据实际 token 消耗重新计费（异步差额结算）。

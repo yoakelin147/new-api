@@ -1,12 +1,14 @@
 package model
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/setting"
+	"github.com/QuantumNous/new-api/setting/billing_setting"
 	"github.com/QuantumNous/new-api/setting/config"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
 	"github.com/QuantumNous/new-api/setting/performance_setting"
@@ -175,6 +177,7 @@ func InitOptionMap() {
 	common.OptionMap["ExposeRatioEnabled"] = strconv.FormatBool(ratio_setting.IsExposeRatioEnabled())
 	common.OptionMap[setting.ModelEndpointTemplatesOptionKey] = "{}"
 	common.OptionMap[setting.AsyncTaskUpstreamTemplatesOptionKey] = "[]"
+	common.OptionMap[billing_setting.VideoTokenPricingOptionKey] = "{}"
 
 	// 自动添加所有注册的模型配置
 	modelConfigs := config.GlobalConfig.ExportAllConfigs()
@@ -194,6 +197,9 @@ func loadOptionsFromDatabase() {
 			common.SysLog("failed to update option map: " + err.Error())
 		}
 	}
+	if err := migrateVideoPricingOptions(); err != nil {
+		common.SysError("failed to migrate video pricing to model expressions: " + err.Error())
+	}
 }
 
 func SyncOptions(frequency int) {
@@ -205,6 +211,9 @@ func SyncOptions(frequency int) {
 }
 
 func UpdateOption(key string, value string) error {
+	if key == billing_setting.VideoTokenPricingOptionKey {
+		return fmt.Errorf("please configure video prices in model billing expressions")
+	}
 	if err := operation_setting.ValidateFaultHandlingOption(key, value); err != nil {
 		return err
 	}
@@ -238,6 +247,11 @@ func UpdateOptionsBulk(values map[string]string) error {
 		return nil
 	}
 	for key, value := range values {
+		if key == billing_setting.VideoTokenPricingOptionKey {
+			if err := billing_setting.ValidateVideoTokenPricingJSON(value); err != nil {
+				return err
+			}
+		}
 		if err := operation_setting.ValidateFaultHandlingOption(key, value); err != nil {
 			return err
 		}
@@ -272,6 +286,16 @@ func UpdateOptionsBulk(values map[string]string) error {
 }
 
 func updateOptionMap(key string, value string) (err error) {
+	if key == billing_setting.VideoTokenPricingOptionKey {
+		if err := billing_setting.ValidateVideoTokenPricingJSON(value); err != nil {
+			return err
+		}
+		common.OptionMapRWMutex.Lock()
+		common.OptionMap[key] = value
+		common.OptionMapRWMutex.Unlock()
+		InvalidatePricingCache()
+		return nil
+	}
 	if key == operation_setting.ToolPriceOptionKey {
 		if err := operation_setting.ValidateToolPricesJSON(value); err != nil {
 			return err

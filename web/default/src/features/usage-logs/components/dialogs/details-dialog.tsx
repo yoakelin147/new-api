@@ -75,8 +75,9 @@ const CHANNEL_FIELD_LABELS: Record<string, string> = {
 }
 
 function timingTextColorClass(
-  variant: 'success' | 'warning' | 'danger'
+  variant: 'success' | 'warning' | 'danger' | 'neutral'
 ): string {
+  if (variant === 'neutral') return 'text-muted-foreground'
   if (variant === 'success') return 'text-emerald-600'
   if (variant === 'warning') return 'text-amber-600'
   return 'text-rose-600'
@@ -169,7 +170,88 @@ function BillingBreakdown(props: {
   const fmtPrice = (usd: number) => formatBillingCurrencyFromUSD(usd, priceOpts)
   const baseInputUSD = other.model_ratio != null ? other.model_ratio * 2.0 : 0
 
-  if (isTieredExpr) {
+  if (other.video_token_billing) {
+    const video = other.video_token_billing
+    const phaseLabels = {
+      precharge: 'Video precharge',
+      settlement: 'Video settlement',
+      refund: 'Video refund',
+      unresolved: 'Video usage pending',
+    }
+    rows.push({ label: t('Billing Mode'), value: t('Video Token Pricing') })
+    rows.push({
+      label: t('Billing phase'),
+      value: t(phaseLabels[other.billing_phase ?? 'precharge']),
+    })
+    rows.push({
+      label: t('Resolution'),
+      value:
+        video.width > 0 && video.height > 0
+          ? `${video.width}×${video.height} (${video.resolution})`
+          : video.resolution,
+    })
+    rows.push({
+      label: t('Reference video'),
+      value: t(video.has_video ? 'Yes' : 'No'),
+    })
+    if (isAdmin || !video.settled)
+      rows.push({
+        label: t('Estimated video tokens'),
+        value: video.estimated_tokens.toLocaleString(),
+      })
+    if (video.settled) {
+      rows.push({
+        label: t('Billed video tokens'),
+        value: video.tokens.toLocaleString(),
+      })
+      if (isAdmin && video.tokens_source)
+        rows.push({
+          label: t('Billed token field'),
+          value: video.tokens_source,
+        })
+    }
+    rows.push({
+      label: t('Video token unit price'),
+      value: `${fmtPrice(video.unit_price)}/M`,
+    })
+    rows.push({
+      label: t('Precharged amount'),
+      value: formatLogQuota(video.precharged_quota),
+    })
+    if (video.settled) {
+      rows.push({
+        label: t('Final task cost'),
+        value: formatLogQuota(video.actual_quota),
+      })
+      const delta = video.actual_quota - video.precharged_quota
+      rows.push({
+        label: t(delta >= 0 ? 'Additional charge' : 'Refund amount'),
+        value: formatLogQuota(Math.abs(delta)),
+      })
+    }
+    if (video.output_seconds > 0)
+      rows.push({
+        label: t('Generated video duration'),
+        value: `${video.output_seconds}s`,
+      })
+    else
+      rows.push({
+        label: t('Estimated duration'),
+        value: `${video.estimated_seconds}s`,
+      })
+    if (isAdmin && video.input_seconds > 0)
+      rows.push({
+        label: t('Reference video duration'),
+        value: `${video.input_seconds}s`,
+      })
+    if (isAdmin && video.fps > 0)
+      rows.push({ label: 'FPS', value: String(video.fps) })
+    if (
+      other.billing_phase === 'refund' ||
+      other.billing_phase === 'unresolved'
+    )
+      rows.push({ label: t('Reason'), value: other.reason || log.content })
+  } else if (isTieredExpr) {
     rows.push({
       label: t('Billing Mode'),
       value: t('Dynamic Pricing'),
@@ -338,10 +420,11 @@ function BillingBreakdown(props: {
     })
   }
 
-  rows.push({
-    label: t('Total Cost'),
-    value: formatLogQuota(log.quota),
-  })
+  if (!other.video_token_billing)
+    rows.push({
+      label: t('Total Cost'),
+      value: formatLogQuota(log.quota),
+    })
 
   if (rows.length === 0) return null
 
@@ -446,9 +529,12 @@ export function DetailsDialog(props: DetailsDialogProps) {
     other?.billing_mode === 'tiered_expr' &&
     !!other?.expr_b64
   const hasAudioTokens = other?.ws || other?.audio
-  const showTiming = isTimingLogType(props.log.type)
+  const isVideoBilling = !!other?.video_token_billing
+  const showTiming = isTimingLogType(props.log.type) || isVideoBilling
   const showAdminIp =
-    !!props.log.ip && (showTiming || (props.isAdmin && isTopup))
+    !!props.log.ip &&
+    ((!isVideoBilling && showTiming) ||
+      (props.isAdmin && (showTiming || isTopup)))
   const adminInfo = other?.admin_info
   const topupAuditFields =
     isTopup && props.isAdmin && adminInfo
@@ -548,9 +634,7 @@ export function DetailsDialog(props: DetailsDialogProps) {
       ? t('Native format')
       : conversionChain.join(' -> ')
   const showConversion =
-    props.isAdmin &&
-    props.log.type !== 6 &&
-    (other?.request_path || conversionChain.length > 0)
+    props.isAdmin && props.log.type !== 6 && conversionChain.length > 0
 
   const useChannel = other?.admin_info?.use_channel
   const channelChain =
@@ -575,12 +659,16 @@ export function DetailsDialog(props: DetailsDialogProps) {
       contentClassName={cn(
         'min-w-0 overflow-hidden',
         'max-sm:max-h-[calc(100dvh-1.5rem)] max-sm:w-[calc(100vw-1.5rem)] max-sm:max-w-[calc(100vw-1.5rem)] max-sm:p-4',
-        isTieredBilling ? 'sm:max-w-4xl lg:max-w-5xl' : 'sm:max-w-lg'
+        isTieredBilling && (!isVideoBilling || props.isAdmin)
+          ? 'sm:max-w-4xl lg:max-w-5xl'
+          : 'sm:max-w-lg'
       )}
       headerClassName='max-sm:gap-1'
       titleClassName='flex items-center gap-2 text-base'
       descriptionClassName='sr-only'
-      contentHeight='min(72dvh, 720px)'
+      contentHeight={
+        isVideoBilling && !props.isAdmin ? 'auto' : 'min(72dvh, 720px)'
+      }
       bodyClassName='pr-2 sm:pr-4'
     >
       <div className='w-full max-w-full min-w-0 space-y-2.5 overflow-x-hidden py-1 sm:space-y-3'>
@@ -593,7 +681,7 @@ export function DetailsDialog(props: DetailsDialogProps) {
               mono
             />
           )}
-          {props.log.upstream_request_id && (
+          {props.isAdmin && props.log.upstream_request_id && (
             <DetailRow
               label={t('Upstream Request ID')}
               value={props.log.upstream_request_id}
@@ -606,6 +694,9 @@ export function DetailsDialog(props: DetailsDialogProps) {
               value={other?.admin_info?.wj_request_id ?? ''}
               mono
             />
+          )}
+          {props.isAdmin && other?.request_path && (
+            <DetailRow label={t('Path')} value={other.request_path} mono />
           )}
 
           {props.isAdmin && props.log.channel > 0 && (
@@ -657,16 +748,22 @@ export function DetailsDialog(props: DetailsDialogProps) {
 
           {showTiming && props.log.use_time > 0 && (
             <DetailRow
-              label={t('Response Time')}
+              label={t(
+                isVideoBilling
+                  ? 'Task elapsed time (including queue)'
+                  : 'Response Time'
+              )}
               value={
                 <span
                   className={cn(
                     'font-medium',
                     timingTextColorClass(
-                      getResponseTimeColor(
-                        props.log.use_time,
-                        props.log.completion_tokens
-                      )
+                      isVideoBilling
+                        ? 'neutral'
+                        : getResponseTimeColor(
+                            props.log.use_time,
+                            props.log.completion_tokens
+                          )
                     )
                   )}
                 >
@@ -711,13 +808,6 @@ export function DetailsDialog(props: DetailsDialogProps) {
                 )}
               </Button>
               <div className='min-w-0 space-y-1 pr-6'>
-                {other?.request_path && (
-                  <DetailRow
-                    label={t('Path')}
-                    value={other.request_path}
-                    mono
-                  />
-                )}
                 <div className='flex min-w-0 items-center gap-1.5 text-xs'>
                   <Route
                     className='text-muted-foreground size-3'
@@ -1014,29 +1104,35 @@ export function DetailsDialog(props: DetailsDialogProps) {
         )}
 
         {/* Token breakdown (for consume/error types with token data) */}
-        {isDisplayableType(props.log.type) && other && (
-          <TokenBreakdown log={props.log} other={other} />
-        )}
+        {isDisplayableType(props.log.type) &&
+          other &&
+          (!isVideoBilling || props.isAdmin) && (
+            <TokenBreakdown log={props.log} other={other} />
+          )}
 
         {/* Billing breakdown (consume type) */}
-        {isConsume && other && !isViolation && (
-          <BillingBreakdown
-            log={props.log}
-            other={other}
-            isAdmin={props.isAdmin}
-          />
-        )}
+        {(isConsume || (isRefund && !!other?.video_token_billing)) &&
+          other &&
+          !isViolation && (
+            <BillingBreakdown
+              log={props.log}
+              other={other}
+              isAdmin={props.isAdmin}
+            />
+          )}
 
         {/* Tiered pricing breakdown (when billing_mode is tiered_expr) */}
-        {isTieredBilling && other?.expr_b64 && (
-          <div className='bg-muted/30 min-w-0 overflow-hidden rounded-md border px-3 max-sm:px-2'>
-            <DynamicPricingBreakdown
-              billingExpr={decodeBillingExprB64(other.expr_b64)}
-              matchedTierLabel={other.matched_tier}
-              hideCacheColumns={!hasAnyCacheTokens(other)}
-            />
-          </div>
-        )}
+        {isTieredBilling &&
+          other?.expr_b64 &&
+          (!isVideoBilling || props.isAdmin) && (
+            <div className='bg-muted/30 min-w-0 overflow-hidden rounded-md border px-3 max-sm:px-2'>
+              <DynamicPricingBreakdown
+                billingExpr={decodeBillingExprB64(other.expr_b64)}
+                matchedTierLabel={other.matched_tier}
+                hideCacheColumns={!hasAnyCacheTokens(other)}
+              />
+            </div>
+          )}
 
         {/* Admin billing mode indicator for non-consume */}
         {props.isAdmin &&
@@ -1187,7 +1283,7 @@ export function DetailsDialog(props: DetailsDialogProps) {
         )}
 
         {/* Content */}
-        {details && (
+        {details && (!isVideoBilling || props.isAdmin) && (
           <div className='space-y-1.5'>
             <Label className='text-xs font-semibold'>{t('Content')}</Label>
             <div className='bg-muted/30 relative min-w-0 overflow-hidden rounded-md border p-2.5'>

@@ -47,6 +47,8 @@ export function useUpdateOption() {
       if (data.success) {
         // Always refresh system-options
         queryClient.invalidateQueries({ queryKey: ['system-options'] })
+        if (variables.key.startsWith('billing_setting.'))
+          queryClient.invalidateQueries({ queryKey: ['pricing'] })
 
         // If updating frontend-display-related config, also refresh status
         if (STATUS_RELATED_KEYS.includes(variables.key)) {

@@ -8,6 +8,7 @@ import (
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/pkg/billingexpr"
+	"github.com/QuantumNous/new-api/types"
 )
 
 type CostStatisticsQuery struct {
@@ -109,6 +110,8 @@ type costStatisticsPricing struct {
 }
 
 type costStatisticsLogOther struct {
+	BillingPhase          string                    `json:"billing_phase"`
+	VideoTokenBilling     *types.VideoTokenBilling  `json:"video_token_billing"`
 	TokenAudit            *costStatisticsTokenAudit `json:"token_audit"`
 	ModelRatio            float64                   `json:"model_ratio"`
 	GroupRatio            float64                   `json:"group_ratio"`
@@ -219,7 +222,9 @@ func GetCostStatistics(query CostStatisticsQuery, startIdx int, pageSize int) ([
 		row.InputTokens += costStatisticsInputTokens(log.PromptTokens, other)
 		row.CompletionTokens += log.CompletionTokens
 		row.TotalTokens += log.PromptTokens + log.CompletionTokens
-		row.RequestCount++
+		if other.VideoTokenBilling == nil || other.BillingPhase == "precharge" {
+			row.RequestCount++
+		}
 		row.Quota += quota
 		row.UseTimeSeconds += log.UseTime
 		row.CacheTokens += other.CacheTokens
@@ -228,7 +233,9 @@ func GetCostStatistics(query CostStatisticsQuery, startIdx int, pageSize int) ([
 		summary.PromptTokens += log.PromptTokens
 		summary.CompletionTokens += log.CompletionTokens
 		summary.TotalTokens += log.PromptTokens + log.CompletionTokens
-		summary.RequestCount++
+		if other.VideoTokenBilling == nil || other.BillingPhase == "precharge" {
+			summary.RequestCount++
+		}
 		summary.Quota += quota
 		if query.IsAdmin && log.ChannelId != 0 {
 			channelIds[log.ChannelId] = struct{}{}
@@ -380,6 +387,9 @@ func resolveCostStatisticsPricing(other costStatisticsLogOther) costStatisticsPr
 }
 
 func costStatisticsUnitPrices(other costStatisticsLogOther, cacheWriteRate float64, cacheWrite1hRate float64) (float64, float64, float64, float64, float64) {
+	if other.BillingMode == "video_token" && other.VideoTokenBilling != nil {
+		return 0, other.VideoTokenBilling.UnitPrice, 0, 0, 0
+	}
 	if other.BillingMode == "tiered_expr" {
 		if other.UnitPricesResolved {
 			return other.InputUnitPrice, other.OutputUnitPrice, other.CacheReadUnitPrice, other.CacheWriteUnitPrice, other.CacheWrite1hUnitPrice
@@ -407,6 +417,8 @@ func costStatisticsUnitPrices(other costStatisticsLogOther, cacheWriteRate float
 
 func costStatisticsBillingMode(other costStatisticsLogOther) string {
 	switch other.BillingMode {
+	case "video_token":
+		return "视频Token计费"
 	case "tiered_expr":
 		return "动态计费"
 	}

@@ -116,6 +116,26 @@ export interface ChannelAffinityInfo {
 }
 
 export interface LogOtherData {
+  billing_phase?: 'precharge' | 'settlement' | 'refund' | 'unresolved'
+  video_token_billing?: {
+    resolution: string
+    has_video: boolean
+    unit_price: number
+    estimated_tokens: number
+    tokens: number
+    tokens_source?: string
+    estimated_width: number
+    estimated_height: number
+    estimated_seconds: number
+    width: number
+    height: number
+    output_seconds: number
+    input_seconds: number
+    fps: number
+    precharged_quota: number
+    actual_quota: number
+    settled: boolean
+  }
   admin_info?: {
     wj_request_id?: string
     is_multi_key?: boolean

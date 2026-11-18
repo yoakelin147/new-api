@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/QuantumNous/new-api/common"
@@ -70,7 +72,8 @@ type responseTask struct {
 	Model   string `json:"model"`
 	Status  string `json:"status"`
 	Content struct {
-		VideoURL string `json:"video_url"`
+		VideoURL     string `json:"video_url"`
+		LastFrameURL string `json:"last_frame_url"`
 	} `json:"content"`
 	Seed            int    `json:"seed"`
 	Resolution      string `json:"resolution"`
@@ -108,19 +111,34 @@ type TaskAdaptor struct {
 }
 
 func (a *TaskAdaptor) Init(info *relaycommon.RelayInfo) {
-	a.ChannelType = info.ChannelType
+	if info.ChannelType != 0 {
+		a.ChannelType = info.ChannelType
+	}
 	a.baseURL = info.ChannelBaseUrl
 	a.apiKey = info.ApiKey
 }
 
 // ValidateRequestAndSetAction parses body, validates fields and sets default action.
 func (a *TaskAdaptor) ValidateRequestAndSetAction(c *gin.Context, info *relaycommon.RelayInfo) (taskErr *dto.TaskError) {
+	if a.ChannelType == constant.ChannelTypeDoubaoVideo {
+		body, req, err := buildSeedanceRequest(c, info)
+		if err != nil {
+			return service.TaskErrorWrapperLocal(err, "invalid_request", http.StatusBadRequest)
+		}
+		c.Set("doubao_request_body", body)
+		c.Set("task_request", req)
+		info.Action = constant.TaskActionGenerate
+		return nil
+	}
 	// Accept only POST /v1/video/generations as "generate" action.
 	return relaycommon.ValidateBasicTaskRequest(c, info, constant.TaskActionGenerate)
 }
 
 // BuildRequestURL constructs the upstream URL.
 func (a *TaskAdaptor) BuildRequestURL(_ *relaycommon.RelayInfo) (string, error) {
+	if a.ChannelType == constant.ChannelTypeDoubaoVideo {
+		return strings.TrimRight(a.baseURL, "/") + constant.DoubaoVideoTaskPath, nil
+	}
 	return fmt.Sprintf("%s/api/v3/contents/generations/tasks", a.baseURL), nil
 }
 
@@ -177,6 +195,25 @@ func hasVideoInMetadata(metadata map[string]interface{}) bool {
 
 // BuildRequestBody converts request into Doubao specific format.
 func (a *TaskAdaptor) BuildRequestBody(c *gin.Context, info *relaycommon.RelayInfo) (io.Reader, error) {
+	if a.ChannelType == constant.ChannelTypeDoubaoVideo {
+		value, ok := c.Get("doubao_request_body")
+		body, isMap := value.(map[string]any)
+		if !ok || !isMap {
+			return nil, fmt.Errorf("validated Seedance request is missing")
+		}
+		// Do not mutate the validated client request during model mapping or retries.
+		sent := make(map[string]any, len(body))
+		for key, value := range body {
+			sent[key] = value
+		}
+		if info.IsModelMapped {
+			sent["model"] = info.UpstreamModelName
+		} else {
+			info.UpstreamModelName, _ = sent["model"].(string)
+		}
+		data, err := common.Marshal(sent)
+		return bytes.NewReader(data), err
+	}
 	req, err := relaycommon.GetTaskRequest(c)
 	if err != nil {
 		return nil, err
@@ -223,6 +260,10 @@ func (a *TaskAdaptor) DoResponse(c *gin.Context, resp *http.Response, info *rela
 		taskErr = service.TaskErrorWrapper(fmt.Errorf("task_id is empty"), "invalid_response", http.StatusInternalServerError)
 		return
 	}
+	if a.ChannelType == constant.ChannelTypeDoubaoVideo && c.Request.URL.Path == constant.DoubaoVideoTaskPath {
+		c.JSON(http.StatusOK, gin.H{"id": info.PublicTaskID})
+		return dResp.ID, responseBody, nil
+	}
 
 	ov := dto.NewOpenAIVideo()
 	ov.ID = info.PublicTaskID
@@ -242,6 +283,9 @@ func (a *TaskAdaptor) FetchTask(baseUrl, key string, body map[string]any, proxy 
 	}
 
 	uri := fmt.Sprintf("%s/api/v3/contents/generations/tasks/%s", baseUrl, taskID)
+	if a.ChannelType == constant.ChannelTypeDoubaoVideo {
+		uri = strings.TrimRight(baseUrl, "/") + constant.DoubaoVideoTaskPath + "/" + url.PathEscape(taskID)
+	}
 
 	req, err := http.NewRequest(http.MethodGet, uri, nil)
 	if err != nil {
@@ -260,6 +304,9 @@ func (a *TaskAdaptor) FetchTask(baseUrl, key string, body map[string]any, proxy 
 }
 
 func (a *TaskAdaptor) GetModelList() []string {
+	if a.ChannelType == constant.ChannelTypeDoubaoVideo {
+		return SeedanceModelList
+	}
 	return ModelList
 }
 
@@ -328,11 +375,23 @@ func (a *TaskAdaptor) ParseTaskResult(respBody []byte) (*relaycommon.TaskInfo, e
 		// 解析 usage 信息用于按倍率计费
 		taskResult.CompletionTokens = resTask.Usage.CompletionTokens
 		taskResult.TotalTokens = resTask.Usage.TotalTokens
+		if a.ChannelType == constant.ChannelTypeDoubaoVideo && taskResult.TotalTokens <= 0 && taskResult.CompletionTokens > 0 {
+			taskResult.TotalTokens = taskResult.CompletionTokens
+		}
 	case "failed":
 		taskResult.Status = model.TaskStatusFailure
 		taskResult.Progress = "100%"
 		taskResult.Reason = resTask.Error.Message
 	default:
+		if a.ChannelType == constant.ChannelTypeDoubaoVideo && (resTask.Status == "expired" || resTask.Status == "cancelled" || resTask.Status == "canceled") {
+			taskResult.Status = model.TaskStatusFailure
+			taskResult.Progress = "100%"
+			taskResult.Reason = resTask.Error.Message
+			if taskResult.Reason == "" {
+				taskResult.Reason = resTask.Status
+			}
+			return &taskResult, nil
+		}
 		// Unknown status, treat as processing
 		taskResult.Status = model.TaskStatusInProgress
 		taskResult.Progress = "30%"
@@ -356,8 +415,27 @@ func (a *TaskAdaptor) ConvertToOpenAIVideo(originTask *model.Task) ([]byte, erro
 	openAIVideo.CreatedAt = originTask.CreatedAt
 	openAIVideo.CompletedAt = originTask.UpdatedAt
 	openAIVideo.Model = originTask.Properties.OriginModelName
+	if a.ChannelType == constant.ChannelTypeDoubaoVideo {
+		openAIVideo.VideoURL = dResp.Content.VideoURL
+		openAIVideo.Seconds = strconv.Itoa(dResp.Duration)
+		if dResp.Duration <= 0 {
+			openAIVideo.Seconds = ""
+		}
+		if dResp.Content.LastFrameURL != "" {
+			openAIVideo.SetMetadata("last_frame_url", dResp.Content.LastFrameURL)
+		}
+		if dResp.Resolution != "" {
+			openAIVideo.SetMetadata("resolution", dResp.Resolution)
+		}
+		if dResp.Ratio != "" {
+			openAIVideo.SetMetadata("ratio", dResp.Ratio)
+		}
+		if originTask.Status == model.TaskStatusFailure && dResp.Error.Message == "" {
+			dResp.Error.Message = originTask.FailReason
+		}
+	}
 
-	if dResp.Status == "failed" {
+	if dResp.Status == "failed" || (a.ChannelType == constant.ChannelTypeDoubaoVideo && originTask.Status == model.TaskStatusFailure) {
 		openAIVideo.Error = &dto.OpenAIVideoError{
 			Message: dResp.Error.Message,
 			Code:    dResp.Error.Code,

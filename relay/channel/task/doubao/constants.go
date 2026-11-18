@@ -11,6 +11,16 @@ var ModelList = []string{
 
 var ChannelName = "doubao-video"
 
+// Official model families plus the names advertised by the Seedance supplier.
+var SeedanceModelList = append(append([]string{}, ModelList...),
+	"doubao-seedance-2-0-mini-260615",
+	"doubao-seedance-2-5-260628",
+	"dreamina-seedance-2-5-260628",
+	"dreamina-seedance-2-0-260128",
+	"dreamina-seedance-2-0-fast-260128",
+	"dreamina-seedance-2-0-mini-260615",
+)
+
 // videoInputRatioMap 视频输入折扣比率（含视频单价 / 不含视频单价）。
 // 管理员应将 ModelRatio 设置为"不含视频"的较高费率，
 // 系统在检测到视频输入时自动乘以此折扣。

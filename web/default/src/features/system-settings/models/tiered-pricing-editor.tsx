@@ -19,7 +19,6 @@ For commercial licensing, please contact support@quantumnous.com
 import {
   memo,
   useCallback,
-  useEffect,
   useMemo,
   useState,
   type ChangeEvent,
@@ -30,6 +29,7 @@ import {
 import { ChevronDown, Copy, Plus, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { formatBillingCurrencyFromUSD } from '@/lib/currency'
 import { cn } from '@/lib/utils'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -39,7 +39,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from '@/components/ui/collapsible'
-import { Field, FieldLabel } from '@/components/ui/field'
+import { Field, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
@@ -50,6 +50,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { Switch } from '@/components/ui/switch'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { useBillingTime } from '@/features/pricing/hooks/use-billing-time'
@@ -102,6 +103,13 @@ import {
   normalizeVisualTier,
   tryParseVisualConfig,
 } from '@/features/pricing/lib/tier-expr'
+import {
+  generateVideoExpr,
+  tryParseVideoExpr,
+  videoExpressionTemplates,
+  type VideoVisualConfig,
+} from '@/features/pricing/lib/video-expr'
+import { VideoExpressionEditor } from './video-expression-editor'
 
 const PRICE_SUFFIX = '$/1M tokens'
 const CACHE_PRICE_VARS = BILLING_EXTRA_VARS.filter(
@@ -137,6 +145,19 @@ const DEEPSEEK_PEAK_CONDITION =
   'weekday("Asia/Shanghai") >= 1 && weekday("Asia/Shanghai") < 6 && ((hour("Asia/Shanghai") >= 9 && hour("Asia/Shanghai") < 12) || (hour("Asia/Shanghai") >= 14 && hour("Asia/Shanghai") < 18))'
 
 const PRESET_GROUPS: PresetGroup[] = [
+  {
+    group: 'Async video',
+    presets: videoExpressionTemplates().map((preset) => ({
+      ...preset,
+      label: preset.key.includes('fast')
+        ? 'Seedance 2.0 Fast'
+        : preset.key.includes('mini')
+          ? 'Seedance 2.0 Mini'
+          : preset.key.includes('2-5')
+            ? 'Seedance 2.5'
+            : 'Seedance 2.0',
+    })),
+  },
   {
     group: 'Fixed price',
     presets: [
@@ -383,12 +404,6 @@ function DraftNumberInput({
   const [draft, setDraft] = useState(() => formatNumberDraft(value))
   const [focused, setFocused] = useState(false)
 
-  useEffect(() => {
-    if (!focused) {
-      setDraft(formatNumberDraft(value))
-    }
-  }, [focused, value])
-
   const handleChange = (event: ChangeEvent<HTMLInputElement>) => {
     const nextDraft = event.target.value
     setDraft(nextDraft)
@@ -396,6 +411,7 @@ function DraftNumberInput({
   }
 
   const handleFocus = (event: FocusEvent<HTMLInputElement>) => {
+    setDraft(formatNumberDraft(value))
     setFocused(true)
     onFocus?.(event)
     if (selectZeroOnFocus && isZeroDraft(event.currentTarget.value)) {
@@ -423,7 +439,7 @@ function DraftNumberInput({
     <Input
       {...props}
       type='number'
-      value={draft}
+      value={focused ? draft : formatNumberDraft(value)}
       onChange={handleChange}
       onFocus={handleFocus}
       onMouseUp={handleMouseUp}
@@ -609,10 +625,12 @@ function VisualTierCard({
     return unitCostToPrice((tier[fieldKey] as number | undefined) ?? 0) > 0
   })
   const [mediaOpen, setMediaOpen] = useState(hasMediaPricing)
-
-  useEffect(() => {
+  const [previousMediaPricing, setPreviousMediaPricing] =
+    useState(hasMediaPricing)
+  if (previousMediaPricing !== hasMediaPricing) {
+    setPreviousMediaPricing(hasMediaPricing)
     if (hasMediaPricing) setMediaOpen(true)
-  }, [hasMediaPricing])
+  }
 
   const renderPriceVariable = (
     variable: (typeof BILLING_EXTRA_VARS)[number]
@@ -1511,13 +1529,18 @@ function RuleGroupCard({
 
 type PresetSectionProps = {
   applyPreset: (preset: Preset) => void
+  preferVideo?: boolean
 }
 
-function PresetSection({ applyPreset }: PresetSectionProps) {
+function PresetSection({ applyPreset, preferVideo }: PresetSectionProps) {
   const { t } = useTranslation()
   const [expanded, setExpanded] = useState(false)
-  const visible = expanded ? PRESET_GROUPS : PRESET_GROUPS.slice(0, 2)
-  const hasMore = PRESET_GROUPS.length > 2
+  const visible = expanded
+    ? PRESET_GROUPS
+    : preferVideo
+      ? PRESET_GROUPS.slice(0, 1)
+      : PRESET_GROUPS.slice(0, 3)
+  const hasMore = PRESET_GROUPS.length > visible.length || expanded
 
   return (
     <div className='space-y-2'>
@@ -1574,6 +1597,16 @@ function CostEstimator({ effectiveExpr }: EstimatorProps) {
   const billingTime = useBillingTime(effectiveExpr)
   const [promptTokens, setPromptTokens] = useState(0)
   const [completionTokens, setCompletionTokens] = useState(0)
+  const [videoResolution, setVideoResolution] = useState('')
+  const [videoReference, setVideoReference] = useState(false)
+  const videoConfig = tryParseVideoExpr(
+    splitBillingExprAndRequestRules(effectiveExpr).billingExpr
+  )
+  const resolution =
+    videoConfig &&
+    (videoConfig.prices.some((row) => row.resolution === videoResolution)
+      ? videoResolution
+      : videoConfig.default_resolution)
   const [extras, setExtras] = useState<ExtraTokenValues>({
     cacheReadTokens: 0,
     cacheCreateTokens: 0,
@@ -1596,9 +1629,21 @@ function CostEstimator({ effectiveExpr }: EstimatorProps) {
         promptTokens,
         completionTokens,
         extras,
-        billingTime === undefined ? undefined : new Date(billingTime)
+        billingTime === undefined ? undefined : new Date(billingTime),
+        videoConfig && resolution
+          ? { resolution, hasReference: videoReference }
+          : undefined
       ),
-    [effectiveExpr, promptTokens, completionTokens, extras, billingTime]
+    [
+      effectiveExpr,
+      promptTokens,
+      completionTokens,
+      extras,
+      billingTime,
+      videoConfig,
+      resolution,
+      videoReference,
+    ]
   )
 
   return (
@@ -1611,6 +1656,49 @@ function CostEstimator({ effectiveExpr }: EstimatorProps) {
           )}
         </p>
       </div>
+      {videoConfig && resolution && (
+        <FieldGroup className='grid gap-3 sm:grid-cols-2'>
+          <Field>
+            <FieldLabel>{t('Resolution')}</FieldLabel>
+            <Select
+              value={resolution}
+              onValueChange={(value) =>
+                value !== null && setVideoResolution(value)
+              }
+            >
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  {[
+                    ...new Set([
+                      videoConfig.default_resolution,
+                      ...videoConfig.prices
+                        .filter((row) => row.resolution !== 'default')
+                        .map((row) => row.resolution),
+                    ]),
+                  ].map((resolution) => (
+                    <SelectItem key={resolution} value={resolution}>
+                      {resolution}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+          </Field>
+          <Field>
+            <FieldLabel htmlFor='video-estimator-reference'>
+              {t('Reference video')}
+            </FieldLabel>
+            <Switch
+              id='video-estimator-reference'
+              checked={videoReference}
+              onCheckedChange={setVideoReference}
+            />
+          </Field>
+        </FieldGroup>
+      )}
       <div className='grid grid-cols-2 gap-3'>
         <div className='space-y-1'>
           <Label className='text-xs'>{t('Input tokens')}</Label>
@@ -1621,7 +1709,9 @@ function CostEstimator({ effectiveExpr }: EstimatorProps) {
           />
         </div>
         <div className='space-y-1'>
-          <Label className='text-xs'>{t('Output tokens')}</Label>
+          <Label className='text-xs'>
+            {t(videoConfig ? 'Billed video tokens' : 'Output tokens')}
+          </Label>
           <DraftNumberInput
             min={0}
             value={completionTokens}
@@ -1673,7 +1763,14 @@ function CostEstimator({ effectiveExpr }: EstimatorProps) {
         ) : (
           <div className='flex items-center gap-2'>
             <span className='font-medium'>
-              {t('Estimated quota cost')}: {result.cost.toLocaleString()}
+              {t(videoConfig ? 'Estimated cost' : 'Estimated quota cost')}:{' '}
+              {videoConfig
+                ? formatBillingCurrencyFromUSD(result.cost / 1_000_000, {
+                    digitsLarge: 4,
+                    digitsSmall: 6,
+                    abbreviate: false,
+                  })
+                : result.cost.toLocaleString()}
             </span>
             {result.matchedTier && (
               <Badge variant='outline' className='text-xs'>
@@ -1861,6 +1958,7 @@ export const TieredPricingEditor = memo(function TieredPricingEditor({
     const unsupportedBillingExpr =
       Boolean(currentExpr) &&
       !tryParseVisualConfig(currentExpr) &&
+      !tryParseVideoExpr(currentExpr) &&
       !tryParseTimeTierVisualConfig(currentExpr)
     const unsupportedRequestRules =
       Boolean(currentRequestRuleExpr) &&
@@ -1870,6 +1968,8 @@ export const TieredPricingEditor = memo(function TieredPricingEditor({
   const [visualConfig, setVisualConfig] = useState<VisualConfig | null>(() =>
     tryParseVisualConfig(currentExpr)
   )
+  const [videoVisualConfig, setVideoVisualConfig] =
+    useState<VideoVisualConfig | null>(() => tryParseVideoExpr(currentExpr))
   const [timeVisualConfig, setTimeVisualConfig] =
     useState<TimeTierVisualConfig | null>(() =>
       tryParseTimeTierVisualConfig(currentExpr)
@@ -1887,12 +1987,13 @@ export const TieredPricingEditor = memo(function TieredPricingEditor({
 
   const effectiveExpr = useMemo(() => {
     if (editorMode === 'visual') {
+      if (videoVisualConfig) return generateVideoExpr(videoVisualConfig)
       if (timeVisualConfig) return generateTimeTierExpr(timeVisualConfig)
       return generateExprFromVisualConfig(visualConfig)
     }
     const { billingExpr } = splitBillingExprAndRequestRules(rawExpr)
     return billingExpr
-  }, [editorMode, timeVisualConfig, visualConfig, rawExpr])
+  }, [editorMode, timeVisualConfig, visualConfig, videoVisualConfig, rawExpr])
 
   const visualRuleExpr = useMemo(
     () => buildRequestRuleExpr(requestRuleGroups),
@@ -1922,6 +2023,7 @@ export const TieredPricingEditor = memo(function TieredPricingEditor({
   const handleVisualChange = useCallback(
     (next: VisualConfig) => {
       setVisualConfig(next)
+      setVideoVisualConfig(null)
       setTimeVisualConfig(null)
       onBillingExprChange(generateExprFromVisualConfig(next))
     },
@@ -1931,6 +2033,7 @@ export const TieredPricingEditor = memo(function TieredPricingEditor({
   const handleTimeVisualChange = useCallback(
     (next: TimeTierVisualConfig) => {
       setTimeVisualConfig(next)
+      setVideoVisualConfig(null)
       setVisualConfig(null)
       onBillingExprChange(generateTimeTierExpr(next))
     },
@@ -1948,6 +2051,16 @@ export const TieredPricingEditor = memo(function TieredPricingEditor({
     [onBillingExprChange, onRequestRuleExprChange]
   )
 
+  const handleVideoVisualChange = useCallback(
+    (next: VideoVisualConfig) => {
+      setVideoVisualConfig(next)
+      setVisualConfig(null)
+      setTimeVisualConfig(null)
+      onBillingExprChange(generateVideoExpr(next))
+    },
+    [onBillingExprChange]
+  )
+
   const handleModeChange = useCallback(
     (next: EditorMode) => {
       if (next === 'raw' && hasInvalidVisualRules) {
@@ -1962,9 +2075,13 @@ export const TieredPricingEditor = memo(function TieredPricingEditor({
         const { billingExpr, requestRuleExpr: ruleStr } =
           splitBillingExprAndRequestRules(rawExpr)
         const parsed = tryParseVisualConfig(billingExpr)
+        const parsedVideo = tryParseVideoExpr(billingExpr)
         const parsedTime = tryParseTimeTierVisualConfig(billingExpr)
         const parsedGroups = tryParseRequestRuleExpr(ruleStr)
-        if ((!parsed && !parsedTime) || (ruleStr && !parsedGroups)) {
+        if (
+          (!parsed && !parsedTime && !parsedVideo) ||
+          (ruleStr && !parsedGroups)
+        ) {
           toast.error(
             t(
               'This expression cannot be edited visually without losing information.'
@@ -1973,13 +2090,16 @@ export const TieredPricingEditor = memo(function TieredPricingEditor({
           return
         }
         setVisualConfig(parsed)
+        setVideoVisualConfig(parsedVideo)
         setTimeVisualConfig(parsedTime)
         setRequestRuleGroups(parsedGroups ?? [])
         onRequestRuleExprChange(ruleStr)
       } else {
-        const expr = timeVisualConfig
-          ? generateTimeTierExpr(timeVisualConfig)
-          : generateExprFromVisualConfig(visualConfig)
+        const expr = videoVisualConfig
+          ? generateVideoExpr(videoVisualConfig)
+          : timeVisualConfig
+            ? generateTimeTierExpr(timeVisualConfig)
+            : generateExprFromVisualConfig(visualConfig)
         const rules = canUseVisualRules
           ? visualRuleExpr
           : currentRequestRuleExpr
@@ -1992,6 +2112,7 @@ export const TieredPricingEditor = memo(function TieredPricingEditor({
       rawExpr,
       visualConfig,
       timeVisualConfig,
+      videoVisualConfig,
       visualRuleExpr,
       hasInvalidVisualRules,
       canUseVisualRules,
@@ -2009,8 +2130,10 @@ export const TieredPricingEditor = memo(function TieredPricingEditor({
       const combined = combineBillingExpr(preset.expr, ruleExpr) || preset.expr
       setRawExpr(combined)
       const parsed = tryParseVisualConfig(preset.expr)
+      const parsedVideo = tryParseVideoExpr(preset.expr)
       const parsedTime = tryParseTimeTierVisualConfig(preset.expr)
-      if (parsed || parsedTime) {
+      setVideoVisualConfig(parsedVideo)
+      if (parsed || parsedTime || parsedVideo) {
         setVisualConfig(parsed)
         setTimeVisualConfig(parsedTime)
         setEditorMode('visual')
@@ -2068,10 +2191,20 @@ export const TieredPricingEditor = memo(function TieredPricingEditor({
         )}
       </div>
 
-      <PresetSection applyPreset={applyPreset} />
+      <PresetSection
+        applyPreset={applyPreset}
+        preferVideo={
+          !!videoVisualConfig || modelName?.startsWith('dreamina-seedance')
+        }
+      />
 
       <div className='bg-muted/30 space-y-3 rounded-md border p-3'>
-        {editorMode === 'visual' && timeVisualConfig ? (
+        {editorMode === 'visual' && videoVisualConfig ? (
+          <VideoExpressionEditor
+            config={videoVisualConfig}
+            onChange={handleVideoVisualChange}
+          />
+        ) : editorMode === 'visual' && timeVisualConfig ? (
           <TimeTierVisualEditor
             config={timeVisualConfig}
             onChange={handleTimeVisualChange}

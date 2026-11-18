@@ -16,6 +16,8 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { tryParseVideoExpr, videoExprTiers } from './video-expr'
+
 /**
  * Billing expression parsing utilities.
  *
@@ -465,6 +467,10 @@ export function parseTiersFromExpr(exprStr: string): ParsedTier[] {
   if (!exprStr) return []
   try {
     const { body } = stripExprVersion(exprStr)
+    const videoConfig = tryParseVideoExpr(
+      splitBillingExprAndRequestRules(body).billingExpr
+    )
+    if (videoConfig) return videoExprTiers(videoConfig)
     const timeTiers = parseTimeConditionalTiers(body)
     if (timeTiers) return timeTiers
     const condGroup =

@@ -24,13 +24,16 @@ import { cn } from '@/lib/utils'
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard'
 import { StatusBadge } from '@/components/status-badge'
 import { DEFAULT_TOKEN_UNIT } from '../constants'
+import { splitBillingExprAndRequestRules } from '../lib/billing-expr'
 import {
+  formatDynamicUnitPrice,
   getDynamicDisplayGroupRatio,
   getDynamicPricingSummary,
 } from '../lib/dynamic-price'
 import { parseTags } from '../lib/filters'
 import { isTokenBasedModel } from '../lib/model-helpers'
 import { formatPrice, formatRequestPrice } from '../lib/price'
+import { tryParseVideoExpr, videoPriceDisplayRows } from '../lib/video-expr'
 import type { PricingModel, TokenUnit } from '../types'
 import { ModelPerfBadge, type ModelPerfBadgeData } from './model-perf-badge'
 
@@ -51,6 +54,9 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
   const priceRate = props.priceRate ?? 1
   const usdExchangeRate = props.usdExchangeRate ?? 1
   const showRechargePrice = props.showRechargePrice ?? false
+  const video = tryParseVideoExpr(
+    splitBillingExprAndRequestRules(props.model.billing_expr || '').billingExpr
+  )
   const isTokenBased = isTokenBasedModel(props.model)
   const tokenUnitLabel = tokenUnit === 'K' ? '1K' : '1M'
   const tags = parseTags(props.model.tags)
@@ -107,7 +113,43 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
               {props.model.model_name}
             </h3>
             <div className='mt-0.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs sm:mt-1 sm:gap-x-3'>
-              {dynamicSummary ? (
+              {video ? (
+                [false, true].map((reference) => {
+                  const name = reference
+                    ? (video.has_video_name ?? t('With reference video'))
+                    : (video.no_video_name ?? t('Without reference video'))
+                  const rows = videoPriceDisplayRows(video)
+                  const minimum = Math.min(
+                    ...rows.map((row) =>
+                      reference ? row.hasVideoPrice : row.noVideoPrice
+                    )
+                  )
+                  return (
+                    <span
+                      key={String(reference)}
+                      className='text-muted-foreground inline-flex max-w-full min-w-0 items-baseline gap-1'
+                    >
+                      <span className='truncate' title={name}>
+                        {name}
+                      </span>
+                      <span className='text-foreground shrink-0 font-mono font-semibold'>
+                        {formatDynamicUnitPrice(minimum, {
+                          tokenUnit,
+                          priceRate,
+                          usdExchangeRate,
+                          showRechargePrice,
+                          groupRatioMultiplier: getDynamicDisplayGroupRatio(
+                            props.model
+                          ),
+                        })}
+                      </span>
+                      <span className='shrink-0'>
+                        /{tokenUnitLabel} {t('Starting price')}
+                      </span>
+                    </span>
+                  )
+                })
+              ) : dynamicSummary ? (
                 dynamicSummary.isSpecialExpression ? (
                   <span className='min-w-0'>
                     <span className='text-amber-700 dark:text-amber-300'>

@@ -19,11 +19,24 @@ For commercial licensing, please contact support@quantumnous.com
 import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate, useParams, useSearch } from '@tanstack/react-router'
-import { ArrowLeft, Code2, HeartPulse, Info, Timer } from 'lucide-react'
+import {
+  ArrowLeft,
+  ChevronDown,
+  Code2,
+  HeartPulse,
+  Info,
+  Timer,
+} from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { getLobeIcon } from '@/lib/lobe-icon'
 import { cn } from '@/lib/utils'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from '@/components/ui/collapsible'
 import {
   Sheet,
   SheetContent,
@@ -46,6 +59,7 @@ import {
 } from '@/features/performance-metrics/lib/format'
 import { DEFAULT_TOKEN_UNIT, QUOTA_TYPE_VALUES } from '../constants'
 import { usePricingData } from '../hooks/use-pricing-data'
+import { splitBillingExprAndRequestRules } from '../lib/billing-expr'
 import {
   getDynamicPriceEntries,
   getDynamicPricingSummary,
@@ -56,6 +70,7 @@ import { parseTags } from '../lib/filters'
 import { getAvailableGroups, isTokenBasedModel } from '../lib/model-helpers'
 import { inferModelMetadata } from '../lib/model-metadata'
 import { formatFixedPrice, formatGroupPrice } from '../lib/price'
+import { tryParseVideoExpr } from '../lib/video-expr'
 import type {
   EndpointInfo,
   Modality,
@@ -69,6 +84,7 @@ import { ModelDetailsApi, ModelDetailsProviderInfo } from './model-details-api'
 import { ModalityIcons } from './model-details-modalities'
 import { ModelDetailsPerformance } from './model-details-performance'
 import { ModelDetailsQuickStats } from './model-details-quick-stats'
+import { VideoPricingTable } from './video-pricing-table'
 
 // ----------------------------------------------------------------------------
 // Local UI helpers
@@ -391,6 +407,20 @@ function PriceSection(props: {
     },
   ]
 
+  const video = tryParseVideoExpr(
+    splitBillingExprAndRequestRules(props.model.billing_expr || '').billingExpr
+  )
+  if (video) {
+    return (
+      <section>
+        <SectionTitle>{t('Base Price')}</SectionTitle>
+        <VideoPricingTable
+          config={video}
+          options={{ ...props, groupRatioMultiplier: 1 }}
+        />
+      </section>
+    )
+  }
   if (dynamicSummary) {
     if (dynamicSummary.isSpecialExpression) {
       return (
@@ -672,6 +702,52 @@ function GroupPricingSection(props: {
   const thClass =
     'text-muted-foreground py-2 text-[10px] font-medium tracking-wider uppercase'
 
+  const video = tryParseVideoExpr(
+    splitBillingExprAndRequestRules(props.model.billing_expr || '').billingExpr
+  )
+  if (video) {
+    return (
+      <section>
+        <SectionTitle>{t('Pricing by Group')}</SectionTitle>
+        <AutoGroupChain model={props.model} autoGroups={props.autoGroups} />
+        <div className='flex flex-col gap-3'>
+          {availableGroups.map((group) => (
+            <Collapsible
+              key={group}
+              defaultOpen
+              className='overflow-hidden rounded-lg border'
+            >
+              <CollapsibleTrigger
+                render={
+                  <Button
+                    variant='ghost'
+                    className='h-auto w-full justify-between rounded-none px-4 py-3'
+                  />
+                }
+              >
+                <span className='min-w-0 truncate font-medium'>{group}</span>
+                <span className='text-muted-foreground flex shrink-0 items-center gap-2 text-xs'>
+                  <span>{props.groupRatio[group] ?? 1}x</span>
+                  <ChevronDown className='size-4' />
+                </span>
+              </CollapsibleTrigger>
+              <CollapsibleContent className='border-t px-3 py-3'>
+                <VideoPricingTable
+                  config={video}
+                  options={{
+                    ...props,
+                    showRechargePrice,
+                    groupRatioMultiplier: props.groupRatio[group] ?? 1,
+                  }}
+                />
+              </CollapsibleContent>
+            </Collapsible>
+          ))}
+        </div>
+      </section>
+    )
+  }
+
   if (isDynamicPricingModel(props.model)) {
     const dynamicTiers = getDynamicPricingTiers(props.model)
 
@@ -903,6 +979,9 @@ export function ModelDetailsContent(props: ModelDetailsContentProps) {
   const { t } = useTranslation()
   const showRechargePrice = props.showRechargePrice ?? false
   const metadata = useMemo(() => inferModelMetadata(props.model), [props.model])
+  const video = tryParseVideoExpr(
+    splitBillingExprAndRequestRules(props.model.billing_expr || '').billingExpr
+  )
 
   const isDynamic =
     props.model.billing_mode === 'tiered_expr' &&
@@ -941,7 +1020,7 @@ export function ModelDetailsContent(props: ModelDetailsContentProps) {
               tokenUnit={props.tokenUnit}
               showRechargePrice={showRechargePrice}
             />
-            {isDynamic && (
+            {isDynamic && !video && (
               <DynamicPricingBreakdown billingExpr={props.model.billing_expr} />
             )}
             <GroupPricingSection
@@ -956,15 +1035,59 @@ export function ModelDetailsContent(props: ModelDetailsContentProps) {
             />
           </section>
 
-          <ModelDetailsQuickStats metadata={metadata} />
-
-          <ModelSignalsSection
-            capabilities={metadata.capabilities}
-            input={metadata.input_modalities}
-            output={metadata.output_modalities}
-          />
-
-          <ModelDetailsProviderInfo model={props.model} />
+          {video ? (
+            <section>
+              <SectionTitle>{t('Model')}</SectionTitle>
+              <dl className='grid gap-4 rounded-lg border p-4 sm:grid-cols-2'>
+                <div className='flex flex-col gap-2'>
+                  <dt className='text-muted-foreground text-xs'>
+                    {t('Billing Mode')}
+                  </dt>
+                  <dd className='text-sm font-medium'>
+                    {t('Video Token Pricing')}
+                  </dd>
+                </div>
+                <div className='flex flex-col gap-2'>
+                  <dt className='text-muted-foreground text-xs'>
+                    {t('Groups')}
+                  </dt>
+                  <dd className='flex flex-wrap gap-1'>
+                    {getAvailableGroups(props.model, props.usableGroup).map(
+                      (group) => (
+                        <Badge key={group} variant='secondary'>
+                          {group}
+                        </Badge>
+                      )
+                    )}
+                  </dd>
+                </div>
+                <div className='flex flex-col gap-2 sm:col-span-2'>
+                  <dt className='text-muted-foreground text-xs'>
+                    {t('Endpoints')}
+                  </dt>
+                  <dd className='flex flex-wrap gap-1'>
+                    {(props.model.supported_endpoint_types ?? []).map(
+                      (endpoint) => (
+                        <Badge key={endpoint} variant='secondary'>
+                          {endpoint}
+                        </Badge>
+                      )
+                    )}
+                  </dd>
+                </div>
+              </dl>
+            </section>
+          ) : (
+            <>
+              <ModelDetailsQuickStats metadata={metadata} />
+              <ModelSignalsSection
+                capabilities={metadata.capabilities}
+                input={metadata.input_modalities}
+                output={metadata.output_modalities}
+              />
+              <ModelDetailsProviderInfo model={props.model} />
+            </>
+          )}
         </TabsContent>
 
         <TabsContent value='performance' className='outline-none'>
@@ -1109,9 +1232,7 @@ export function ModelDetails() {
           usdExchangeRate={usdExchangeRate ?? 1}
           tokenUnit={tokenUnit}
           showRechargePrice={search.rechargePrice ?? false}
-          endpointMap={
-            (endpointMap as Record<string, EndpointInfo>) || {}
-          }
+          endpointMap={(endpointMap as Record<string, EndpointInfo>) || {}}
         />
       </div>
     </PublicLayout>

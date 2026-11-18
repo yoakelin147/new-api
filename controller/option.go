@@ -12,6 +12,7 @@ import (
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/pkg/clickhousealert"
 	"github.com/QuantumNous/new-api/setting"
+	"github.com/QuantumNous/new-api/setting/billing_setting"
 	"github.com/QuantumNous/new-api/setting/console_setting"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
 	"github.com/QuantumNous/new-api/setting/ratio_setting"
@@ -242,6 +243,11 @@ func UpdateOption(c *gin.Context) {
 	case operation_setting.ToolPriceOptionKey:
 		if err := operation_setting.ValidateToolPricesJSON(option.Value.(string)); err != nil {
 			c.JSON(http.StatusOK, gin.H{"success": false, "message": err.Error()})
+			return
+		}
+	case billing_setting.VideoTokenPricingOptionKey:
+		if err := billing_setting.ValidateVideoTokenPricingJSON(option.Value.(string)); err != nil {
+			common.ApiError(c, err)
 			return
 		}
 	case "GitHubOAuthEnabled":

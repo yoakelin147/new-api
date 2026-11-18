@@ -89,6 +89,40 @@ Powered by [expr-lang/expr](https://github.com/expr-lang/expr). Expressions are 
 | `abs` | `abs(x) → float64` | Absolute value |
 | `ceil` | `ceil(x) → float64` | Ceiling |
 | `floor` | `floor(x) → float64` | Floor |
+| `video` | `video(usageField, reservedTokens, requestResolutionField, responseResolutionField, referenceVideoField, defaultResolution, costExpression) → float64` | Declares asynchronous video usage/reservation mappings inside the same billing contract; returns the cost expression |
+
+Asynchronous video expressions also expose `video_resolution` (string) and
+`video_has_reference` (boolean). `c` contains estimated video billing tokens at
+submission and actual upstream billing tokens at settlement. Existing text
+token normalization is unchanged. The first six `video()` arguments must be
+literal strings/integers; `reservedTokens` is bounded to 0–2147483647. The last
+argument uses the same `tier()` and token coefficient syntax as other models.
+
+```text
+video("auto", 50000, "", "", "", "720p", video_has_reference ? tier("with_video", c * 22) : tier("without_video", c * 37))
+```
+
+`auto` selects valid `usage.completion_tokens` first, then `usage.total_tokens`.
+A full dot-separated path can select another supplier's usage field. A zero
+reservation uses dimensions × seconds × 24 / 1024 only as a precharge estimate;
+other suppliers can declare a fixed reservation. Missing/invalid usage retains
+the precharge and writes a reconciliation log. Unknown resolutions generated
+by visual templates produce an invalid cost instead of selecting another price.
+
+Templates live in **Billing & Payments → Model Pricing → Expression**, using
+`billing_setting.billing_mode` and `billing_setting.billing_expr`. Four editable
+Seedance examples round-trip their resolution/reference-video matrix and field
+mappings. There is no separate video-price configuration page.
+
+Async tasks serialize the frozen `BillingSnapshot` plus only referenced scalar
+fields, non-credential headers, evaluated instant and derived video flags in
+existing `private_data`. Prompt/media bodies and credentials are excluded.
+Final quota reuses that snapshot; precharge and adjustment logs count as one
+submitted request. SQL and ClickHouse consume the same billing log metadata.
+
+Legacy `VideoTokenPricing` is migrated transactionally after loading options.
+Existing explicit expressions win; in-flight legacy tasks retain their own
+old snapshots. All nodes need the extended engine before using new templates.
 
 Time functions use the request start time. The same frozen instant is reused
 during pre-consume and settlement, so a request crossing a pricing boundary

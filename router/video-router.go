@@ -1,6 +1,7 @@
 package router
 
 import (
+	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/controller"
 	"github.com/QuantumNous/new-api/middleware"
 
@@ -8,6 +9,12 @@ import (
 )
 
 func SetVideoRouter(router *gin.Engine) {
+	// Ark wire format is scoped to DoubaoVideo by the distributor's channel filter.
+	doubaoRouter := router.Group(constant.DoubaoVideoTaskPath)
+	doubaoRouter.Use(middleware.RouteTag("relay"), middleware.TokenAuth(), middleware.Distribute())
+	doubaoRouter.POST("", controller.RelayTask)
+	doubaoRouter.GET("/:task_id", controller.RelayTaskFetch)
+
 	// Video proxy: accepts either session auth (dashboard) or token auth (API clients)
 	videoProxyRouter := router.Group("/v1")
 	videoProxyRouter.Use(middleware.RouteTag("relay"))

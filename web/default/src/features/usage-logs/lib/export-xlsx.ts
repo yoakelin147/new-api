@@ -76,6 +76,7 @@ function getCacheTokens(other: LogOtherData | null): number {
 }
 
 function getBillingMode(other: LogOtherData | null): string {
+  if (other?.billing_mode === 'video_token') return '视频Token计费'
   if (other?.billing_mode === 'tiered_expr') return '动态计费'
   if ((other?.model_price || 0) > 0) return '按次计费'
   return '按量倍率'

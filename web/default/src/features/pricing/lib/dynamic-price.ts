@@ -28,7 +28,7 @@ import {
   type ParsedTier,
 } from './billing-expr'
 
-type DynamicPriceOptions = {
+export type DynamicPriceOptions = {
   tokenUnit: TokenUnit
   showRechargePrice?: boolean
   priceRate?: number
