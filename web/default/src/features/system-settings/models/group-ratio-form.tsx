@@ -16,7 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { memo, useCallback, useState } from 'react'
+import { memo, useCallback, useState, useMemo } from 'react'
 import { type UseFormReturn } from 'react-hook-form'
 import { Code2, Eye, HelpCircle } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -44,6 +44,7 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet'
 import { Switch } from '@/components/ui/switch'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import {
   sideDrawerContentClassName,
@@ -56,6 +57,7 @@ import {
   SettingsSwitchItem,
 } from '../components/settings-form-layout'
 import { SettingsPageActionsPortal } from '../components/settings-page-context'
+import { readRegisteredPricingGroups } from './group-pricing-data'
 import { GroupRatioVisualEditor } from './group-ratio-visual-editor'
 import { GroupSpecialUsableRulesEditor } from './group-special-usable-editor'
 
@@ -83,6 +85,24 @@ export const GroupRatioForm = memo(function GroupRatioForm({
   const { t } = useTranslation()
   const [editMode, setEditMode] = useState<'visual' | 'json'>('visual')
   const [guideOpen, setGuideOpen] = useState(false)
+  const [section, setSection] = useState('groups')
+  const ratios = form.watch('GroupRatio')
+  const usable = form.watch('UserUsableGroups')
+  const pricingGroups = useMemo(() => {
+    try {
+      return readRegisteredPricingGroups(ratios, usable)
+    } catch {
+      return []
+    }
+  }, [ratios, usable])
+  const submit = form.handleSubmit(async (values) => {
+    try {
+      await onSave(values)
+      form.reset(values)
+    } catch {
+      // The option mutation reports failures; retain the draft for retry.
+    }
+  })
 
   const handleFieldChange = useCallback(
     (field: keyof GroupFormValues, value: string) => {
@@ -127,198 +147,239 @@ export const GroupRatioForm = memo(function GroupRatioForm({
           <Button
             type='button'
             size='sm'
-            onClick={form.handleSubmit(onSave)}
-            disabled={isSaving}
+            onClick={submit}
+            disabled={isSaving || !form.formState.isDirty}
           >
             {isSaving ? t('Saving...') : t('Save group ratios')}
           </Button>
         </SettingsPageActionsPortal>
-        {editMode === 'visual' ? (
-          <div className='space-y-6'>
-            <GroupRatioVisualEditor
-              groupRatio={form.watch('GroupRatio')}
-              topupGroupRatio={form.watch('TopupGroupRatio')}
-              userUsableGroups={form.watch('UserUsableGroups')}
-              groupGroupRatio={form.watch('GroupGroupRatio')}
-              autoGroups={form.watch('AutoGroups')}
-              onChange={(field, value) =>
-                handleFieldChange(field as keyof GroupFormValues, value)
-              }
-            />
+        <fieldset disabled={isSaving} className='min-w-0'>
+          {editMode === 'visual' ? (
+            <Tabs
+              value={section}
+              onValueChange={(value) => setSection(value)}
+              className='flex flex-col gap-4'
+            >
+              <TabsList
+                variant='line'
+                className='h-auto flex-wrap justify-start'
+              >
+                <TabsTrigger value='groups'>{t('Pricing groups')}</TabsTrigger>
+                <TabsTrigger value='overrides'>
+                  {t('Inter-group overrides')}
+                </TabsTrigger>
+                <TabsTrigger value='permissions'>
+                  {t('Selectable group rules')}
+                </TabsTrigger>
+                <TabsTrigger value='topup'>
+                  {t('Top-up group ratios')}
+                </TabsTrigger>
+                <TabsTrigger value='auto'>
+                  {t('Auto assignment order')}
+                </TabsTrigger>
+              </TabsList>
+              <TabsContent value={section}>
+                {section !== 'permissions' && (
+                  <GroupRatioVisualEditor
+                    groupRatio={form.watch('GroupRatio')}
+                    topupGroupRatio={form.watch('TopupGroupRatio')}
+                    userUsableGroups={form.watch('UserUsableGroups')}
+                    groupGroupRatio={form.watch('GroupGroupRatio')}
+                    autoGroups={form.watch('AutoGroups')}
+                    section={
+                      section as 'groups' | 'overrides' | 'topup' | 'auto'
+                    }
+                    disabled={isSaving}
+                    savedGroupRatio={form.formState.defaultValues?.GroupRatio}
+                    savedUserUsableGroups={
+                      form.formState.defaultValues?.UserUsableGroups
+                    }
+                    onChange={(field, value) =>
+                      handleFieldChange(field as keyof GroupFormValues, value)
+                    }
+                  />
+                )}
 
-            <GroupSpecialUsableRulesEditor
-              value={form.watch('GroupSpecialUsableGroup')}
-              onChange={(value) =>
-                handleFieldChange('GroupSpecialUsableGroup', value)
-              }
-            />
+                {section === 'permissions' && (
+                  <GroupSpecialUsableRulesEditor
+                    value={form.watch('GroupSpecialUsableGroup')}
+                    pricingGroups={pricingGroups}
+                    onChange={(value) =>
+                      handleFieldChange('GroupSpecialUsableGroup', value)
+                    }
+                  />
+                )}
 
-            <FormField
-              control={form.control}
-              name='DefaultUseAutoGroup'
-              render={({ field }) => (
-                <SettingsSwitchItem>
-                  <SettingsSwitchContent>
-                    <FormLabel>{t('Default to auto groups')}</FormLabel>
+                {section === 'auto' && (
+                  <FormField
+                    control={form.control}
+                    name='DefaultUseAutoGroup'
+                    render={({ field }) => (
+                      <SettingsSwitchItem>
+                        <SettingsSwitchContent>
+                          <FormLabel>{t('Default to auto groups')}</FormLabel>
+                          <FormDescription>
+                            {t(
+                              'When enabled, newly created tokens start in the first auto group.'
+                            )}
+                          </FormDescription>
+                        </SettingsSwitchContent>
+                        <FormControl>
+                          <Switch
+                            checked={field.value}
+                            onCheckedChange={field.onChange}
+                          />
+                        </FormControl>
+                      </SettingsSwitchItem>
+                    )}
+                  />
+                )}
+              </TabsContent>
+            </Tabs>
+          ) : (
+            <SettingsForm onSubmit={submit}>
+              <FormField
+                control={form.control}
+                name='GroupRatio'
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>{t('Group ratios')}</FormLabel>
+                    <FormControl>
+                      <Textarea rows={8} {...field} />
+                    </FormControl>
                     <FormDescription>
                       {t(
-                        'When enabled, newly created tokens start in the first auto group.'
+                        'JSON map of group → ratio applied when the user selects the group explicitly.'
                       )}
                     </FormDescription>
-                  </SettingsSwitchContent>
-                  <FormControl>
-                    <Switch
-                      checked={field.value}
-                      onCheckedChange={field.onChange}
-                    />
-                  </FormControl>
-                </SettingsSwitchItem>
-              )}
-            />
-          </div>
-        ) : (
-          <SettingsForm onSubmit={form.handleSubmit(onSave)}>
-            <FormField
-              control={form.control}
-              name='GroupRatio'
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>{t('Group ratios')}</FormLabel>
-                  <FormControl>
-                    <Textarea rows={8} {...field} />
-                  </FormControl>
-                  <FormDescription>
-                    {t(
-                      'JSON map of group → ratio applied when the user selects the group explicitly.'
-                    )}
-                  </FormDescription>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
 
-            <FormField
-              control={form.control}
-              name='TopupGroupRatio'
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>{t('Top-up group ratios')}</FormLabel>
-                  <FormControl>
-                    <Textarea rows={6} {...field} />
-                  </FormControl>
-                  <FormDescription>
-                    {t(
-                      'Optional multiplier per user group used when calculating recharge pricing. Provide a JSON object such as'
-                    )}
-                    {` { "default": 1, "vip": 1.2 }`}.
-                  </FormDescription>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-
-            <FormField
-              control={form.control}
-              name='UserUsableGroups'
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>{t('Selectable groups')}</FormLabel>
-                  <FormControl>
-                    <Textarea rows={6} {...field} />
-                  </FormControl>
-                  <FormDescription>
-                    {t(
-                      'JSON map of group → description exposed when users create API keys.'
-                    )}
-                  </FormDescription>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-
-            <FormField
-              control={form.control}
-              name='GroupGroupRatio'
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>{t('Inter-group overrides')}</FormLabel>
-                  <FormControl>
-                    <Textarea rows={8} {...field} />
-                  </FormControl>
-                  <FormDescription>
-                    {t('Nested JSON: source group →')}{' '}
-                    {`{ targetGroup: ratio }`}{' '}
-                    {t(
-                      'to override billing when a user in one group uses a token of another group.'
-                    )}
-                  </FormDescription>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-
-            <FormField
-              control={form.control}
-              name='AutoGroups'
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>{t('Auto assignment order')}</FormLabel>
-                  <FormControl>
-                    <Textarea rows={6} {...field} />
-                  </FormControl>
-                  <FormDescription>
-                    {t(
-                      'JSON array of group identifiers. When enabled below, new tokens rotate through this list.'
-                    )}
-                  </FormDescription>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-
-            <FormField
-              control={form.control}
-              name='GroupSpecialUsableGroup'
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>{t('Special usable group rules')}</FormLabel>
-                  <FormControl>
-                    <Textarea rows={8} {...field} />
-                  </FormControl>
-                  <FormDescription>
-                    {t(
-                      'Nested JSON defining per-group rules for adding (+:), removing (-:), or appending usable groups.'
-                    )}
-                  </FormDescription>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-
-            <FormField
-              control={form.control}
-              name='DefaultUseAutoGroup'
-              render={({ field }) => (
-                <SettingsSwitchItem>
-                  <SettingsSwitchContent>
-                    <FormLabel>{t('Default to auto groups')}</FormLabel>
+              <FormField
+                control={form.control}
+                name='TopupGroupRatio'
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>{t('Top-up group ratios')}</FormLabel>
+                    <FormControl>
+                      <Textarea rows={6} {...field} />
+                    </FormControl>
                     <FormDescription>
                       {t(
-                        'When enabled, newly created tokens start in the first auto group.'
+                        'Optional multiplier per user group used when calculating recharge pricing. Provide a JSON object such as'
+                      )}
+                      {` { "default": 1, "vip": 1.2 }`}.
+                    </FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name='UserUsableGroups'
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>{t('Selectable groups')}</FormLabel>
+                    <FormControl>
+                      <Textarea rows={6} {...field} />
+                    </FormControl>
+                    <FormDescription>
+                      {t(
+                        'JSON map of group → description exposed when users create API keys.'
                       )}
                     </FormDescription>
-                  </SettingsSwitchContent>
-                  <FormControl>
-                    <Switch
-                      checked={field.value}
-                      onCheckedChange={field.onChange}
-                    />
-                  </FormControl>
-                </SettingsSwitchItem>
-              )}
-            />
-          </SettingsForm>
-        )}
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name='GroupGroupRatio'
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>{t('Inter-group overrides')}</FormLabel>
+                    <FormControl>
+                      <Textarea rows={8} {...field} />
+                    </FormControl>
+                    <FormDescription>
+                      {t('Nested JSON: source group →')}{' '}
+                      {`{ targetGroup: ratio }`}{' '}
+                      {t(
+                        'to override billing when a user in one group uses a token of another group.'
+                      )}
+                    </FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name='AutoGroups'
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>{t('Auto assignment order')}</FormLabel>
+                    <FormControl>
+                      <Textarea rows={6} {...field} />
+                    </FormControl>
+                    <FormDescription>
+                      {t(
+                        'JSON array of group identifiers. When enabled below, new tokens rotate through this list.'
+                      )}
+                    </FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name='GroupSpecialUsableGroup'
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>{t('Special usable group rules')}</FormLabel>
+                    <FormControl>
+                      <Textarea rows={8} {...field} />
+                    </FormControl>
+                    <FormDescription>
+                      {t(
+                        'Nested JSON defining per-group rules for adding (+:), removing (-:), or appending usable groups.'
+                      )}
+                    </FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name='DefaultUseAutoGroup'
+                render={({ field }) => (
+                  <SettingsSwitchItem>
+                    <SettingsSwitchContent>
+                      <FormLabel>{t('Default to auto groups')}</FormLabel>
+                      <FormDescription>
+                        {t(
+                          'When enabled, newly created tokens start in the first auto group.'
+                        )}
+                      </FormDescription>
+                    </SettingsSwitchContent>
+                    <FormControl>
+                      <Switch
+                        checked={field.value}
+                        onCheckedChange={field.onChange}
+                      />
+                    </FormControl>
+                  </SettingsSwitchItem>
+                )}
+              />
+            </SettingsForm>
+          )}
+        </fieldset>
       </Form>
     </div>
   )

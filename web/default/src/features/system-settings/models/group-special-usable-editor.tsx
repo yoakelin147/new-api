@@ -42,6 +42,8 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { StatusBadge } from '@/components/status-badge'
+import { GroupChoice } from './group-choice'
+import type { PricingGroup } from './group-pricing-data'
 
 const OP_ADD = 'add' as const
 const OP_REMOVE = 'remove' as const
@@ -107,10 +109,10 @@ function flattenRules(nested: Record<string, Record<string, string>>): Rule[] {
 }
 
 function nestRules(rules: Rule[]): Record<string, Record<string, string>> {
-  const result: Record<string, Record<string, string>> = {}
+  const result: Record<string, Record<string, string>> = Object.create(null)
   for (const { userGroup, op, targetGroup, description } of rules) {
     if (!userGroup || !targetGroup) continue
-    if (!result[userGroup]) result[userGroup] = {}
+    if (!result[userGroup]) result[userGroup] = Object.create(null)
     result[userGroup][toRawKey(op, targetGroup)] = description
   }
   return result
@@ -123,23 +125,26 @@ function serializeRules(rules: Rule[]): string {
     : JSON.stringify(nested, null, 2)
 }
 
-const OP_BADGE_MAP: Record<
-  OpType,
-  { variant: 'info' | 'danger' | 'neutral'; label: string }
-> = {
-  [OP_ADD]: { variant: 'info', label: 'Add (+:)' },
-  [OP_REMOVE]: { variant: 'danger', label: 'Remove (-:)' },
-  [OP_APPEND]: { variant: 'neutral', label: 'Append' },
-}
+const OP_BADGE_MAP: Record<OpType, { variant: 'info' | 'danger' | 'neutral' }> =
+  {
+    [OP_ADD]: { variant: 'info' },
+    [OP_REMOVE]: { variant: 'danger' },
+    [OP_APPEND]: { variant: 'neutral' },
+  }
 
 type GroupSpecialUsableRulesEditorProps = {
   value: string
   onChange: (value: string) => void
+  pricingGroups: PricingGroup[]
 }
 
 type GroupSectionProps = {
   groupName: string
   items: Rule[]
+  pricingGroups: PricingGroup[]
+  targetNames: string[]
+  open: boolean
+  onOpenChange: (open: boolean) => void
   onUpdate: (id: string, field: keyof Rule, val: string) => void
   onRemove: (id: string) => void
   onAdd: (groupName: string) => void
@@ -148,10 +153,15 @@ type GroupSectionProps = {
 
 function GroupSection(props: GroupSectionProps) {
   const { t } = useTranslation()
-  const [open, setOpen] = useState(false)
+  const { open, onOpenChange } = props
+  const opLabels = {
+    [OP_ADD]: t('Add (+:)'),
+    [OP_REMOVE]: t('Remove (-:)'),
+    [OP_APPEND]: t('Append'),
+  }
 
   return (
-    <Collapsible open={open} onOpenChange={setOpen}>
+    <Collapsible open={open} onOpenChange={onOpenChange}>
       <div className='rounded-lg border'>
         <div className='flex items-center justify-between p-3'>
           <div className='flex items-center gap-2'>
@@ -193,14 +203,14 @@ function GroupSection(props: GroupSectionProps) {
         <CollapsibleContent>
           <div className='space-y-2 border-t p-3'>
             {props.items.map((rule) => (
-              <div key={rule._id} className='flex items-center gap-2'>
+              <div key={rule._id} className='flex flex-wrap items-start gap-2'>
                 <Select
                   items={[
                     {
                       value: OP_ADD,
                       label: (
                         <StatusBadge
-                          label={t(OP_BADGE_MAP[OP_ADD].label)}
+                          label={opLabels[OP_ADD]}
                           variant={OP_BADGE_MAP[OP_ADD].variant}
                           copyable={false}
                         />
@@ -210,7 +220,7 @@ function GroupSection(props: GroupSectionProps) {
                       value: OP_REMOVE,
                       label: (
                         <StatusBadge
-                          label={t(OP_BADGE_MAP[OP_REMOVE].label)}
+                          label={opLabels[OP_REMOVE]}
                           variant={OP_BADGE_MAP[OP_REMOVE].variant}
                           copyable={false}
                         />
@@ -220,7 +230,7 @@ function GroupSection(props: GroupSectionProps) {
                       value: OP_APPEND,
                       label: (
                         <StatusBadge
-                          label={t(OP_BADGE_MAP[OP_APPEND].label)}
+                          label={opLabels[OP_APPEND]}
                           variant={OP_BADGE_MAP[OP_APPEND].variant}
                           copyable={false}
                         />
@@ -235,7 +245,7 @@ function GroupSection(props: GroupSectionProps) {
                   <SelectTrigger className='w-[130px]'>
                     <SelectValue>
                       <StatusBadge
-                        label={t(OP_BADGE_MAP[rule.op].label)}
+                        label={opLabels[rule.op]}
                         variant={OP_BADGE_MAP[rule.op].variant}
                         copyable={false}
                       />
@@ -245,21 +255,21 @@ function GroupSection(props: GroupSectionProps) {
                     <SelectGroup>
                       <SelectItem value={OP_ADD}>
                         <StatusBadge
-                          label={t(OP_BADGE_MAP[OP_ADD].label)}
+                          label={opLabels[OP_ADD]}
                           variant={OP_BADGE_MAP[OP_ADD].variant}
                           copyable={false}
                         />
                       </SelectItem>
                       <SelectItem value={OP_REMOVE}>
                         <StatusBadge
-                          label={t(OP_BADGE_MAP[OP_REMOVE].label)}
+                          label={opLabels[OP_REMOVE]}
                           variant={OP_BADGE_MAP[OP_REMOVE].variant}
                           copyable={false}
                         />
                       </SelectItem>
                       <SelectItem value={OP_APPEND}>
                         <StatusBadge
-                          label={t(OP_BADGE_MAP[OP_APPEND].label)}
+                          label={opLabels[OP_APPEND]}
                           variant={OP_BADGE_MAP[OP_APPEND].variant}
                           copyable={false}
                         />
@@ -267,14 +277,18 @@ function GroupSection(props: GroupSectionProps) {
                     </SelectGroup>
                   </SelectContent>
                 </Select>
-                <Input
-                  className='flex-1'
-                  value={rule.targetGroup}
-                  placeholder={t('Group name')}
-                  onChange={(e) =>
-                    props.onUpdate(rule._id, 'targetGroup', e.target.value)
-                  }
-                />
+                <div className='min-w-40 flex-1'>
+                  <GroupChoice
+                    id={`special-target-${rule._id}`}
+                    value={rule.targetGroup}
+                    onChange={(value) =>
+                      props.onUpdate(rule._id, 'targetGroup', value)
+                    }
+                    groups={props.pricingGroups}
+                    legacyNames={props.targetNames}
+                    compactHint
+                  />
+                </div>
                 {rule.op !== OP_REMOVE ? (
                   <Input
                     className='flex-1'
@@ -314,6 +328,8 @@ export function GroupSpecialUsableRulesEditor(
     flattenRules(safeParseJson(props.value))
   )
   const [newGroupName, setNewGroupName] = useState('')
+  const [search, setSearch] = useState('')
+  const [expanded, setExpanded] = useState(new Set<string>())
 
   const { onChange } = props
   const emitChange = useCallback(
@@ -355,6 +371,7 @@ export function GroupSpecialUsableRulesEditor(
 
   const addRuleToGroup = useCallback(
     (groupName: string) => {
+      setExpanded((current) => new Set(current).add(groupName))
       emitChange([
         ...rules,
         {
@@ -370,23 +387,18 @@ export function GroupSpecialUsableRulesEditor(
   )
 
   const addNewGroup = useCallback(() => {
-    const name = newGroupName.trim()
+    const name = rules.some((rule) => rule.userGroup === newGroupName)
+      ? newGroupName
+      : newGroupName.trim()
     if (!name) return
-    emitChange([
-      ...rules,
-      {
-        _id: uid(),
-        userGroup: name,
-        op: OP_APPEND,
-        targetGroup: '',
-        description: '',
-      },
-    ])
+    setSearch('')
+    setExpanded((current) => new Set(current).add(name))
+    if (!rules.some((rule) => rule.userGroup === name)) addRuleToGroup(name)
     setNewGroupName('')
-  }, [rules, emitChange, newGroupName])
+  }, [rules, addRuleToGroup, newGroupName])
 
   const grouped = useMemo(() => {
-    const map: Record<string, Rule[]> = {}
+    const map: Record<string, Rule[]> = Object.create(null)
     const order: string[] = []
     for (const r of rules) {
       if (!r.userGroup) continue
@@ -411,37 +423,63 @@ export function GroupSpecialUsableRulesEditor(
       </CardHeader>
       <CardContent>
         <div className='space-y-3'>
+          <Input
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder={t('Search user group or target group')}
+            aria-label={t('Search user group or target group')}
+          />
           {grouped.length === 0 ? (
             <p className='text-muted-foreground py-4 text-center text-sm'>
               {t('No rules yet. Add a group below to get started.')}
             </p>
           ) : (
-            grouped.map((group) => (
-              <GroupSection
-                key={group.name}
-                groupName={group.name}
-                items={group.items}
-                onUpdate={updateRule}
-                onRemove={removeRule}
-                onAdd={addRuleToGroup}
-                onRemoveGroup={removeGroup}
-              />
-            ))
+            grouped
+              .filter((group) =>
+                (
+                  group.name +
+                  ' ' +
+                  group.items
+                    .map((item) => item.targetGroup + ' ' + item.description)
+                    .join(' ')
+                )
+                  .toLowerCase()
+                  .includes(search.toLowerCase())
+              )
+              .map((group) => (
+                <GroupSection
+                  key={group.name}
+                  groupName={group.name}
+                  items={group.items}
+                  pricingGroups={props.pricingGroups}
+                  targetNames={rules.map((rule) => rule.targetGroup)}
+                  open={expanded.has(group.name)}
+                  onOpenChange={(open) =>
+                    setExpanded((current) => {
+                      const next = new Set(current)
+                      if (open) next.add(group.name)
+                      else next.delete(group.name)
+                      return next
+                    })
+                  }
+                  onUpdate={updateRule}
+                  onRemove={removeRule}
+                  onAdd={addRuleToGroup}
+                  onRemoveGroup={removeGroup}
+                />
+              ))
           )}
 
-          <div className='flex items-center justify-center gap-2 pt-2'>
-            <Input
-              className='w-[200px]'
-              value={newGroupName}
-              placeholder={t('User group name')}
-              onChange={(e) => setNewGroupName(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault()
-                  addNewGroup()
-                }
-              }}
-            />
+          <div className='flex flex-wrap items-start justify-center gap-2 pt-2'>
+            <div className='min-w-48 flex-1'>
+              <GroupChoice
+                id='special-user-group'
+                value={newGroupName}
+                onChange={setNewGroupName}
+                groups={props.pricingGroups}
+                legacyNames={grouped.map((group) => group.name)}
+              />
+            </div>
             <Button variant='outline' size='sm' onClick={addNewGroup}>
               <Plus className='mr-1 h-4 w-4' />
               {t('Add group rules')}
