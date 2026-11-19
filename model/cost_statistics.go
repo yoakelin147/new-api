@@ -8,7 +8,6 @@ import (
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/pkg/billingexpr"
-	"github.com/QuantumNous/new-api/types"
 )
 
 type CostStatisticsQuery struct {
@@ -41,54 +40,64 @@ type CostStatisticsSummary struct {
 }
 
 type CostStatisticsRow struct {
-	Date              string  `json:"date"`
-	Type              int     `json:"type"`
-	TokenId           int     `json:"token_id"`
-	TokenName         string  `json:"token_name"`
-	TokenKeyMasked    string  `json:"token_key_masked"`
-	ModelName         string  `json:"model_name"`
-	Group             string  `json:"group"`
-	Username          string  `json:"username"`
-	ChannelId         int     `json:"channel_id"`
-	ChannelName       string  `json:"channel_name"`
-	PromptTokens      int     `json:"prompt_tokens"`
-	InputTokens       int     `json:"input_tokens"`
-	CompletionTokens  int     `json:"completion_tokens"`
-	TotalTokens       int     `json:"total_tokens"`
-	RequestCount      int     `json:"request_count"`
-	Quota             int     `json:"quota"`
-	GroupRatio        float64 `json:"group_ratio"`
-	ModelRatio        float64 `json:"model_ratio"`
-	CompletionRatio   float64 `json:"completion_ratio"`
-	CacheTokens       int     `json:"cache_tokens"`
-	CacheRatio        float64 `json:"cache_ratio"`
-	CacheWrite5m      int     `json:"cache_write_5m_tokens"`
-	CacheWrite5mRate  float64 `json:"cache_write_5m_ratio"`
-	CacheWrite1h      int     `json:"cache_write_1h_tokens"`
-	CacheWrite1hRate  float64 `json:"cache_write_1h_ratio"`
-	InputUnitPrice    float64 `json:"input_unit_price"`
-	OutputUnitPrice   float64 `json:"output_unit_price"`
-	CacheReadPrice    float64 `json:"cache_read_unit_price"`
-	CacheWritePrice   float64 `json:"cache_write_unit_price"`
-	CacheWrite1hPrice float64 `json:"cache_write_1h_unit_price"`
-	ModelPrice        float64 `json:"model_price"`
-	BillingMode       string  `json:"billing_mode"`
-	MatchedTier       string  `json:"matched_tier"`
-	UseTimeSeconds    int     `json:"use_time_seconds"`
+	Date                 string  `json:"date"`
+	Type                 int     `json:"type"`
+	TokenId              int     `json:"token_id"`
+	TokenName            string  `json:"token_name"`
+	TokenKeyMasked       string  `json:"token_key_masked"`
+	ModelName            string  `json:"model_name"`
+	Group                string  `json:"group"`
+	Username             string  `json:"username"`
+	ChannelId            int     `json:"channel_id"`
+	ChannelName          string  `json:"channel_name"`
+	PromptTokens         int     `json:"prompt_tokens"`
+	InputTokens          int     `json:"input_tokens"`
+	CompletionTokens     int     `json:"completion_tokens"`
+	TotalTokens          int     `json:"total_tokens"`
+	RequestCount         int     `json:"request_count"`
+	Quota                int     `json:"quota"`
+	GroupRatio           float64 `json:"group_ratio"`
+	ModelRatio           float64 `json:"model_ratio"`
+	CompletionRatio      float64 `json:"completion_ratio"`
+	CacheTokens          int     `json:"cache_tokens"`
+	CacheRatio           float64 `json:"cache_ratio"`
+	CacheWrite5m         int     `json:"cache_write_5m_tokens"`
+	CacheWrite5mRate     float64 `json:"cache_write_5m_ratio"`
+	CacheWrite1h         int     `json:"cache_write_1h_tokens"`
+	CacheWrite1hRate     float64 `json:"cache_write_1h_ratio"`
+	InputUnitPrice       float64 `json:"input_unit_price"`
+	OutputUnitPrice      float64 `json:"output_unit_price"`
+	CacheReadPrice       float64 `json:"cache_read_unit_price"`
+	CacheWritePrice      float64 `json:"cache_write_unit_price"`
+	CacheWrite1hPrice    float64 `json:"cache_write_1h_unit_price"`
+	ModelPrice           float64 `json:"model_price"`
+	BillingMode          string  `json:"billing_mode"`
+	MatchedTier          string  `json:"matched_tier"`
+	UseTimeSeconds       int     `json:"use_time_seconds"`
+	BillingPhase         string  `json:"billing_phase"`
+	VideoResolution      string  `json:"video_resolution"`
+	VideoHasReference    *bool   `json:"video_has_reference"`
+	VideoEstimatedTokens int     `json:"video_estimated_tokens"`
+	VideoTokens          int     `json:"video_tokens"`
+	VideoSettlementCount int     `json:"video_settlement_count"`
 }
 
 type costStatisticsKey struct {
-	Date           string
-	Type           int
-	TokenId        int
-	TokenName      string
-	TokenKeyMasked string
-	ModelName      string
-	Group          string
-	Username       string
-	ChannelId      int
-	ChannelName    string
-	Pricing        costStatisticsPricing
+	Date              string
+	Type              int
+	TokenId           int
+	TokenName         string
+	TokenKeyMasked    string
+	ModelName         string
+	Group             string
+	Username          string
+	ChannelId         int
+	ChannelName       string
+	Pricing           costStatisticsPricing
+	BillingPhase      string
+	IsVideo           bool
+	VideoResolution   string
+	VideoHasReference bool
 }
 
 type costStatisticsPricing struct {
@@ -110,32 +119,42 @@ type costStatisticsPricing struct {
 }
 
 type costStatisticsLogOther struct {
-	BillingPhase          string                    `json:"billing_phase"`
-	VideoTokenBilling     *types.VideoTokenBilling  `json:"video_token_billing"`
-	TokenAudit            *costStatisticsTokenAudit `json:"token_audit"`
-	ModelRatio            float64                   `json:"model_ratio"`
-	GroupRatio            float64                   `json:"group_ratio"`
-	CompletionRatio       float64                   `json:"completion_ratio"`
-	CacheTokens           int                       `json:"cache_tokens"`
-	CacheRatio            float64                   `json:"cache_ratio"`
-	CacheCreationTokens   int                       `json:"cache_creation_tokens"`
-	CacheCreationRatio    float64                   `json:"cache_creation_ratio"`
-	CacheCreationTokens5m int                       `json:"cache_creation_tokens_5m"`
-	CacheCreationRatio5m  float64                   `json:"cache_creation_ratio_5m"`
-	CacheCreationTokens1h int                       `json:"cache_creation_tokens_1h"`
-	CacheCreationRatio1h  float64                   `json:"cache_creation_ratio_1h"`
-	ModelPrice            float64                   `json:"model_price"`
-	BillingMode           string                    `json:"billing_mode"`
-	MatchedTier           string                    `json:"matched_tier"`
-	ExprB64               string                    `json:"expr_b64"`
-	UnitPricesResolved    bool                      `json:"unit_prices_resolved"`
-	InputUnitPrice        float64                   `json:"input_unit_price"`
-	OutputUnitPrice       float64                   `json:"output_unit_price"`
-	CacheReadUnitPrice    float64                   `json:"cache_read_unit_price"`
-	CacheWriteUnitPrice   float64                   `json:"cache_write_unit_price"`
-	CacheWrite1hUnitPrice float64                   `json:"cache_write_1h_unit_price"`
-	UsageSemantic         string                    `json:"usage_semantic"`
-	Claude                bool                      `json:"claude"`
+	BillingPhase          string                      `json:"billing_phase"`
+	VideoTokenBilling     *costStatisticsVideoBilling `json:"video_token_billing"`
+	TokenAudit            *costStatisticsTokenAudit   `json:"token_audit"`
+	ModelRatio            float64                     `json:"model_ratio"`
+	GroupRatio            float64                     `json:"group_ratio"`
+	CompletionRatio       float64                     `json:"completion_ratio"`
+	CacheTokens           int                         `json:"cache_tokens"`
+	CacheRatio            float64                     `json:"cache_ratio"`
+	CacheCreationTokens   int                         `json:"cache_creation_tokens"`
+	CacheCreationRatio    float64                     `json:"cache_creation_ratio"`
+	CacheCreationTokens5m int                         `json:"cache_creation_tokens_5m"`
+	CacheCreationRatio5m  float64                     `json:"cache_creation_ratio_5m"`
+	CacheCreationTokens1h int                         `json:"cache_creation_tokens_1h"`
+	CacheCreationRatio1h  float64                     `json:"cache_creation_ratio_1h"`
+	ModelPrice            float64                     `json:"model_price"`
+	BillingMode           string                      `json:"billing_mode"`
+	MatchedTier           string                      `json:"matched_tier"`
+	ExprB64               string                      `json:"expr_b64"`
+	UnitPricesResolved    bool                        `json:"unit_prices_resolved"`
+	InputUnitPrice        float64                     `json:"input_unit_price"`
+	OutputUnitPrice       float64                     `json:"output_unit_price"`
+	CacheReadUnitPrice    float64                     `json:"cache_read_unit_price"`
+	CacheWriteUnitPrice   float64                     `json:"cache_write_unit_price"`
+	CacheWrite1hUnitPrice float64                     `json:"cache_write_1h_unit_price"`
+	UsageSemantic         string                      `json:"usage_semantic"`
+	Claude                bool                        `json:"claude"`
+}
+
+// Read log billing fields only: task snapshots use different types for video durations.
+type costStatisticsVideoBilling struct {
+	Resolution      string  `json:"resolution"`
+	HasVideo        bool    `json:"has_video"`
+	EstimatedTokens int     `json:"estimated_tokens"`
+	Tokens          int     `json:"tokens"`
+	UnitPrice       float64 `json:"unit_price"`
+	Settled         bool    `json:"settled"`
 }
 
 type costStatisticsTokenAudit struct {
@@ -188,6 +207,12 @@ func GetCostStatistics(query CostStatisticsQuery, startIdx int, pageSize int) ([
 			ChannelId:      channelId,
 			Pricing:        pricing,
 		}
+		if video := other.VideoTokenBilling; video != nil {
+			key.BillingPhase = other.BillingPhase
+			key.IsVideo = true
+			key.VideoResolution = video.Resolution
+			key.VideoHasReference = video.HasVideo
+		}
 		row := rowsByKey[key]
 		if row == nil {
 			row = &CostStatisticsRow{
@@ -216,12 +241,27 @@ func GetCostStatistics(query CostStatisticsQuery, startIdx int, pageSize int) ([
 				MatchedTier:       pricing.MatchedTier,
 			}
 			rowsByKey[key] = row
+			if key.IsVideo {
+				row.BillingPhase = key.BillingPhase
+				row.VideoResolution = key.VideoResolution
+				row.VideoHasReference = common.GetPointer(key.VideoHasReference)
+			}
 		}
 		quota := costStatisticsSignedQuota(log)
 		row.PromptTokens += log.PromptTokens
 		row.InputTokens += costStatisticsInputTokens(log.PromptTokens, other)
 		row.CompletionTokens += log.CompletionTokens
 		row.TotalTokens += log.PromptTokens + log.CompletionTokens
+		if video := other.VideoTokenBilling; video != nil {
+			// Each task contributes its estimate at submission and actual usage at settlement once.
+			if other.BillingPhase == "precharge" {
+				row.VideoEstimatedTokens += video.EstimatedTokens
+			}
+			if other.BillingPhase == "settlement" && video.Settled {
+				row.VideoTokens += video.Tokens
+				row.VideoSettlementCount++
+			}
+		}
 		if other.VideoTokenBilling == nil || other.BillingPhase == "precharge" {
 			row.RequestCount++
 		}
@@ -261,8 +301,8 @@ func GetCostStatistics(query CostStatisticsQuery, startIdx int, pageSize int) ([
 		if query.IsAdmin {
 			row.ChannelName = channelNames[row.ChannelId]
 		}
-		if row.RequestCount > 0 {
-			row.UseTimeSeconds = row.UseTimeSeconds / row.RequestCount
+		if count := row.RequestCount + row.VideoSettlementCount; count > 0 {
+			row.UseTimeSeconds = row.UseTimeSeconds / count
 		}
 		rows = append(rows, row)
 	}

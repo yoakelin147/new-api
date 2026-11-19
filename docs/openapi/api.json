@@ -66,7 +66,7 @@
         ],
         "summary": "通过个人访问令牌获取本人消费账单",
         "operationId": "getPersonalTokenCostStatistics",
-        "description": "返回费用统计XLSX对应的25项消费账单字段，金额为平台计费货币，不返回quota或管理渠道。每用户60秒最多10次。成功、失败和限流调用记录管理员管理日志，不记录访问令牌。",
+        "description": "返回费用统计XLSX对应的消费账单及异步视频计费字段，金额为平台计费货币，不返回quota或管理渠道。每用户60秒最多10次。成功、失败和限流调用记录管理员管理日志，不记录访问令牌。",
         "parameters": [
           {
             "name": "period",
@@ -205,7 +205,7 @@
         ],
         "responses": {
           "200": {
-            "description": "本人消费账单，25列对应XLSX；summary覆盖全部筛选结果；单价为USD，cost和original_cost为平台配置货币金额，不返回quota。",
+            "description": "本人消费账单，字段对应XLSX，视频预扣和结算差额独立统计；summary覆盖全部筛选结果；单价为USD，cost和original_cost为平台配置货币金额，不返回quota。",
             "headers": {
               "X-Log-Source": {
                 "description": "日志读取来源",
@@ -308,7 +308,13 @@
                               "fixed_unit_price",
                               "group_ratio",
                               "cost",
-                              "original_cost"
+                              "original_cost",
+                              "billing_phase",
+                              "video_resolution",
+                              "video_has_reference",
+                              "video_estimated_tokens",
+                              "video_tokens",
+                              "video_settlement_count"
                             ],
                             "properties": {
                               "date": {
@@ -345,7 +351,7 @@
                               },
                               "request_count": {
                                 "type": "integer",
-                                "description": "请求数"
+                                "description": "发起请求数；视频仅在预扣时计数，结算行不重复计数"
                               },
                               "billing_mode": {
                                 "type": "string",
@@ -374,7 +380,7 @@
                               },
                               "output_unit_price": {
                                 "type": "number",
-                                "description": "USD/百万输出Token",
+                                "description": "补全/视频单价，USD/百万Token；用于核对，不重新计算费用",
                                 "nullable": true
                               },
                               "cache_read_tokens": {
@@ -416,11 +422,36 @@
                               },
                               "cost": {
                                 "type": "number",
-                                "description": "平台已结算费用，使用data.currency，含工具附加费，退款为负"
+                                "description": "平台已结算费用，使用data.currency，含工具附加费，退款为负；视频预扣行为预扣金额，结算行为补扣或退款差额，查询范围包含各阶段时净额为最终费用"
                               },
                               "original_cost": {
                                 "type": "number",
                                 "description": "费用除以分组倍率，倍率0/缺失时为费用"
+                              },
+                              "billing_phase": {
+                                "type": "string",
+                                "description": "视频阶段：precharge预扣、settlement结算、refund失败退款、unresolved待核对；普通请求为空"
+                              },
+                              "video_resolution": {
+                                "type": "string",
+                                "description": "视频分辨率；普通请求为空"
+                              },
+                              "video_has_reference": {
+                                "type": "boolean",
+                                "nullable": true,
+                                "description": "是否有参考视频；普通请求为null"
+                              },
+                              "video_estimated_tokens": {
+                                "type": "integer",
+                                "description": "仅汇总预扣行的预估视频Token，其他阶段为0，避免重复累计"
+                              },
+                              "video_tokens": {
+                                "type": "integer",
+                                "description": "仅汇总已完成结算的实际视频Token，与completion_tokens为同一用量，不要相加"
+                              },
+                              "video_settlement_count": {
+                                "type": "integer",
+                                "description": "已结算视频任务数；结算行request_count为0，任务请求仅在预扣时统计"
                               }
                             }
                           }

@@ -54,3 +54,13 @@ func TestCustomerBillMatchesExportAmountsAndColumns(t *testing.T) {
 	require.Equal(t, "month", bill.Granularity)
 	require.Equal(t, "2026-10", bill.Items[0].Date)
 }
+
+func TestCustomerBillKeepsVideoSettlementFields(t *testing.T) {
+	row := &model.CostStatisticsRow{Date: "202611", Type: model.LogTypeRefund,
+		BillingPhase: "settlement", VideoResolution: "480p", VideoHasReference: common.GetPointer(false),
+		VideoTokens: 50638, CompletionTokens: 50638, VideoSettlementCount: 1, OutputUnitPrice: 23}
+	bill := buildCustomerBill(&costStatisticsData{Items: []*model.CostStatisticsRow{row}})
+	require.Equal(t, CustomerBillRow{Date: "2026-11", Type: "refund", BillingMode: "ratio",
+		BillingPhase: "settlement", VideoResolution: "480p", VideoHasReference: common.GetPointer(false),
+		VideoTokens: 50638, CompletionTokens: 50638, VideoSettlementCount: 1, OutputUnitPrice: common.GetPointer(23.0)}, bill.Items[0])
+}

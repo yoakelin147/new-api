@@ -1,0 +1,812 @@
+{
+  "openapi": "3.0.1",
+  "info": {
+    "title": "AI模型接口",
+    "version": "1.0.0",
+    "description": "使用平台 API Key 提交 Seedance 异步视频任务，再使用返回的任务 id 查询结果。\n\n**鉴权**：Authorization: Bearer <平台 API Key>。无需 New-Api-User，也不需要供应商 Key。\n\n**调用流程**：提交生成请求 → 保存响应 id → 每隔 10～15 秒查询一次 → status=succeeded 时读取 content.video_url；status=failed 时读取 error。查询结果可能包含排队和轮询延迟。\n\n**费用**：按模型广场显示的当前模型、分辨率及“无参考视频／有参考视频”规格计费。只有实际的视频参考触发有参考视频规格，图片或音频参考不会。提交时预扣，成功后按上游实际视频计费 Token 结算，多退少补；生成失败按平台退款规则退回预扣。最终费用以费用统计／账单为准，不能仅用 duration 推断固定费用。\n\n请求示例由 Apifox 根据当前环境的前置 URL 和已启用的参数自动生成。选择平台环境后发送；接口路径不包含域名。"
+  },
+  "servers": [],
+  "tags": [
+    {
+      "name": "视频（Videos）/Seedance格式",
+      "description": "使用平台 API Key 提交 Seedance 异步视频任务，再使用返回的任务 id 查询结果。\n\n**鉴权**：Authorization: Bearer <平台 API Key>。无需 New-Api-User，也不需要供应商 Key。\n\n**调用流程**：提交生成请求 → 保存响应 id → 每隔 10～15 秒查询一次 → status=succeeded 时读取 content.video_url；status=failed 时读取 error。查询结果可能包含排队和轮询延迟。\n\n**费用**：按模型广场显示的当前模型、分辨率及“无参考视频／有参考视频”规格计费。只有实际的视频参考触发有参考视频规格，图片或音频参考不会。提交时预扣，成功后按上游实际视频计费 Token 结算，多退少补；生成失败按平台退款规则退回预扣。最终费用以费用统计／账单为准，不能仅用 duration 推断固定费用。\n\n请求示例由 Apifox 根据当前环境的前置 URL 和已启用的参数自动生成。选择平台环境后发送；接口路径不包含域名。"
+    }
+  ],
+  "paths": {
+    "/api/v3/contents/generations/tasks": {
+      "post": {
+        "deprecated": false,
+        "tags": [
+          "视频（Videos）/Seedance格式"
+        ],
+        "x-apifox-folder": "视频（Videos）/Seedance格式",
+        "x-apifox-status": "released",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "生成视频接口",
+        "operationId": "createQuickDeskSeedanceVideoTask",
+        "description": "提交异步视频生成任务，成功仅返回 **id**，不表示视频已经生成。不要在未确认提交结果时重复创建，以免生成多个任务并重复计费。网络超时后请先检查任务记录。\n\n## 必填字段\n- model：模型完整名称，需要 API Key 所在分组有调用权限。\n- content：内容数组，至少一个文本或视觉内容项。\n\n## 可选字段\n- duration：视频秒数，常用 4～15 秒，示例为 5；不同模型的实际范围以平台规格为准。\n- resolution：分辨率，示例 720p；请选模型广场已提供的规格。\n- ratio：画面比例，例如 16:9、9:16、1:1。\n- generate_audio：是否生成音频；与音频参考的用途不同。\n- return_last_frame：是否返回尾帧链接。\n- seed：随机种子；显式 0 会保留。\n- watermark、camera_fixed：水印和固定镜头控制，模型支持时生效。\n\n## 内容与参考素材\n支持文本、图片参考、首尾帧、视频参考和音频参考。素材能力由所选模型决定。媒体 URL 必须替换为上游可访问的真实链接；example.com 仅为格式占位。音频参考必须同时提供图片或视频参考，不能单独仅带音频。平台不提供素材上传或素材库管理。\n\n## 可用模型示例\n- dreamina-seedance-2-5-260628\n- dreamina-seedance-2-0-260128\n- dreamina-seedance-2-0-fast-260128\n- dreamina-seedance-2-0-mini-260615\n\n模型列表、分辨率和参考素材能力以当前模型广场及令牌授权为准，后续新增模型也可使用同一接口。\n\n## 计费\n按模型广场显示的当前模型、分辨率及“无参考视频／有参考视频”规格计费。只有实际的视频参考触发有参考视频规格，图片或音频参考不会。提交时预扣，成功后按上游实际视频计费 Token 结算，多退少补；生成失败按平台退款规则退回预扣。最终费用以费用统计／账单为准，不能仅用 duration 推断固定费用。\n\n当前接入采用轮询，不支持 callback_url。",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuickDeskSeedanceCreateRequest"
+              },
+              "examples": {
+                "text_to_video": {
+                  "summary": "文生视频（常用示例）",
+                  "value": {
+                    "model": "dreamina-seedance-2-0-mini-260615",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "夕阳下的海边，镜头缓慢推进，海浪轻拍沙滩。"
+                      }
+                    ],
+                    "duration": 5,
+                    "resolution": "720p",
+                    "ratio": "16:9",
+                    "generate_audio": false
+                  }
+                },
+                "image_reference": {
+                  "summary": "图片参考",
+                  "value": {
+                    "model": "dreamina-seedance-2-0-mini-260615",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "保持参考人物和服装一致，让人物自然走向镜头。"
+                      },
+                      {
+                        "type": "image_url",
+                        "image_url": {
+                          "url": "https://example.com/character.jpg"
+                        },
+                        "role": "reference_image"
+                      }
+                    ],
+                    "duration": 5,
+                    "resolution": "720p",
+                    "ratio": "16:9",
+                    "generate_audio": false
+                  }
+                },
+                "first_last_frame": {
+                  "summary": "首尾帧",
+                  "value": {
+                    "model": "dreamina-seedance-2-0-mini-260615",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "从首帧平滑过渡到尾帧，保持主体一致。"
+                      },
+                      {
+                        "type": "image_url",
+                        "image_url": {
+                          "url": "https://example.com/first.jpg"
+                        },
+                        "role": "first_frame"
+                      },
+                      {
+                        "type": "image_url",
+                        "image_url": {
+                          "url": "https://example.com/last.jpg"
+                        },
+                        "role": "last_frame"
+                      }
+                    ],
+                    "duration": 5,
+                    "resolution": "720p",
+                    "ratio": "16:9",
+                    "generate_audio": false,
+                    "return_last_frame": true
+                  }
+                },
+                "video_reference": {
+                  "summary": "视频参考（有参考视频规格）",
+                  "value": {
+                    "model": "dreamina-seedance-2-0-mini-260615",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "参考视频的动作节奏与镜头运动，生成新的海边场景。"
+                      },
+                      {
+                        "type": "video_url",
+                        "video_url": {
+                          "url": "https://example.com/reference.mp4"
+                        },
+                        "role": "reference_video"
+                      }
+                    ],
+                    "duration": 5,
+                    "resolution": "720p",
+                    "ratio": "16:9",
+                    "generate_audio": false
+                  }
+                },
+                "audio_reference": {
+                  "summary": "图片与音频参考",
+                  "value": {
+                    "model": "dreamina-seedance-2-0-mini-260615",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "让参考人物跟随音频节奏自然表演。"
+                      },
+                      {
+                        "type": "image_url",
+                        "image_url": {
+                          "url": "https://example.com/character.jpg"
+                        },
+                        "role": "reference_image"
+                      },
+                      {
+                        "type": "audio_url",
+                        "audio_url": {
+                          "url": "https://example.com/reference.mp3"
+                        },
+                        "role": "reference_audio"
+                      }
+                    ],
+                    "duration": 5,
+                    "resolution": "720p",
+                    "ratio": "16:9",
+                    "generate_audio": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "任务提交成功，保存 id 后使用获取视频接口查询。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuickDeskSeedanceCreateResponse"
+                },
+                "example": {
+                  "id": "task_1234567890abcdef"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数不合法，或任务不存在／无权访问该任务。以具体错误内容为准。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuickDeskSeedanceApiError"
+                },
+                "example": {
+                  "code": "invalid_request",
+                  "message": "content is required"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "平台 API Key 缺失、无效或不可用。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuickDeskSeedanceApiError"
+                },
+                "example": {
+                  "error": {
+                    "message": "无效的令牌",
+                    "type": "new_api_error",
+                    "code": "invalid_api_key"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "令牌、模型或分组权限不足。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuickDeskSeedanceApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "平台或上游限流／负载已饱和，请稍后重试。不要高频轮询。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuickDeskSeedanceApiError"
+                },
+                "example": {
+                  "code": "too_many_requests",
+                  "message": "当前分组上游负载已饱和，请稍后再试"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "平台或上游处理失败，保留请求 ID 联系平台排查。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuickDeskSeedanceApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v3/contents/generations/tasks/{task_id}": {
+      "get": {
+        "deprecated": false,
+        "tags": [
+          "视频（Videos）/Seedance格式"
+        ],
+        "x-apifox-folder": "视频（Videos）/Seedance格式",
+        "x-apifox-status": "released",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "获取视频接口",
+        "operationId": "getQuickDeskSeedanceVideoTask",
+        "description": "查询本人的 Seedance 视频任务。task_id 必须使用“生成视频接口”响应中的 **id**，不能使用供应商内部任务 ID；请求仍使用平台 API Key。\n\n| status | 含义 | 客户操作 |\n| --- | --- | --- |\n| queued | 排队中 | 等待后继续查询 |\n| running | 生成中 | 等待后继续查询 |\n| succeeded | 生成成功 | 读取 content.video_url |\n| failed | 生成失败或任务终止 | 读取 error.code 和 error.message |\n\n建议每隔 10～15 秒轮询，成功或失败后停止查询。HTTP 200 仅表示查询成功，仍需判断 status。\n\n成功时返回的视频／尾帧链接由上游提供，可能有有效期；平台不下载或保存媒体文件。content.last_frame_url 仅在请求并实际返回尾帧时出现。usage、实际分辨率、比例、时长等字段由上游提供，缺失不等于 0；最终消费金额在平台费用统计／账单查看。\n\n只可查询当前用户拥有的任务。API Key 所属用户必须与任务创建者一致。",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "description": "生成视频接口返回的 id。使用平台任务 ID，不填供应商内部 ID。",
+            "schema": {
+              "type": "string"
+            },
+            "example": "task_1234567890abcdef"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "查询成功。根据 status 判断排队、运行、成功或失败。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuickDeskSeedanceTaskResponse"
+                },
+                "examples": {
+                  "queued": {
+                    "summary": "排队中",
+                    "value": {
+                      "id": "task_1234567890abcdef",
+                      "model": "dreamina-seedance-2-0-mini-260615",
+                      "status": "queued"
+                    }
+                  },
+                  "running": {
+                    "summary": "生成中",
+                    "value": {
+                      "id": "task_1234567890abcdef",
+                      "model": "dreamina-seedance-2-0-mini-260615",
+                      "status": "running"
+                    }
+                  },
+                  "succeeded": {
+                    "summary": "生成成功",
+                    "value": {
+                      "id": "task_1234567890abcdef",
+                      "model": "dreamina-seedance-2-0-mini-260615",
+                      "status": "succeeded",
+                      "content": {
+                        "video_url": "https://example.com/generated-video.mp4",
+                        "last_frame_url": "https://example.com/generated-last-frame.jpg"
+                      },
+                      "usage": {
+                        "completion_tokens": 108000,
+                        "total_tokens": 108000
+                      },
+                      "resolution": "720p",
+                      "ratio": "16:9",
+                      "duration": 5,
+                      "framespersecond": 24,
+                      "created_at": 1795057200,
+                      "updated_at": 1795057260
+                    }
+                  },
+                  "failed": {
+                    "summary": "生成失败",
+                    "value": {
+                      "id": "task_1234567890abcdef",
+                      "model": "dreamina-seedance-2-0-mini-260615",
+                      "status": "failed",
+                      "error": {
+                        "code": "TaskFailed",
+                        "message": "视频生成失败，请根据错误信息检查素材或参数。"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数不合法，或任务不存在／无权访问该任务。以具体错误内容为准。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuickDeskSeedanceApiError"
+                },
+                "example": {
+                  "code": "invalid_request",
+                  "message": "content is required"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "平台 API Key 缺失、无效或不可用。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuickDeskSeedanceApiError"
+                },
+                "example": {
+                  "error": {
+                    "message": "无效的令牌",
+                    "type": "new_api_error",
+                    "code": "invalid_api_key"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "令牌、模型或分组权限不足。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuickDeskSeedanceApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "平台或上游限流／负载已饱和，请稍后重试。不要高频轮询。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuickDeskSeedanceApiError"
+                },
+                "example": {
+                  "code": "too_many_requests",
+                  "message": "当前分组上游负载已饱和，请稍后再试"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "平台或上游处理失败，保留请求 ID 联系平台排查。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuickDeskSeedanceApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "QuickDeskSeedanceCreateRequest": {
+        "type": "object",
+        "required": [
+          "model",
+          "content"
+        ],
+        "description": "Seedance 标准任务请求。仅 model、content 必填，其余参数按模型实际能力选择。",
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "模型完整名称，需在当前令牌分组内有权限。示例使用 2.0 Mini；不限于列出的四个型号。",
+            "example": "dreamina-seedance-2-0-mini-260615"
+          },
+          "content": {
+            "type": "array",
+            "minItems": 1,
+            "description": "按顺序提供文本及参考素材。音频参考必须配合图片或视频。",
+            "items": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/QuickDeskSeedanceTextContent"
+                },
+                {
+                  "$ref": "#/components/schemas/QuickDeskSeedanceImageContent"
+                },
+                {
+                  "$ref": "#/components/schemas/QuickDeskSeedanceVideoContent"
+                },
+                {
+                  "$ref": "#/components/schemas/QuickDeskSeedanceAudioContent"
+                }
+              ],
+              "discriminator": {
+                "propertyName": "type",
+                "mapping": {
+                  "text": "#/components/schemas/QuickDeskSeedanceTextContent",
+                  "image_url": "#/components/schemas/QuickDeskSeedanceImageContent",
+                  "video_url": "#/components/schemas/QuickDeskSeedanceVideoContent",
+                  "audio_url": "#/components/schemas/QuickDeskSeedanceAudioContent"
+                }
+              }
+            }
+          },
+          "duration": {
+            "type": "integer",
+            "description": "可选。视频时长（秒），常用 4～15 秒，所选模型可能有不同范围。此处只展示常用秒数，不使用平台内部最大边界作为模型能力承诺。",
+            "example": 5
+          },
+          "resolution": {
+            "type": "string",
+            "description": "可选。分辨率规格，常见 480p、720p、1080p、4k；以所选模型广场支持的规格为准。建议显式指定，与所需计价档位一致。",
+            "example": "720p"
+          },
+          "ratio": {
+            "type": "string",
+            "description": "可选。画面比例，常见 16:9、9:16、1:1、4:3、3:4、21:9 或 adaptive；以模型支持范围为准。",
+            "example": "16:9"
+          },
+          "generate_audio": {
+            "type": "boolean",
+            "description": "可选。是否生成音频。true/false 会原样传递，是否支持由模型决定。",
+            "example": false
+          },
+          "return_last_frame": {
+            "type": "boolean",
+            "description": "可选。请求返回尾帧。实际返回时可在查询响应 content.last_frame_url 获取。",
+            "example": false
+          },
+          "seed": {
+            "type": "integer",
+            "format": "int64",
+            "description": "可选。随机种子。显式 0 不会被省略；取值范围由上游模型决定。",
+            "example": 0
+          },
+          "watermark": {
+            "type": "boolean",
+            "description": "可选。水印开关，模型支持时生效。",
+            "example": false
+          },
+          "camera_fixed": {
+            "type": "boolean",
+            "description": "可选。固定镜头开关，模型支持时生效。",
+            "example": false
+          }
+        },
+        "additionalProperties": true
+      },
+      "QuickDeskSeedanceTextContent": {
+        "type": "object",
+        "required": [
+          "type",
+          "text"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "text"
+            ],
+            "description": "文本提示词。"
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "description": "描述场景、主体、运动与镜头要求，不能为空。",
+            "example": "夕阳下的海边，镜头缓慢推进。"
+          }
+        },
+        "additionalProperties": false
+      },
+      "QuickDeskSeedanceImageContent": {
+        "type": "object",
+        "required": [
+          "type",
+          "image_url"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "image_url"
+            ]
+          },
+          "image_url": {
+            "$ref": "#/components/schemas/QuickDeskSeedanceMediaUrl"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "reference_image",
+              "first_frame",
+              "last_frame"
+            ],
+            "description": "可选。图片用途：参考图、首帧、尾帧；按模型支持的输入组合使用。",
+            "example": "reference_image"
+          }
+        },
+        "additionalProperties": false
+      },
+      "QuickDeskSeedanceVideoContent": {
+        "type": "object",
+        "required": [
+          "type",
+          "video_url"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "video_url"
+            ]
+          },
+          "video_url": {
+            "$ref": "#/components/schemas/QuickDeskSeedanceMediaUrl"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "reference_video"
+            ],
+            "description": "视频参考角色。实际提供此内容会使用有参考视频计价规格。",
+            "example": "reference_video"
+          }
+        },
+        "additionalProperties": false
+      },
+      "QuickDeskSeedanceAudioContent": {
+        "type": "object",
+        "required": [
+          "type",
+          "audio_url"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "audio_url"
+            ]
+          },
+          "audio_url": {
+            "$ref": "#/components/schemas/QuickDeskSeedanceMediaUrl"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "reference_audio"
+            ],
+            "description": "音频参考角色，需要同时提供图片或视频参考。",
+            "example": "reference_audio"
+          }
+        },
+        "additionalProperties": false
+      },
+      "QuickDeskSeedanceMediaUrl": {
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "description": "真实、上游可访问的素材 URL。请替换 example.com 地址，不传本地路径。",
+            "example": "https://example.com/reference.jpg"
+          }
+        },
+        "additionalProperties": false
+      },
+      "QuickDeskSeedanceCreateResponse": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "平台公开任务 ID，后续查询使用该值。不是视频链接。",
+            "example": "task_1234567890abcdef"
+          }
+        },
+        "additionalProperties": true
+      },
+      "QuickDeskSeedanceTaskResponse": {
+        "type": "object",
+        "required": [
+          "id",
+          "model",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "平台公开任务 ID。",
+            "example": "task_1234567890abcdef"
+          },
+          "model": {
+            "type": "string",
+            "description": "客户提交的模型名称。",
+            "example": "dreamina-seedance-2-0-mini-260615"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "succeeded",
+              "failed"
+            ],
+            "description": "任务状态，HTTP 200 时也必须检查此字段。",
+            "example": "succeeded"
+          },
+          "content": {
+            "type": "object",
+            "description": "生成结果，成功时包含视频链接。",
+            "properties": {
+              "video_url": {
+                "type": "string",
+                "format": "uri",
+                "description": "上游视频直链。注意有效期；平台不托管视频。",
+                "example": "https://example.com/generated-video.mp4"
+              },
+              "last_frame_url": {
+                "type": "string",
+                "format": "uri",
+                "description": "可选。尾帧直链，仅在上游实际提供时返回。",
+                "example": "https://example.com/generated-last-frame.jpg"
+              }
+            },
+            "additionalProperties": true
+          },
+          "usage": {
+            "type": "object",
+            "description": "可选。上游视频计费 Token 用量；不是货币金额。只有实际返回时才显示，以最终账单结算为准。",
+            "properties": {
+              "completion_tokens": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0,
+                "description": "上游返回的视频计费 Token。当前默认计费映射优先使用有效的此字段。",
+                "example": 108000
+              },
+              "total_tokens": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0,
+                "description": "上游总 Token。completion_tokens 缺失时，当前默认映射使用此字段。",
+                "example": 108000
+              }
+            },
+            "additionalProperties": true
+          },
+          "resolution": {
+            "type": "string",
+            "description": "可选。上游返回的实际分辨率档位。",
+            "example": "720p"
+          },
+          "ratio": {
+            "type": "string",
+            "description": "可选。上游返回的画面比例，可能与请求的 adaptive 不同。",
+            "example": "16:9"
+          },
+          "duration": {
+            "type": "integer",
+            "description": "可选。上游返回的视频时长（秒），与任务等待耗时不同。",
+            "example": 5
+          },
+          "framespersecond": {
+            "type": "integer",
+            "description": "可选。上游返回的帧率。",
+            "example": 24
+          },
+          "seed": {
+            "type": "integer",
+            "format": "int64",
+            "description": "可选。上游返回的随机种子。"
+          },
+          "created_at": {
+            "type": "integer",
+            "format": "int64",
+            "description": "可选。上游返回的创建时间，Unix 秒。",
+            "example": 1795057200
+          },
+          "updated_at": {
+            "type": "integer",
+            "format": "int64",
+            "description": "可选。上游返回的更新时间，Unix 秒。",
+            "example": 1795057260
+          },
+          "error": {
+            "$ref": "#/components/schemas/QuickDeskSeedanceTaskError"
+          }
+        },
+        "additionalProperties": true
+      },
+      "QuickDeskSeedanceTaskError": {
+        "type": "object",
+        "description": "status=failed 时的任务失败信息。",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "任务错误代码。",
+            "example": "TaskFailed"
+          },
+          "message": {
+            "type": "string",
+            "description": "具体失败原因。",
+            "example": "视频生成失败，请根据错误信息检查素材或参数。"
+          }
+        },
+        "additionalProperties": true
+      },
+      "QuickDeskSeedanceApiError": {
+        "type": "object",
+        "description": "平台提交/查询错误可使用顶层 code、message；鉴权等错误可能使用 error 包装。",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "nullable": true
+          },
+          "error": {
+            "type": "object",
+            "properties": {
+              "message": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              },
+              "code": {
+                "type": "string"
+              },
+              "param": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": true
+          }
+        },
+        "additionalProperties": true
+      }
+    },
+    "securitySchemes": {
+      "BearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "API Key",
+        "description": "填写平台 API Key，Apifox 自动生成 Authorization: Bearer <API Key>。不填写个人访问令牌或供应商 Key，不需要 New-Api-User。"
+      }
+    }
+  },
+  "security": [
+    {
+      "BearerAuth": []
+    }
+  ]
+}

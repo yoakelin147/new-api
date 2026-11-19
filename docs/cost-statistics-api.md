@@ -1,6 +1,6 @@
 # 客户消费账单 API
 
-适用于 `codex/rc45`。接口返回费用统计 XLSX 对应的 25 项账单字段：实际费用、折扣前原价、分组倍率、历史单价和 Token 用量。金额取自平台已结算记录，包含 Token 和工具附加费，不重新根据单价计算，也不向客户返回 quota。
+适用于 `codex/rc49`。接口返回费用统计 XLSX 对应的账单字段：实际费用、折扣前原价、分组倍率、历史单价、Token 用量及异步视频计费信息。金额取自平台扣费和退款记录，包含 Token 和工具附加费，不重新根据单价计算，也不向客户返回 quota。
 
 ## 调用与认证
 
@@ -134,6 +134,16 @@ curl -sS --get 'https://YOUR_NEWAPI_DOMAIN/api/cost_statistics/token' \
 | group_ratio | 分组倍率，无有效值为 null |
 | cost | 平台已实际结算费用；消费为正，退款为负，包含工具等附加费 |
 | original_cost | 原价=费用÷分组倍率；倍率0/缺失时为费用，与导出一致 |
+| billing_phase | 视频计费阶段：precharge=预扣，settlement=结算，refund=失败退款，unresolved=待核对；普通请求为空 |
+| video_resolution | 视频分辨率；普通请求为空 |
+| video_has_reference | 是否有参考视频；普通请求为 null |
+| video_estimated_tokens | 预估视频 Token，仅在预扣行汇总，其他阶段为 0，避免重复累加 |
+| video_tokens | 实际视频 Token，仅在已完成结算行汇总，与 completion_tokens 为同一用量，不要相加 |
+| video_settlement_count | 完成结算的视频任务数；结算行 request_count=0，防止重复统计发起请求 |
+
+视频单价复用 `output_unit_price`（USD/百万视频 Token），对应 XLSX 的“视频单价 ($/1M)”列。视频预扣行 `cost` 是预扣金额，结算行 `cost` 仅是补扣或退款差额，失败退款行为退还的预扣。查询范围同时包含预扣和后续调整时，净费用为任务最终费用。跨日/月结算、仅筛选消费或退款时，结果仅代表该范围和类型内的资金变动；不可用结算行费用直接除以实际 Token 来推算单价。各阶段、视频分辨率、参考视频状态及历史名称/价格/倍率独立聚合。
+
+新增视频字段直接从已有日志 `other.video_token_billing` 读取，SQL 与 ClickHouse 共用聚合代码，无需迁移表结构；历史日志未保存视频元数据时无法补齐这些字段。XLSX 的请求数和 Token 采用整数格式，价格及金额保留小数精度。
 
 单价或倍率为0/不存在时使用 null，对应 XLSX 空单元格，不表示新费用。金额最多保留12位小数，保留微额消费。客户直接使用 cost，无需换算平台内部额度。
 

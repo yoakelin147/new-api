@@ -10,7 +10,7 @@ import (
 	"github.com/shopspring/decimal"
 )
 
-// CustomerBillRow follows the 25 columns exported by the cost-statistics page.
+// CustomerBillRow follows the columns exported by the cost-statistics page.
 // Cost uses the recorded charge; unit prices must never recalculate the bill.
 type CustomerBillRow struct {
 	Date                  string   `json:"date"`
@@ -38,6 +38,12 @@ type CustomerBillRow struct {
 	GroupRatio            *float64 `json:"group_ratio"`
 	Cost                  float64  `json:"cost"`
 	OriginalCost          float64  `json:"original_cost"`
+	BillingPhase          string   `json:"billing_phase"`
+	VideoResolution       string   `json:"video_resolution"`
+	VideoHasReference     *bool    `json:"video_has_reference"`
+	VideoEstimatedTokens  int      `json:"video_estimated_tokens"`
+	VideoTokens           int      `json:"video_tokens"`
+	VideoSettlementCount  int      `json:"video_settlement_count"`
 }
 
 type customerBillSummary struct {
@@ -112,6 +118,8 @@ func buildCustomerBill(data *costStatisticsData) customerBillData {
 			CacheWrite1hTokens: row.CacheWrite1h, CacheWrite1hUnitPrice: billOptionalPrice(row.CacheWrite1hPrice),
 			FixedUnitPrice: billOptionalPrice(row.ModelPrice), GroupRatio: billOptionalPrice(row.GroupRatio),
 			Cost: cost.Round(12).InexactFloat64(), OriginalCost: original.Round(12).InexactFloat64(),
+			BillingPhase: row.BillingPhase, VideoResolution: row.VideoResolution, VideoHasReference: row.VideoHasReference,
+			VideoEstimatedTokens: row.VideoEstimatedTokens, VideoTokens: row.VideoTokens, VideoSettlementCount: row.VideoSettlementCount,
 		})
 	}
 	return customerBillData{

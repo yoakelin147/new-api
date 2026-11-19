@@ -76,6 +76,12 @@ export interface CostStatisticsRow {
   billing_mode: string
   matched_tier: string
   use_time_seconds: number
+  billing_phase?: string
+  video_resolution?: string
+  video_has_reference?: boolean | null
+  video_estimated_tokens?: number
+  video_tokens?: number
+  video_settlement_count?: number
 }
 
 export interface CostStatisticsSummary {

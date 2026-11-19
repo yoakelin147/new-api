@@ -16,6 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { useRef } from 'react'
 import {
   Copy,
   Check,
@@ -194,11 +195,10 @@ function BillingBreakdown(props: {
       label: t('Reference video'),
       value: t(video.has_video ? 'Yes' : 'No'),
     })
-    if (isAdmin || !video.settled)
-      rows.push({
-        label: t('Estimated video tokens'),
-        value: video.estimated_tokens.toLocaleString(),
-      })
+    rows.push({
+      label: t('Estimated video tokens'),
+      value: video.estimated_tokens.toLocaleString(),
+    })
     if (video.settled) {
       rows.push({
         label: t('Billed video tokens'),
@@ -511,6 +511,7 @@ interface DetailsDialogProps {
 }
 
 export function DetailsDialog(props: DetailsDialogProps) {
+  const overviewRef = useRef<HTMLDivElement>(null)
   const { t } = useTranslation()
   const { copiedText, copyToClipboard } = useCopyToClipboard({ notify: false })
   const details = props.log.content ?? ''
@@ -524,7 +525,7 @@ export function DetailsDialog(props: DetailsDialogProps) {
   const isManage = props.log.type === 3
   const isSubscription = other?.billing_source === 'subscription'
   const isTieredBilling =
-    isConsume &&
+    (isConsume || (isRefund && !!other?.video_token_billing)) &&
     !isViolation &&
     other?.billing_mode === 'tiered_expr' &&
     !!other?.expr_b64
@@ -644,6 +645,7 @@ export function DetailsDialog(props: DetailsDialogProps) {
     <Dialog
       open={props.open}
       onOpenChange={props.onOpenChange}
+      initialFocus={overviewRef}
       title={
         <>
           {t('Log Details')}
@@ -659,21 +661,21 @@ export function DetailsDialog(props: DetailsDialogProps) {
       contentClassName={cn(
         'min-w-0 overflow-hidden',
         'max-sm:max-h-[calc(100dvh-1.5rem)] max-sm:w-[calc(100vw-1.5rem)] max-sm:max-w-[calc(100vw-1.5rem)] max-sm:p-4',
-        isTieredBilling && (!isVideoBilling || props.isAdmin)
-          ? 'sm:max-w-4xl lg:max-w-5xl'
-          : 'sm:max-w-lg'
+        isTieredBilling ? 'sm:max-w-4xl lg:max-w-5xl' : 'sm:max-w-lg'
       )}
       headerClassName='max-sm:gap-1'
       titleClassName='flex items-center gap-2 text-base'
       descriptionClassName='sr-only'
-      contentHeight={
-        isVideoBilling && !props.isAdmin ? 'auto' : 'min(72dvh, 720px)'
-      }
+      contentHeight='min(72dvh, 720px)'
       bodyClassName='pr-2 sm:pr-4'
     >
       <div className='w-full max-w-full min-w-0 space-y-2.5 overflow-x-hidden py-1 sm:space-y-3'>
         {/* Overview section - key identifiers */}
-        <div className='min-w-0 space-y-1'>
+        <div
+          ref={overviewRef}
+          tabIndex={-1}
+          className='min-w-0 space-y-1 outline-none'
+        >
           {props.log.request_id && (
             <DetailRow
               label={t('Request ID')}
@@ -1122,17 +1124,15 @@ export function DetailsDialog(props: DetailsDialogProps) {
           )}
 
         {/* Tiered pricing breakdown (when billing_mode is tiered_expr) */}
-        {isTieredBilling &&
-          other?.expr_b64 &&
-          (!isVideoBilling || props.isAdmin) && (
-            <div className='bg-muted/30 min-w-0 overflow-hidden rounded-md border px-3 max-sm:px-2'>
-              <DynamicPricingBreakdown
-                billingExpr={decodeBillingExprB64(other.expr_b64)}
-                matchedTierLabel={other.matched_tier}
-                hideCacheColumns={!hasAnyCacheTokens(other)}
-              />
-            </div>
-          )}
+        {isTieredBilling && other?.expr_b64 && (
+          <div className='bg-muted/30 min-w-0 overflow-hidden rounded-md border px-3 max-sm:px-2'>
+            <DynamicPricingBreakdown
+              billingExpr={decodeBillingExprB64(other.expr_b64)}
+              matchedTierLabel={other.matched_tier}
+              hideCacheColumns={!hasAnyCacheTokens(other)}
+            />
+          </div>
+        )}
 
         {/* Admin billing mode indicator for non-consume */}
         {props.isAdmin &&
@@ -1283,7 +1283,7 @@ export function DetailsDialog(props: DetailsDialogProps) {
         )}
 
         {/* Content */}
-        {details && (!isVideoBilling || props.isAdmin) && (
+        {details && (
           <div className='space-y-1.5'>
             <Label className='text-xs font-semibold'>{t('Content')}</Label>
             <div className='bg-muted/30 relative min-w-0 overflow-hidden rounded-md border p-2.5'>

@@ -40,7 +40,6 @@ import {
   formatTimestampToDate,
   formatTokens,
   parseTimestampFromInput,
-  quotaUnitsToDollars,
 } from '@/lib/format'
 import { ROLE } from '@/lib/roles'
 import { cn } from '@/lib/utils'
@@ -84,6 +83,13 @@ import { getManagedLogUsers } from '@/features/usage-logs/api'
 import { ModelBadge } from '@/features/usage-logs/components/model-badge'
 import { getCostStatistics } from './api'
 import {
+  COST_EXPORT_HEADERS,
+  getCostExportRows,
+  getColumnWidth,
+  getCellStyle,
+  type XlsxCell,
+} from './lib/export-data'
+import {
   MAX_NON_ADMIN_CUSTOM_RANGE_SECONDS,
   validateCostStatisticsCustomRange,
 } from './time-range'
@@ -97,6 +103,12 @@ import type {
 } from './types'
 
 const DEFAULT_PAGE_SIZE = 20
+const VIDEO_PHASE_LABELS: Record<string, string> = {
+  precharge: 'Video precharge',
+  settlement: 'Video settlement',
+  refund: 'Video refund',
+  unresolved: 'Video usage pending',
+}
 const EXPORT_RECORDS_STORAGE_KEY = 'newapi:cost-statistics:export-records'
 const XLSX_MIME =
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
@@ -154,8 +166,6 @@ type ExportRecord = {
   rowCount: number
   content: string
 }
-
-type XlsxCell = string | number | null
 
 const DEFAULT_COLUMN_VISIBILITY: CostStatisticsColumnVisibility = {
   date: true,
@@ -363,98 +373,6 @@ function base64ToBytes(base64: string) {
   return bytes
 }
 
-const COST_EXPORT_HEADERS = [
-  '日期',
-  '类型',
-  '模型',
-  '令牌',
-  'API Key（脱敏）',
-  '分组',
-  '用户',
-  '请求数',
-  '计费模式',
-  '匹配阶梯',
-  '提示词 Token',
-  '输入 Token（不含缓存）',
-  '提示词单价 ($/1M)',
-  '补全 Token',
-  '补全单价 ($/1M)',
-  '缓存读取 Token',
-  '缓存读取单价 ($/1M)',
-  '缓存写入（通用/5m）Token',
-  '缓存写入（通用/5m）单价 ($/1M)',
-  '缓存写入1h Token',
-  '缓存写入1h单价 ($/1M)',
-  '固定单价 ($/次)',
-  '分组倍率',
-  '费用 ($)',
-  '原价 ($)',
-] as const
-
-function formatExportDateValue(date: string) {
-  if (/^\d{6}$/.test(date)) {
-    return `${date.slice(0, 4)}-${date.slice(4, 6)}`
-  }
-  if (/^\d{8}$/.test(date)) {
-    return `${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6, 8)}`
-  }
-  return date
-}
-
-function getExportTypeLabel(type: number) {
-  return type === 6 ? '退款' : '消耗'
-}
-
-function nullableNumber(value: number | null | undefined) {
-  if (value == null || !Number.isFinite(value) || value === 0) return null
-  return value
-}
-
-function nullablePositiveNumber(value: number | null | undefined) {
-  if (value == null || !Number.isFinite(value) || value <= 0) return null
-  return value
-}
-
-function getCostUsd(row: CostStatisticsRow) {
-  return quotaUnitsToDollars(row.quota || 0)
-}
-
-function getOriginalCostUsd(row: CostStatisticsRow) {
-  const cost = getCostUsd(row)
-  if (!row.group_ratio) return cost
-  return cost / row.group_ratio
-}
-
-function getCostExportRows(rows: CostStatisticsRow[]): XlsxCell[][] {
-  return rows.map((row) => [
-    formatExportDateValue(row.date),
-    getExportTypeLabel(row.type),
-    row.model_name || '',
-    row.token_name || '',
-    row.token_key_masked || '',
-    row.group || '',
-    row.username || '',
-    row.request_count || 0,
-    row.billing_mode || (row.model_price > 0 ? '按次计费' : '按量倍率'),
-    row.matched_tier || '',
-    row.prompt_tokens || 0,
-    row.input_tokens || 0,
-    nullableNumber(row.input_unit_price),
-    row.completion_tokens || 0,
-    nullableNumber(row.output_unit_price),
-    row.cache_tokens || 0,
-    nullableNumber(row.cache_read_unit_price),
-    row.cache_write_5m_tokens || 0,
-    nullableNumber(row.cache_write_unit_price),
-    row.cache_write_1h_tokens || 0,
-    nullableNumber(row.cache_write_1h_unit_price),
-    nullablePositiveNumber(row.model_price),
-    nullableNumber(row.group_ratio),
-    getCostUsd(row),
-    getOriginalCostUsd(row),
-  ])
-}
-
 function formatCostExportDateTime(timestamp: number) {
   return formatTimestampToDate(timestamp).slice(0, 19)
 }
@@ -494,7 +412,31 @@ function getCostExportInfoRows(
       '输入 Token（不含缓存）',
       '按原价计费的输入 Token；Claude 类模型的“提示词 Token”本身已不含缓存，其余模型为提示词 Token 减去缓存读取与缓存写入；汇总（按小时/按天）导出中，本列在功能上线前的历史周期显示为 0，需管理员对该时间范围触发重算后才会补全',
     ],
-    ['计费模式', '按量倍率 / 按次计费 / 动态计费'],
+    ['计费模式', '按量倍率 / 按次计费 / 动态计费 / 视频Token计费'],
+    [
+      '视频计费阶段',
+      '预扣 / 结算 / 失败退款 / 待核对；各阶段独立聚合，不代表重复发起请求',
+    ],
+    [
+      '请求数与视频结算任务数',
+      '视频任务仅在预扣时计入请求数；结算行请求数为0，完成结算的任务计入视频结算任务数',
+    ],
+    [
+      '预估视频 Token',
+      '仅汇总预扣记录中的预估用量；结算、退款及待核对行不重复统计预估值',
+    ],
+    [
+      '实际视频 Token',
+      '仅汇总已完成结算的上游视频用量，包括补扣和差额退款；与补全Token为同一份用量，不要相加',
+    ],
+    [
+      '视频单价 ($/1M)',
+      '日志保存的视频历史有效单价；用于核对，不用于重新计算本行费用',
+    ],
+    [
+      '视频费用',
+      '预扣行费用为预扣金额，结算行费用仅为差额；范围包含预扣及后续调整时，合计得到最终费用；跨日、跨月或仅筛选消耗/退款时应分别核对',
+    ],
     [
       'Token 单价',
       '统一导出实际 $ / 1M 单价：按量倍率由模型倍率换算，动态计费按每条日志保存的表达式与匹配阶梯解析',
@@ -530,21 +472,6 @@ function getColumnName(index: number) {
   return name
 }
 
-function getColumnWidth(rows: XlsxCell[][], index: number) {
-  const maxLength = rows.reduce((max, row) => {
-    return Math.max(max, String(row[index] ?? '').length)
-  }, 8)
-  return Math.min(Math.max(maxLength + 2, 10), 54)
-}
-
-function getCellStyle(rowIndex: number, columnIndex: number, value: XlsxCell) {
-  if (rowIndex === 0) return 1
-  if (typeof value !== 'number') return 2
-  if ([6, 9, 10, 12, 14, 16, 18].includes(columnIndex)) return 3
-  if (columnIndex === 21) return 5
-  return 4
-}
-
 function buildCellXml(cellRef: string, value: XlsxCell, style: number) {
   if (value == null || value === '') {
     return `<c r="${cellRef}" s="${style}"></c>`
@@ -572,7 +499,7 @@ function buildWorksheetXml(rows: XlsxCell[][]) {
           return buildCellXml(
             cellRef,
             cell,
-            getCellStyle(rowIndex, columnIndex, cell)
+            getCellStyle(rowIndex, columnIndex, cell, rows[0])
           )
         })
         .join('')
@@ -667,7 +594,7 @@ function buildXlsxContent(
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
   <numFmts count="3">
     <numFmt numFmtId="164" formatCode="#,##0"/>
-    <numFmt numFmtId="165" formatCode="0.000000"/>
+    <numFmt numFmtId="165" formatCode="0.00####"/>
     <numFmt numFmtId="166" formatCode="0.00"/>
   </numFmts>
   <fonts count="2">
@@ -1290,19 +1217,47 @@ function CostStatisticsTable(props: {
           className: 'w-[180px]',
           cell: (row: CostStatisticsRow) => (
             <div className='flex flex-col gap-1 font-mono tabular-nums'>
-              <span
-                title={`${formatNumber(row.prompt_tokens)} / ${formatNumber(row.completion_tokens)}`}
-              >
-                {formatTokens(row.prompt_tokens)} /{' '}
-                {formatTokens(row.completion_tokens)}
-              </span>
-              {row.total_tokens > 0 && (
-                <span
-                  className='text-muted-foreground text-xs'
-                  title={formatNumber(row.total_tokens)}
-                >
-                  {formatTokens(row.total_tokens)}
-                </span>
+              {row.video_has_reference != null ? (
+                <>
+                  <span className='text-xs'>
+                    {row.video_resolution || '-'} ·{' '}
+                    {t(
+                      row.video_has_reference
+                        ? 'With reference video'
+                        : 'Without reference video'
+                    )}
+                  </span>
+                  <span>
+                    {t(
+                      row.billing_phase === 'precharge'
+                        ? 'Estimated video tokens'
+                        : 'Billed video tokens'
+                    )}
+                    :{' '}
+                    {formatNumber(
+                      row.billing_phase === 'precharge'
+                        ? row.video_estimated_tokens || 0
+                        : row.video_tokens || 0
+                    )}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span
+                    title={`${formatNumber(row.prompt_tokens)} / ${formatNumber(row.completion_tokens)}`}
+                  >
+                    {formatTokens(row.prompt_tokens)} /{' '}
+                    {formatTokens(row.completion_tokens)}
+                  </span>
+                  {row.total_tokens > 0 && (
+                    <span
+                      className='text-muted-foreground text-xs'
+                      title={formatNumber(row.total_tokens)}
+                    >
+                      {formatTokens(row.total_tokens)}
+                    </span>
+                  )}
+                </>
               )}
             </div>
           ),
@@ -1311,7 +1266,20 @@ function CostStatisticsTable(props: {
           id: 'requests',
           header: <HeaderLabel>{t('Requests')}</HeaderLabel>,
           className: 'w-[120px]',
-          cell: (row: CostStatisticsRow) => formatNumber(row.request_count),
+          cell: (row: CostStatisticsRow) => (
+            <div className='flex flex-col gap-1'>
+              <span>{formatNumber(row.request_count)}</span>
+              {row.billing_phase && (
+                <span className='text-muted-foreground text-xs'>
+                  {t(
+                    VIDEO_PHASE_LABELS[row.billing_phase] || row.billing_phase
+                  )}
+                  {row.billing_phase === 'settlement' &&
+                    ` · ${formatNumber(row.video_settlement_count || 0)}`}
+                </span>
+              )}
+            </div>
+          ),
         },
         {
           id: 'duration',
@@ -1370,7 +1338,7 @@ function CostStatisticsTable(props: {
       className='overflow-visible rounded-none border-0 [&_[data-slot=table-container]]:overflow-visible'
       tableClassName='min-w-[980px] [&_th]:sticky [&_th]:top-0 [&_th]:z-20 [&_th]:bg-card [&_th]:shadow-[0_1px_0_var(--border)]'
       headerRowClassName='bg-card hover:bg-card'
-      getRowKey={(row) =>
+      getRowKey={(row, index) =>
         [
           row.date,
           row.type,
@@ -1380,6 +1348,7 @@ function CostStatisticsTable(props: {
           row.group,
           row.username,
           row.channel_id,
+          index,
         ].join(':')
       }
       getRowClassName={() => 'h-[66px]'}
