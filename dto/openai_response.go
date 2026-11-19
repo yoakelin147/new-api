@@ -361,16 +361,20 @@ type IncompleteDetails struct {
 }
 
 type ResponsesOutput struct {
-	Type      string                   `json:"type"`
-	ID        string                   `json:"id"`
-	Status    string                   `json:"status"`
-	Role      string                   `json:"role"`
-	Content   []ResponsesOutputContent `json:"content"`
-	Quality   string                   `json:"quality"`
-	Size      string                   `json:"size"`
-	CallId    string                   `json:"call_id,omitempty"`
-	Name      string                   `json:"name,omitempty"`
-	Arguments json.RawMessage          `json:"arguments,omitempty"`
+	Summary          []ResponsesReasoningSummaryPart `json:"summary,omitempty"`
+	EncryptedContent string                          `json:"encrypted_content,omitempty"`
+	Input            json.RawMessage                 `json:"input,omitempty"`
+	Type             string                          `json:"type"`
+	ID               string                          `json:"id"`
+	Status           string                          `json:"status"`
+	Role             string                          `json:"role"`
+	Content          []ResponsesOutputContent        `json:"content"`
+	Quality          string                          `json:"quality"`
+	Size             string                          `json:"size"`
+	CallId           string                          `json:"call_id,omitempty"`
+	Name             string                          `json:"name,omitempty"`
+	Namespace        string                          `json:"namespace,omitempty"`
+	Arguments        json.RawMessage                 `json:"arguments,omitempty"`
 }
 
 // ArgumentsString returns function call arguments in the string form expected by Chat Completions.
@@ -413,6 +417,7 @@ const (
 
 // ResponsesStreamResponse 用于处理 /v1/responses 流式响应
 type ResponsesStreamResponse struct {
+	Input          *string                  `json:"input,omitempty"`
 	Type           string                   `json:"type"`
 	SequenceNumber *int                     `json:"sequence_number,omitempty"`
 	Response       *OpenAIResponsesResponse `json:"response,omitempty"`

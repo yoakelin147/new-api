@@ -10,6 +10,7 @@ import (
 	"github.com/QuantumNous/new-api/setting"
 	"github.com/QuantumNous/new-api/setting/billing_setting"
 	"github.com/QuantumNous/new-api/setting/config"
+	"github.com/QuantumNous/new-api/setting/model_setting"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
 	"github.com/QuantumNous/new-api/setting/performance_setting"
 	"github.com/QuantumNous/new-api/setting/ratio_setting"
@@ -211,6 +212,11 @@ func SyncOptions(frequency int) {
 }
 
 func UpdateOption(key string, value string) error {
+	if key == model_setting.ResponsesToMessagesOptionKey {
+		if err := model_setting.ValidateResponsesToMessagesPolicyJSON(value); err != nil {
+			return err
+		}
+	}
 	if key == billing_setting.VideoTokenPricingOptionKey {
 		return fmt.Errorf("please configure video prices in model billing expressions")
 	}
@@ -247,6 +253,11 @@ func UpdateOptionsBulk(values map[string]string) error {
 		return nil
 	}
 	for key, value := range values {
+		if key == model_setting.ResponsesToMessagesOptionKey {
+			if err := model_setting.ValidateResponsesToMessagesPolicyJSON(value); err != nil {
+				return err
+			}
+		}
 		if key == billing_setting.VideoTokenPricingOptionKey {
 			if err := billing_setting.ValidateVideoTokenPricingJSON(value); err != nil {
 				return err

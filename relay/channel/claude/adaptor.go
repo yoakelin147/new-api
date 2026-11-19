@@ -3,6 +3,7 @@ package claude
 import (
 	"errors"
 	"fmt"
+	"github.com/QuantumNous/new-api/common"
 	"io"
 	"net/http"
 	"net/url"
@@ -108,8 +109,26 @@ func (a *Adaptor) ConvertEmbeddingRequest(c *gin.Context, info *relaycommon.Rela
 }
 
 func (a *Adaptor) ConvertOpenAIResponsesRequest(c *gin.Context, info *relaycommon.RelayInfo, request dto.OpenAIResponsesRequest) (any, error) {
-	// TODO implement me
-	return nil, errors.New("not implemented")
+	if !c.GetBool("responses_via_messages") {
+		return nil, errors.New("Responses to Messages compatibility is not enabled for this channel/model")
+	}
+	converted, err := convertClaudeResponsesRequest(c, info, request)
+	if err != nil {
+		return nil, err
+	}
+	if request.MaxOutputTokens != nil {
+		converted.MaxTokens = request.MaxOutputTokens
+	}
+	info.RequestURLPath = "/v1/messages"
+	info.UpstreamModelName = converted.Model
+	if len(converted.OutputConfig) > 0 {
+		var output dto.OutputConfigForEffort
+		if err := common.Unmarshal(converted.OutputConfig, &output); err == nil {
+			info.ReasoningEffort = output.Effort
+		}
+	}
+	info.FinalRequestRelayFormat = types.RelayFormatClaude
+	return converted, nil
 }
 
 func (a *Adaptor) DoRequest(c *gin.Context, info *relaycommon.RelayInfo, requestBody io.Reader) (any, error) {
@@ -118,6 +137,9 @@ func (a *Adaptor) DoRequest(c *gin.Context, info *relaycommon.RelayInfo, request
 
 func (a *Adaptor) DoResponse(c *gin.Context, resp *http.Response, info *relaycommon.RelayInfo) (usage any, err *types.NewAPIError) {
 	info.FinalRequestRelayFormat = types.RelayFormatClaude
+	if c.GetBool("responses_via_messages") {
+		return claudeResponsesHandler(c, resp, info)
+	}
 	if info.IsStream {
 		return ClaudeStreamHandler(c, resp, info)
 	} else {

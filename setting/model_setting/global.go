@@ -37,6 +37,7 @@ type GlobalSettings struct {
 	ThinkingModelBlacklist           []string                         `json:"thinking_model_blacklist"`
 	ChatCompletionsToResponsesPolicy ChatCompletionsToResponsesPolicy `json:"chat_completions_to_responses_policy"`
 	ResponsesToChatCompletionsPolicy ChatCompletionsToResponsesPolicy `json:"responses_to_chat_completions_policy"`
+	ResponsesToMessagesPolicy        ChatCompletionsToResponsesPolicy `json:"responses_to_messages_policy"`
 	MessagesToChatCompletionsPolicy  ChatCompletionsToResponsesPolicy `json:"messages_to_chat_completions_policy"`
 }
 
@@ -55,6 +56,7 @@ var defaultOpenaiSettings = GlobalSettings{
 		Enabled:     false,
 		AllChannels: true,
 	},
+	ResponsesToMessagesPolicy: ChatCompletionsToResponsesPolicy{Enabled: false, AllChannels: true},
 	MessagesToChatCompletionsPolicy: ChatCompletionsToResponsesPolicy{
 		Enabled:     false,
 		AllChannels: true,

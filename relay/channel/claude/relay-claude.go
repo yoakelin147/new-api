@@ -52,13 +52,21 @@ func RequestOpenAI2ClaudeMessage(c *gin.Context, textRequest dto.GeneralOpenAIRe
 			claudeTool := dto.Tool{
 				Name:        tool.Function.Name,
 				Description: tool.Function.Description,
+				Strict:      tool.Function.Strict,
 			}
 			claudeTool.InputSchema = make(map[string]interface{})
 			if params["type"] != nil {
-				claudeTool.InputSchema["type"] = params["type"].(string)
+				if kind, ok := params["type"].(string); !ok || kind != "object" {
+					return nil, fmt.Errorf("Claude tool parameters must use an object schema")
+				}
+				claudeTool.InputSchema["type"] = params["type"]
 			}
-			claudeTool.InputSchema["properties"] = params["properties"]
-			claudeTool.InputSchema["required"] = params["required"]
+			if params["properties"] != nil {
+				claudeTool.InputSchema["properties"] = params["properties"]
+			}
+			if params["required"] != nil {
+				claudeTool.InputSchema["required"] = params["required"]
+			}
 			for s, a := range params {
 				if s == "type" || s == "properties" || s == "required" {
 					continue
@@ -265,8 +273,9 @@ func RequestOpenAI2ClaudeMessage(c *gin.Context, textRequest dto.GeneralOpenAIRe
 			textRequest.Messages[i].Role = "user"
 		}
 		fmtMessage := dto.Message{
-			Role:    message.Role,
-			Content: message.Content,
+			Role:                   message.Role,
+			Content:                message.Content,
+			ClaudeAssistantContent: message.ClaudeAssistantContent,
 		}
 		if message.Role == "tool" {
 			fmtMessage.ToolCallId = message.ToolCallId
@@ -276,12 +285,21 @@ func RequestOpenAI2ClaudeMessage(c *gin.Context, textRequest dto.GeneralOpenAIRe
 		}
 		if lastMessage.Role == message.Role && lastMessage.Role != "tool" {
 			if lastMessage.IsStringContent() && message.IsStringContent() {
-				fmtMessage.SetStringContent(strings.Trim(fmt.Sprintf("%s %s", lastMessage.StringContent(), message.StringContent()), "\""))
+				if lastMessage.StringContent() == "" {
+					fmtMessage.SetStringContent(message.StringContent())
+				} else if message.StringContent() == "" {
+					fmtMessage.SetStringContent(lastMessage.StringContent())
+				} else {
+					fmtMessage.SetStringContent(strings.Trim(fmt.Sprintf("%s %s", lastMessage.StringContent(), message.StringContent()), "\""))
+				}
+				if len(fmtMessage.ClaudeAssistantContent) == 0 {
+					fmtMessage.ClaudeAssistantContent = lastMessage.ClaudeAssistantContent
+				}
 				// delete last message
 				formatMessages = formatMessages[:len(formatMessages)-1]
 			}
 		}
-		if fmtMessage.Content == nil || (fmtMessage.IsStringContent() && fmtMessage.StringContent() == "") {
+		if (fmtMessage.Content == nil || fmtMessage.IsStringContent() && fmtMessage.StringContent() == "") && len(fmtMessage.ToolCalls) == 0 && len(fmtMessage.ClaudeAssistantContent) == 0 {
 			fmtMessage.SetStringContent("...")
 		}
 		formatMessages = append(formatMessages, fmtMessage)
@@ -365,7 +383,7 @@ func RequestOpenAI2ClaudeMessage(c *gin.Context, textRequest dto.GeneralOpenAIRe
 				}
 			} else if message.IsStringContent() && message.ToolCalls == nil {
 				text := message.StringContent()
-				if text == "" {
+				if text == "" && len(message.ClaudeAssistantContent) == 0 {
 					text = "..."
 				}
 				claudeMessage.Content = text
@@ -424,6 +442,11 @@ func RequestOpenAI2ClaudeMessage(c *gin.Context, textRequest dto.GeneralOpenAIRe
 				}
 				claudeMessage.Content = claudeMediaMessages
 			}
+			if len(message.ClaudeAssistantContent) > 0 {
+				if err := restoreSignedClaudeMessage(&claudeMessage, message.ClaudeAssistantContent); err != nil {
+					return nil, err
+				}
+			}
 			claudeMessages = append(claudeMessages, claudeMessage)
 		}
 	}
@@ -435,6 +458,9 @@ func RequestOpenAI2ClaudeMessage(c *gin.Context, textRequest dto.GeneralOpenAIRe
 
 	claudeRequest.Prompt = ""
 	claudeRequest.Messages = claudeMessages
+	if err := applyClaudeModelParameters(textRequest, &claudeRequest); err != nil {
+		return nil, err
+	}
 	return &claudeRequest, nil
 }
 
@@ -529,7 +555,6 @@ func ResponseClaude2OpenAI(claudeResponse *dto.ClaudeResponse) *dto.OpenAITextRe
 	var responseText string
 	var responseThinking string
 	if len(claudeResponse.Content) > 0 {
-		responseText = claudeResponse.Content[0].GetText()
 		if claudeResponse.Content[0].Thinking != nil {
 			responseThinking = *claudeResponse.Content[0].Thinking
 		}
@@ -556,7 +581,7 @@ func ResponseClaude2OpenAI(claudeResponse *dto.ClaudeResponse) *dto.OpenAITextRe
 				thinkingContent = *message.Thinking
 			}
 		case "text":
-			responseText = message.GetText()
+			responseText += message.GetText()
 		}
 	}
 	choice := dto.OpenAITextResponseChoice{
@@ -589,6 +614,7 @@ type ClaudeResponseInfo struct {
 	ResponseText strings.Builder
 	Usage        *dto.Usage
 	Done         bool
+	Responses    *claudeResponsesState
 }
 
 func cacheCreationTokensForOpenAIUsage(usage *dto.Usage) int {
@@ -801,6 +827,9 @@ func HandleStreamResponseData(c *gin.Context, info *relaycommon.RelayInfo, claud
 		maybeMarkClaudeRefusal(c, *claudeResponse.Delta.StopReason)
 	}
 	observeDeepSeekClaudeTools(info, &claudeResponse)
+	if info.RelayFormat == types.RelayFormatOpenAIResponses {
+		return handleClaudeResponsesChunk(c, info, claudeInfo, &claudeResponse, data)
+	}
 	if info.RelayFormat == types.RelayFormatClaude {
 		FormatClaudeResponseInfo(&claudeResponse, nil, claudeInfo)
 
@@ -881,6 +910,9 @@ func ClaudeStreamHandler(c *gin.Context, resp *http.Response, info *relaycommon.
 		ResponseText: strings.Builder{},
 		Usage:        &dto.Usage{},
 	}
+	if info.RelayFormat == types.RelayFormatOpenAIResponses {
+		claudeInfo.Responses = newClaudeResponsesState(c, info)
+	}
 	var err *types.NewAPIError
 	helper.StreamScannerHandler(c, resp, info, func(data string, sr *helper.StreamResult) {
 		err = HandleStreamResponseData(c, info, claudeInfo, data)
@@ -895,11 +927,26 @@ func ClaudeStreamHandler(c *gin.Context, resp *http.Response, info *relaycommon.
 		return nil, err
 	}
 
-	HandleStreamFinalResponse(c, info, claudeInfo)
+	if claudeInfo.Responses != nil && claudeInfo.Responses.InputUsage && claudeInfo.Responses.FinalOutputUsage {
+		claudeInfo.Usage.TotalTokens = claudeInfo.Usage.PromptTokens + claudeInfo.Usage.CompletionTokens
+		claudeInfo.Usage.UsageSemantic = "anthropic"
+	} else {
+		HandleStreamFinalResponse(c, info, claudeInfo)
+	}
+	if claudeInfo.Responses != nil {
+		if err := finishClaudeResponsesStream(c, info, claudeInfo, resp); err != nil {
+			return nil, err
+		}
+	}
 	return claudeInfo.Usage, nil
 }
 
 func HandleClaudeResponseData(c *gin.Context, info *relaycommon.RelayInfo, claudeInfo *ClaudeResponseInfo, httpResp *http.Response, data []byte) *types.NewAPIError {
+	if info.RelayFormat == types.RelayFormatOpenAIResponses {
+		if _, err := claudeUsageFields(data, false); err != nil {
+			return types.NewError(err, types.ErrorCodeBadResponseBody)
+		}
+	}
 	var claudeResponse dto.ClaudeResponse
 	err := common.Unmarshal(data, &claudeResponse)
 	if err != nil {
@@ -922,8 +969,17 @@ func HandleClaudeResponseData(c *gin.Context, info *relaycommon.RelayInfo, claud
 		claudeInfo.Usage.ClaudeCacheCreation5mTokens = claudeResponse.Usage.GetCacheCreation5mTokens()
 		claudeInfo.Usage.ClaudeCacheCreation1hTokens = claudeResponse.Usage.GetCacheCreation1hTokens()
 	}
+	observeDeepSeekClaudeTools(info, &claudeResponse)
+	if info.DeepSeekToolUsage == nil && claudeResponse.Usage != nil && claudeResponse.Usage.ServerToolUse != nil && claudeResponse.Usage.ServerToolUse.WebSearchRequests > 0 {
+		c.Set("claude_web_search_requests", claudeResponse.Usage.ServerToolUse.WebSearchRequests)
+	}
 	var responseData []byte
 	switch info.RelayFormat {
+	case types.RelayFormatOpenAIResponses:
+		if err := renderClaudeKitResponsesJSON(c, info, claudeInfo, httpResp, data); err != nil {
+			return err
+		}
+		return nil
 	case types.RelayFormatOpenAI:
 		openaiResponse := ResponseClaude2OpenAI(&claudeResponse)
 		openaiResponse.Usage = buildOpenAIStyleUsageFromClaudeUsage(claudeInfo.Usage)
@@ -933,11 +989,6 @@ func HandleClaudeResponseData(c *gin.Context, info *relaycommon.RelayInfo, claud
 		}
 	case types.RelayFormatClaude:
 		responseData = data
-	}
-
-	observeDeepSeekClaudeTools(info, &claudeResponse)
-	if info.DeepSeekToolUsage == nil && claudeResponse.Usage != nil && claudeResponse.Usage.ServerToolUse != nil && claudeResponse.Usage.ServerToolUse.WebSearchRequests > 0 {
-		c.Set("claude_web_search_requests", claudeResponse.Usage.ServerToolUse.WebSearchRequests)
 	}
 
 	service.IOCopyBytesGracefully(c, httpResp, responseData)
@@ -1010,7 +1061,7 @@ func mapToolChoice(toolChoice any, parallelToolCalls *bool) *dto.ClaudeToolChoic
 		// When tools are disabled, parallel_tool_calls is irrelevant, so we drop it.
 		if claudeToolChoice.Type != "none" {
 			// 如果 parallel_tool_calls 为 true，则 disable_parallel_tool_use 为 false
-			claudeToolChoice.DisableParallelToolUse = !*parallelToolCalls
+			claudeToolChoice.DisableParallelToolUse = common.GetPointer(!*parallelToolCalls)
 		}
 	}
 

@@ -5237,6 +5237,8 @@
     "Starting price": "từ",
     "Generated video duration": "Thời lượng video đã tạo",
     "Reference video duration": "Thời lượng video tham chiếu",
-    "Task elapsed time (including queue)": "Thời gian tác vụ (gồm thời gian chờ)"
+    "Task elapsed time (including queue)": "Thời gian tác vụ (gồm thời gian chờ)",
+    "Responses -> Messages Compatibility": "Tương thích Responses → Messages",
+    "For OpenAI and Claude channels with a native Messages endpoint. This policy takes priority over Responses to Chat; request passthrough must be disabled. Function and custom tools are supported; hosted Responses tools require native provider APIs.": "Dành cho kênh OpenAI và Claude có API Messages gốc. Chính sách này ưu tiên hơn Responses sang Chat; phải tắt chuyển tiếp nguyên trạng yêu cầu. Hỗ trợ công cụ hàm và tùy chỉnh; công cụ tích hợp cần API gốc của nhà cung cấp."
   }
 }

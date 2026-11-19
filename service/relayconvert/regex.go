@@ -2,6 +2,7 @@ package relayconvert
 
 import (
 	"regexp"
+	"strings"
 	"sync"
 )
 
@@ -12,6 +13,7 @@ func matchAnyRegex(patterns []string, s string) bool {
 		return false
 	}
 	for _, pattern := range patterns {
+		pattern = strings.TrimSpace(pattern)
 		if pattern == "" {
 			continue
 		}

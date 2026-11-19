@@ -22,6 +22,18 @@ import (
 
 func ResponsesHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *types.NewAPIError) {
 	info.InitChannelMeta(c)
+	// Each retry starts from the client's format, not the previous channel's converted request.
+	c.Set("responses_via_messages", false)
+	c.Set("responses_error_sent", false)
+	c.Set("responses_via_chat_completions", false)
+	c.Set("claude_responses_meta", nil)
+	c.Set("claude_web_search_requests", 0)
+	info.FinalRequestRelayFormat = ""
+	info.RequestConversionChain = []types.RelayFormat{info.RelayFormat}
+	info.RequestURLPath = c.Request.URL.String()
+	if strings.HasPrefix(info.RequestURLPath, "/pg/") {
+		info.RequestURLPath = "/v1" + strings.TrimPrefix(info.RequestURLPath, "/pg")
+	}
 	if info.RelayMode == relayconstant.RelayModeResponsesCompact {
 		switch info.ApiType {
 		case appconstant.APITypeOpenAI, appconstant.APITypeCodex:
@@ -74,6 +86,11 @@ func ResponsesHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *
 	}
 
 	adaptor := GetAdaptor(info.ApiType)
+	if info.RelayMode == relayconstant.RelayModeResponses && !model_setting.GetGlobalSettings().PassThroughRequestEnabled && !info.ChannelSetting.PassThroughBodyEnabled &&
+		service.ShouldResponsesUseMessagesGlobal(info.ChannelId, info.ChannelType, info.OriginModelName) {
+		adaptor = GetAdaptor(appconstant.APITypeAnthropic)
+		c.Set("responses_via_messages", true)
+	}
 	if adaptor == nil {
 		return types.NewError(fmt.Errorf("invalid api type: %d", info.ApiType), types.ErrorCodeInvalidApiType, types.ErrOptionWithSkipRetry())
 	}
@@ -88,6 +105,9 @@ func ResponsesHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *
 	} else {
 		convertedRequest, err := adaptor.ConvertOpenAIResponsesRequest(c, info, *request)
 		if err != nil {
+			if c.GetBool("responses_via_messages") {
+				return types.NewErrorWithStatusCode(err, types.ErrorCodeConvertRequestFailed, http.StatusBadRequest, types.ErrOptionWithSkipRetry())
+			}
 			return types.NewError(err, types.ErrorCodeConvertRequestFailed, types.ErrOptionWithSkipRetry())
 		}
 		relaycommon.AppendRequestConversionFromRequest(info, convertedRequest)

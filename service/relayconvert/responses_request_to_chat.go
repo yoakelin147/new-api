@@ -140,6 +140,20 @@ func responsesRequestMessagesToChat(req *dto.OpenAIResponsesRequest) ([]dto.Mess
 			return nil, fmt.Errorf("invalid input array: %w", err)
 		}
 		for _, item := range items {
+			if common.Interface2String(item["type"]) == "reasoning" {
+				content, err := DecodeClaudeAssistantContent(common.Interface2String(item["encrypted_content"]), req.Model)
+				if err != nil {
+					return nil, err
+				}
+				if len(content) > 0 {
+					if len(messages) > 0 && messages[len(messages)-1].Role == "assistant" {
+						messages[len(messages)-1].ClaudeAssistantContent = content
+					} else {
+						messages = append(messages, dto.Message{Role: "assistant", Content: "", ClaudeAssistantContent: content})
+					}
+				}
+				continue
+			}
 			nextMessages, err := responsesInputItemToChatMessages(item, messages)
 			if err != nil {
 				return nil, err
@@ -167,7 +181,7 @@ func responsesInputItemToChatMessages(item map[string]any, messages []dto.Messag
 			return nil, err
 		}
 		return appendToolCallToLastAssistant(messages, toolCall), nil
-	case responsesInputTypeFunctionCallOutput:
+	case responsesInputTypeFunctionCallOutput, "custom_tool_call_output":
 		callID := strings.TrimSpace(common.Interface2String(item["call_id"]))
 		content := responseToolOutputToChatContent(item["output"])
 		return append(messages, dto.Message{Role: "tool", ToolCallId: callID, Content: content}), nil

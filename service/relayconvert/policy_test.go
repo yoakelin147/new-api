@@ -19,6 +19,18 @@ func TestShouldMessagesUseChatCompletionsGlobalDefaultsDisabled(t *testing.T) {
 	require.False(t, ShouldMessagesUseChatCompletionsGlobal(25, 25, "kimi-k3"))
 }
 
+func TestResponsesToMessagesPolicyScopeAndWhitespace(t *testing.T) {
+	settings := model_setting.GetGlobalSettings()
+	previous := settings.ResponsesToMessagesPolicy
+	t.Cleanup(func() { settings.ResponsesToMessagesPolicy = previous })
+	settings.ResponsesToMessagesPolicy = model_setting.ChatCompletionsToResponsesPolicy{Enabled: true, ChannelIDs: []int{24}, ModelPatterns: []string{" ^claude-.*$ "}}
+	require.True(t, ShouldResponsesUseMessagesGlobal(24, 1, "claude-opus-5-5"))
+	require.True(t, ShouldResponsesUseMessagesGlobal(24, 14, "claude-opus-5-5"))
+	require.False(t, ShouldResponsesUseMessagesGlobal(25, 1, "claude-opus-5-5"))
+	require.False(t, ShouldResponsesUseMessagesGlobal(24, 3, "claude-opus-5-5"))
+	require.False(t, ShouldResponsesUseMessagesGlobal(24, 1, "gpt-6-sol"))
+}
+
 func TestShouldMessagesUseChatCompletionsGlobalUsesConfiguredScope(t *testing.T) {
 	settings := model_setting.GetGlobalSettings()
 	original := settings.MessagesToChatCompletionsPolicy

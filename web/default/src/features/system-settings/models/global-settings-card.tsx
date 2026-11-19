@@ -106,6 +106,22 @@ const messagesToChatPolicyExample = JSON.stringify(
   2
 )
 
+const responsesToMessagesPolicyExample = JSON.stringify(
+  {
+    enabled: true,
+    all_channels: false,
+    channel_ids: [1, 2],
+    model_patterns: ['^claude-.*$'],
+  },
+  null,
+  2
+)
+const responsesToMessagesPolicyAllChannelsExample = JSON.stringify(
+  { enabled: true, all_channels: true, model_patterns: ['^claude-.*$'] },
+  null,
+  2
+)
+
 const messagesToChatPolicyAllChannelsExample = JSON.stringify(
   {
     enabled: true,
@@ -133,6 +149,7 @@ const schema = z.object({
     thinking_model_blacklist: jsonString,
     chat_completions_to_responses_policy: jsonString,
     responses_to_chat_completions_policy: jsonString,
+    responses_to_messages_policy: jsonString,
     messages_to_chat_completions_policy: jsonString,
   }),
   general_setting: z.object({
@@ -149,6 +166,7 @@ type FlatGlobalModelSettings = {
   'global.thinking_model_blacklist': string
   'global.chat_completions_to_responses_policy': string
   'global.responses_to_chat_completions_policy': string
+  'global.responses_to_messages_policy': string
   'global.messages_to_chat_completions_policy': string
   'general_setting.ping_interval_enabled': boolean
   'general_setting.ping_interval_seconds': number
@@ -169,6 +187,10 @@ const flattenGlobalValues = (
   ),
   'global.responses_to_chat_completions_policy': normalizeJsonText(
     values.global.responses_to_chat_completions_policy,
+    '{}'
+  ),
+  'global.responses_to_messages_policy': normalizeJsonText(
+    values.global.responses_to_messages_policy,
     '{}'
   ),
   'global.messages_to_chat_completions_policy': normalizeJsonText(
@@ -214,6 +236,7 @@ export function GlobalSettingsCard({ defaultValues }: GlobalSettingsCardProps) {
       | 'global.thinking_model_blacklist'
       | 'global.chat_completions_to_responses_policy'
       | 'global.responses_to_chat_completions_policy'
+      | 'global.responses_to_messages_policy'
       | 'global.messages_to_chat_completions_policy'
   ) => {
     const raw = form.getValues(field)
@@ -582,6 +605,93 @@ export function GlobalSettingsCard({ defaultValues }: GlobalSettingsCardProps) {
 
           <Separator />
 
+          <div className='flex flex-col gap-4'>
+            <div className='flex items-center gap-2'>
+              <h3 className='text-base font-semibold'>
+                {t('Responses -> Messages Compatibility')}
+              </h3>
+              <StatusBadge
+                label={t('Preview')}
+                variant='neutral'
+                copyable={false}
+              />
+            </div>
+            <Alert>
+              <AlertTitle>{t('Warning')}</AlertTitle>
+              <AlertDescription>
+                {t(
+                  'This feature is experimental. Configuration format and behavior may change.'
+                )}
+              </AlertDescription>
+            </Alert>
+            <p className='text-muted-foreground text-sm'>
+              {t(
+                'For OpenAI and Claude channels with a native Messages endpoint. This policy takes priority over Responses to Chat; request passthrough must be disabled. Function and custom tools are supported; hosted Responses tools require native provider APIs.'
+              )}
+            </p>
+            <FormField
+              control={form.control}
+              name='global.responses_to_messages_policy'
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>{t('Policy JSON')}</FormLabel>
+                  <FormControl>
+                    <Textarea
+                      rows={8}
+                      aria-label={t('Responses -> Messages Compatibility')}
+                      placeholder={`${t('Example (specific channels):')}\n${responsesToMessagesPolicyExample}\n\n${t('Example (all channels):')}\n${responsesToMessagesPolicyAllChannelsExample}`}
+                      {...field}
+                    />
+                  </FormControl>
+                  <FormDescription>
+                    {t('Empty value will be saved as {}.')}
+                  </FormDescription>
+                  <div className='flex flex-wrap gap-2'>
+                    <Button
+                      type='button'
+                      variant='outline'
+                      size='sm'
+                      onClick={() =>
+                        form.setValue(
+                          'global.responses_to_messages_policy',
+                          responsesToMessagesPolicyExample,
+                          { shouldDirty: true }
+                        )
+                      }
+                    >
+                      {t('Fill example (specific channels)')}
+                    </Button>
+                    <Button
+                      type='button'
+                      variant='outline'
+                      size='sm'
+                      onClick={() =>
+                        form.setValue(
+                          'global.responses_to_messages_policy',
+                          responsesToMessagesPolicyAllChannelsExample,
+                          { shouldDirty: true }
+                        )
+                      }
+                    >
+                      {t('Fill example (all channels)')}
+                    </Button>
+                    <Button
+                      type='button'
+                      variant='outline'
+                      size='sm'
+                      onClick={() =>
+                        formatJsonField('global.responses_to_messages_policy')
+                      }
+                    >
+                      {t('Format JSON')}
+                    </Button>
+                  </div>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+          </div>
+          <Separator />
           <FormField
             control={form.control}
             name='general_setting.ping_interval_enabled'

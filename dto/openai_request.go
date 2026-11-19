@@ -298,8 +298,9 @@ type Message struct {
 	ToolCalls        json.RawMessage `json:"tool_calls,omitempty"`
 	ToolCallId       string          `json:"tool_call_id,omitempty"`
 	// ProviderTools preserves provider-specific message extensions and is omitted unless an adaptor enables it.
-	ProviderTools json.RawMessage `json:"-"`
-	parsedContent []MediaContent
+	ProviderTools          json.RawMessage `json:"-"`
+	ClaudeAssistantContent json.RawMessage `json:"-"`
+	parsedContent          []MediaContent
 	//parsedStringContent *string
 }
 

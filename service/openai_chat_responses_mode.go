@@ -20,3 +20,7 @@ func ShouldResponsesUseChatCompletionsGlobal(channelID int, channelType int, mod
 func ShouldMessagesUseChatCompletionsGlobal(channelID int, channelType int, model string) bool {
 	return relayconvert.ShouldMessagesUseChatCompletionsGlobal(channelID, channelType, model)
 }
+
+func ShouldResponsesUseMessagesGlobal(channelID int, channelType int, model string) bool {
+	return relayconvert.ShouldResponsesUseMessagesGlobal(channelID, channelType, model)
+}

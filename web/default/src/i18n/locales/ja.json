@@ -5237,6 +5237,8 @@
     "Starting price": "から",
     "Generated video duration": "生成動画の長さ",
     "Reference video duration": "参照動画の長さ",
-    "Task elapsed time (including queue)": "タスク所要時間（待機を含む）"
+    "Task elapsed time (including queue)": "タスク所要時間（待機を含む）",
+    "Responses -> Messages Compatibility": "Responses → Messages 互換",
+    "For OpenAI and Claude channels with a native Messages endpoint. This policy takes priority over Responses to Chat; request passthrough must be disabled. Function and custom tools are supported; hosted Responses tools require native provider APIs.": "ネイティブ Messages API に対応する OpenAI・Claude チャネル向けです。Responses → Chat より優先され、リクエストの透過転送を無効にする必要があります。関数・カスタムツールに対応し、ホスト型ツールはプロバイダーのネイティブ API を使用します。"
   }
 }

@@ -5237,6 +5237,8 @@
     "Starting price": "À partir de",
     "Generated video duration": "Durée de la vidéo générée",
     "Reference video duration": "Durée de la vidéo de référence",
-    "Task elapsed time (including queue)": "Durée de la tâche (file d’attente incluse)"
+    "Task elapsed time (including queue)": "Durée de la tâche (file d’attente incluse)",
+    "Responses -> Messages Compatibility": "Compatibilité Responses → Messages",
+    "For OpenAI and Claude channels with a native Messages endpoint. This policy takes priority over Responses to Chat; request passthrough must be disabled. Function and custom tools are supported; hosted Responses tools require native provider APIs.": "Pour les canaux OpenAI et Claude disposant d’un endpoint Messages natif. Cette stratégie est prioritaire sur Responses vers Chat ; désactivez le transfert direct des requêtes. Les outils de fonction et personnalisés sont pris en charge ; les outils hébergés nécessitent les API natives."
   }
 }
