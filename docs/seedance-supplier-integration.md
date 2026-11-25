@@ -31,7 +31,63 @@ dreamina-seedance-2-0-mini-260615
 
 5. 按下面的“异步视频计费”配置销售单价和分组；给测试令牌授权对应模型和分组。需要单独验证这家供应商时，使用仅能访问该供应商渠道的测试令牌/分组。
 
-本版原生接口不需要配置“异步任务上游模板”。若渠道仍选择 OpenAI 类型，则继续走原有模板链路，不会启用此豆包兼容。
+原生接口使用默认上游路径时不需要配置“异步任务上游模板”。豆包视频类型也支持该模板：可按渠道 ID、类型、客户原始创建请求路径及原始模型匹配，配置上游提交/查询地址、请求头、请求体和回参映射。OpenAI 类型继续走原有模板链路，不会启用豆包原生请求转换。
+
+## 自定义路径与异步模板
+
+如果供应商要求增加 `/seedance` 前缀，可选以下两种方式，渠道代理地址建议填写供应商根域名。
+
+### 渠道请求路径重写
+
+在豆包视频渠道的“请求路径重写”中填写：
+
+```json
+[
+  {
+    "conditions": {"request_path": "/api/v3/contents/generations/tasks"},
+    "target_path": "/seedance/api/v3/contents/generations/tasks"
+  }
+]
+```
+
+该创建路径规则也用于后台 GET 查询，自动追加实际的上游任务 ID。需要分别配置查询时，将查询规则放在创建规则前面，查询条件使用 `/api/v3/contents/generations/tasks/{task_id}`，目标可使用 `{task_id}` 占位符；未使用占位符时自动追加 ID。匹配顺序仍为首条命中。规则按转换后的豆包原生路径匹配，客户使用 `/v1/videos` 提交时也可命中该规则。只替换上游路径，不改变供应商域名。
+
+### 后台异步任务上游模板
+
+在“模型与路由 → 全局模板配置 → 异步上游模板”中点击“Seedance 任务模板”，选择实际渠道和模型后启用。预设初始为禁用，Body、参数映射及字段删除均为空，保留原有原生参数。
+
+配置参考（将 `channel_id` 换为实际渠道 ID）：
+
+```json
+[
+  {
+    "enabled": true,
+    "name": "Seedance 路径适配",
+    "channel_id": 123,
+    "channel_type": 54,
+    "request_path": "/api/v3/contents/generations/tasks",
+    "submit_path": "/seedance/api/v3/contents/generations/tasks",
+    "fetch_path": "/seedance/api/v3/contents/generations/tasks/{task_id}",
+    "method": "POST",
+    "headers": {"Authorization": "Bearer {api_key}"},
+    "body": {},
+    "response_mapping": {
+      "submit_task_id_paths": ["id"],
+      "fetch_status_paths": ["status"],
+      "fetch_result_url_paths": ["content.video_url"],
+      "fetch_error_message_paths": ["error.message"]
+    }
+  }
+]
+```
+
+`request_path` 指客户创建任务时的原始路径，不能填供应商带前缀的路径。后台轮询使用已保存的渠道、创建路径和原始模型匹配当前启用模板，不按客户 GET 查询路径重新选择；`{task_id}` 为供应商任务 ID，`{model}` 为原始模型，`{upstream_model}` 为模型映射后的名称。查询固定为 GET，`method` 仅控制上游提交方法（POST/GET）。
+
+明确填写的 `submit_path` / `fetch_path` 分别优先于渠道路径重写；某项留空时，该阶段仍使用默认路径及渠道重写。没有命中模板或重写规则时保留原流程。修改正在执行任务的模板配置会影响后续轮询，应核对原路径的兼容性。
+
+请求体模板、字段增删和参数条件映射沿用已有能力，参数条件按客户原始 JSON 值匹配；模型映射及显式 `0` / `false` 继续保留。回参映射支持任务 ID、状态、进度、结果链接和失败原因；原始响应仍保留用于计费。如果供应商将视频用量包在 `data` 等层级中，需要在现有模型定价的 `video()` 表达式中指定实际 usage 字段路径，并相应配置响应分辨率字段，不能将缺失用量当作零费用。
+
+客户调用路径保持标准豆包接口，公开任务 ID、任务归属校验以及预扣/结算/退款逻辑不变。平台仍返回供应商媒体链接，不上传或转存媒体。
 
 ## 统一模型定价与可视化表达式
 

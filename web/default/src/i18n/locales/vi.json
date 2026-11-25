@@ -5281,6 +5281,9 @@
     "This target group already has an override. Edit the existing rule.": "Nhóm đích này đã có tỷ lệ ghi đè. Hãy chỉnh sửa quy tắc hiện có.",
     "This name is not in pricing groups. Selecting it here does not create a pricing group or grant access.": "Tên này không có trong các nhóm định giá. Chọn tên này ở đây không tạo nhóm định giá hoặc cấp quyền truy cập.",
     "Add (+:)": "Thêm (+:)",
-    "Remove (-:)": "Xóa (-:)"
+    "Remove (-:)": "Xóa (-:)",
+    "Seedance task template": "Mẫu tác vụ Seedance",
+    "Task submit rules also rewrite polling paths and retain the upstream task ID. Place a query-specific rule first to override polling.": "Quy tắc gửi tác vụ cũng viết lại đường dẫn truy vấn và giữ ID tác vụ của nhà cung cấp. Đặt quy tắc truy vấn riêng ở đầu để ghi đè truy vấn.",
+    "Explicit async template paths take precedence over channel path rewrite rules.": "Đường dẫn được khai báo rõ trong mẫu bất đồng bộ được ưu tiên hơn quy tắc viết lại đường dẫn của kênh."
   }
 }

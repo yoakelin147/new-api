@@ -19,6 +19,7 @@ import (
 	"github.com/QuantumNous/new-api/relay/channel/task/taskcommon"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/service"
+	"github.com/QuantumNous/new-api/setting"
 
 	"github.com/gin-gonic/gin"
 	"github.com/pkg/errors"
@@ -105,9 +106,13 @@ type responseTask struct {
 
 type TaskAdaptor struct {
 	taskcommon.BaseBilling
-	ChannelType int
-	apiKey      string
-	baseURL     string
+	ChannelType     int
+	apiKey          string
+	baseURL         string
+	channelSettings dto.ChannelSettings
+	template        *dto.AsyncTaskUpstreamTemplate
+	templateCtx     relaycommon.AsyncTaskTemplateContext
+	responseMapping *dto.AsyncTaskResponseMapping
 }
 
 func (a *TaskAdaptor) Init(info *relaycommon.RelayInfo) {
@@ -116,6 +121,12 @@ func (a *TaskAdaptor) Init(info *relaycommon.RelayInfo) {
 	}
 	a.baseURL = info.ChannelBaseUrl
 	a.apiKey = info.ApiKey
+	a.template = nil
+	a.templateCtx = relaycommon.AsyncTaskTemplateContext{}
+	a.responseMapping = nil
+	if info.ChannelMeta != nil {
+		a.channelSettings = info.ChannelSetting
+	}
 }
 
 // ValidateRequestAndSetAction parses body, validates fields and sets default action.
@@ -124,6 +135,20 @@ func (a *TaskAdaptor) ValidateRequestAndSetAction(c *gin.Context, info *relaycom
 		body, req, err := buildSeedanceRequest(c, info)
 		if err != nil {
 			return service.TaskErrorWrapperLocal(err, "invalid_request", http.StatusBadRequest)
+		}
+		a.template = relaycommon.SelectAsyncTaskUpstreamTemplate(setting.GetAsyncTaskUpstreamTemplates(), info.ChannelId, a.ChannelType, c.Request.URL.Path, req.Model)
+		var original map[string]any
+		if a.template != nil {
+			if err := common.UnmarshalBodyReusable(c, &original); err != nil {
+				return service.TaskErrorWrapperLocal(err, "invalid_request", http.StatusBadRequest)
+			}
+		}
+		a.templateCtx = relaycommon.AsyncTaskTemplateContext{
+			RequestPath: c.Request.URL.Path, Model: req.Model, Body: body, OriginalBody: original,
+			ChannelID: info.ChannelId, ChannelType: a.ChannelType, APIKey: a.apiKey,
+		}
+		if _, err := a.applyTemplate(body, info); err != nil {
+			return service.TaskErrorWrapperLocal(err, "invalid_async_template", http.StatusBadRequest)
 		}
 		c.Set("doubao_request_body", body)
 		c.Set("task_request", req)
@@ -135,18 +160,31 @@ func (a *TaskAdaptor) ValidateRequestAndSetAction(c *gin.Context, info *relaycom
 }
 
 // BuildRequestURL constructs the upstream URL.
-func (a *TaskAdaptor) BuildRequestURL(_ *relaycommon.RelayInfo) (string, error) {
+func (a *TaskAdaptor) BuildRequestURL(info *relaycommon.RelayInfo) (string, error) {
 	if a.ChannelType == constant.ChannelTypeDoubaoVideo {
-		return strings.TrimRight(a.baseURL, "/") + constant.DoubaoVideoTaskPath, nil
+		if a.template != nil && strings.TrimSpace(a.template.SubmitPath) != "" {
+			return relaycommon.BuildAsyncTaskTemplateURL(a.baseURL, a.template.SubmitPath, a.templateContext(info)), nil
+		}
+		uri := strings.TrimRight(a.baseURL, "/") + constant.DoubaoVideoTaskPath
+		return channel.RewriteRequestPath(a.channelSettings.RequestPathRewrite, constant.DoubaoVideoTaskPath, uri, "")
 	}
 	return fmt.Sprintf("%s/api/v3/contents/generations/tasks", a.baseURL), nil
 }
 
 // BuildRequestHeader sets required headers.
-func (a *TaskAdaptor) BuildRequestHeader(_ *gin.Context, req *http.Request, _ *relaycommon.RelayInfo) error {
+func (a *TaskAdaptor) BuildRequestHeader(_ *gin.Context, req *http.Request, info *relaycommon.RelayInfo) error {
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("Authorization", "Bearer "+a.apiKey)
+	if a.template != nil {
+		if method := strings.ToUpper(strings.TrimSpace(a.template.Method)); method != "" {
+			req.Method = method
+		}
+		ctx := a.templateContext(info)
+		for name, value := range a.template.Headers {
+			req.Header.Set(name, relaycommon.ResolveAsyncTaskTemplateString(value, ctx))
+		}
+	}
 	return nil
 }
 
@@ -211,6 +249,11 @@ func (a *TaskAdaptor) BuildRequestBody(c *gin.Context, info *relaycommon.RelayIn
 		} else {
 			info.UpstreamModelName, _ = sent["model"].(string)
 		}
+		var err error
+		sent, err = a.applyTemplate(sent, info)
+		if err != nil {
+			return nil, err
+		}
 		data, err := common.Marshal(sent)
 		return bytes.NewReader(data), err
 	}
@@ -255,6 +298,11 @@ func (a *TaskAdaptor) DoResponse(c *gin.Context, resp *http.Response, info *rela
 		taskErr = service.TaskErrorWrapper(errors.Wrapf(err, "body: %s", responseBody), "unmarshal_response_body_failed", http.StatusInternalServerError)
 		return
 	}
+	if a.template != nil {
+		if id := relaycommon.ExtractAsyncTaskMappedSubmitID(responseBody, a.template.ResponseMapping); id != "" {
+			dResp.ID = id
+		}
+	}
 
 	if dResp.ID == "" {
 		taskErr = service.TaskErrorWrapper(fmt.Errorf("task_id is empty"), "invalid_response", http.StatusInternalServerError)
@@ -283,8 +331,35 @@ func (a *TaskAdaptor) FetchTask(baseUrl, key string, body map[string]any, proxy 
 	}
 
 	uri := fmt.Sprintf("%s/api/v3/contents/generations/tasks/%s", baseUrl, taskID)
+	var template *dto.AsyncTaskUpstreamTemplate
+	var ctx relaycommon.AsyncTaskTemplateContext
+	a.responseMapping = nil
 	if a.ChannelType == constant.ChannelTypeDoubaoVideo {
+		requestPath, _ := body["request_path"].(string)
+		if requestPath == "" {
+			requestPath = constant.DoubaoVideoTaskPath
+		}
+		modelName, _ := body["model"].(string)
+		upstreamModel, _ := body["upstream_model"].(string)
+		if upstreamModel == "" {
+			upstreamModel = modelName
+		}
+		channelID, _ := body["channel_id"].(int)
+		template = relaycommon.SelectAsyncTaskUpstreamTemplate(setting.GetAsyncTaskUpstreamTemplates(), channelID, a.ChannelType, requestPath, modelName)
+		ctx = relaycommon.AsyncTaskTemplateContext{RequestPath: requestPath, Model: modelName, UpstreamModel: upstreamModel, TaskID: taskID, ChannelID: channelID, ChannelType: a.ChannelType, APIKey: key, Body: body}
 		uri = strings.TrimRight(baseUrl, "/") + constant.DoubaoVideoTaskPath + "/" + url.PathEscape(taskID)
+		if template != nil {
+			a.responseMapping = template.ResponseMapping
+		}
+		if template != nil && strings.TrimSpace(template.FetchPath) != "" {
+			uri = relaycommon.BuildAsyncTaskTemplateURL(baseUrl, template.FetchPath, ctx)
+		} else {
+			var err error
+			uri, err = channel.RewriteRequestPath(a.channelSettings.RequestPathRewrite, constant.DoubaoVideoTaskPath+"/{task_id}", uri, taskID)
+			if err != nil {
+				return nil, err
+			}
+		}
 	}
 
 	req, err := http.NewRequest(http.MethodGet, uri, nil)
@@ -295,6 +370,11 @@ func (a *TaskAdaptor) FetchTask(baseUrl, key string, body map[string]any, proxy 
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+key)
+	if template != nil {
+		for name, value := range template.Headers {
+			req.Header.Set(name, relaycommon.ResolveAsyncTaskTemplateString(value, ctx))
+		}
+	}
 
 	client, err := service.GetHttpClientWithProxy(proxy)
 	if err != nil {
@@ -354,6 +434,14 @@ func (a *TaskAdaptor) ParseTaskResult(respBody []byte) (*relaycommon.TaskInfo, e
 	resTask := responseTask{}
 	if err := common.Unmarshal(respBody, &resTask); err != nil {
 		return nil, errors.Wrap(err, "unmarshal task result failed")
+	}
+	if mapped, ok := relaycommon.ParseAsyncTaskResultWithMapping(respBody, a.responseMapping); ok {
+		mapped.CompletionTokens = resTask.Usage.CompletionTokens
+		mapped.TotalTokens = resTask.Usage.TotalTokens
+		if mapped.TotalTokens <= 0 && mapped.CompletionTokens > 0 {
+			mapped.TotalTokens = mapped.CompletionTokens
+		}
+		return mapped, nil
 	}
 
 	taskResult := relaycommon.TaskInfo{

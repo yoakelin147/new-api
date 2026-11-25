@@ -7,7 +7,6 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"net/url"
 	"regexp"
 	"strings"
 	"sync"
@@ -327,47 +326,7 @@ func applyRequestPathRewrite(c *gin.Context, info *common.RelayInfo, requestURL 
 	case types.RelayFormatClaude:
 		requestPath = "/v1/messages"
 	}
-	var target string
-	for _, rule := range info.ChannelSetting.RequestPathRewrite {
-		if len(rule.Conditions) == 0 {
-			continue
-		}
-		matched := true
-		for condition, value := range rule.Conditions {
-			switch condition {
-			case "request_path":
-				matched = requestPath == strings.TrimSpace(value)
-			default:
-				matched = false
-			}
-			if !matched {
-				break
-			}
-		}
-		if matched {
-			target = rule.TargetPath
-			break
-		}
-	}
-	if target == "" {
-		return requestURL, nil
-	}
-	target = strings.TrimSpace(target)
-	if target == "" || !strings.HasPrefix(target, "/") {
-		return "", errors.New("request path rewrite target must start with '/'")
-	}
-	targetURL, err := url.ParseRequestURI(target)
-	if err != nil || targetURL.IsAbs() || targetURL.Host != "" || targetURL.Fragment != "" {
-		return "", fmt.Errorf("invalid request path rewrite target %q", target)
-	}
-	upstreamURL, err := url.Parse(requestURL)
-	if err != nil {
-		return "", fmt.Errorf("parse upstream request url failed: %w", err)
-	}
-	upstreamURL.Path = targetURL.Path
-	upstreamURL.RawPath = targetURL.RawPath
-	upstreamURL.RawQuery = targetURL.RawQuery
-	return upstreamURL.String(), nil
+	return RewriteRequestPath(info.ChannelSetting.RequestPathRewrite, requestPath, requestURL, "")
 }
 
 func DoApiRequest(a Adaptor, c *gin.Context, info *common.RelayInfo, requestBody io.Reader) (*http.Response, error) {

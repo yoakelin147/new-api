@@ -32,6 +32,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { Dialog } from '@/components/dialog'
+import { REQUEST_PATH_REWRITE_OPTIONS as REQUEST_PATH_OPTIONS } from '../../constants'
 import type { RequestPathRewriteRule } from '../../types'
 
 type RequestPathRewriteEditorDialogProps = {
@@ -40,14 +41,6 @@ type RequestPathRewriteEditorDialogProps = {
   onOpenChange: (open: boolean) => void
   onSave: (value: string) => void
 }
-
-const REQUEST_PATH_OPTIONS = [
-  '/v1/chat/completions',
-  '/v1/responses',
-  '/v1/messages',
-  '/v1/tools/search',
-  '/v1/tools/fetch',
-] as const
 
 const CONDITION_OPTIONS = [
   {
@@ -84,6 +77,9 @@ function parseRules(value: string): RequestPathRewriteRule[] | null {
 function isValidRule(rule: RequestPathRewriteRule): boolean {
   return (
     rule.target_path.startsWith('/') &&
+    (!rule.target_path.includes('{task_id}') ||
+      rule.conditions?.request_path ===
+        '/api/v3/contents/generations/tasks/{task_id}') &&
     REQUEST_PATH_OPTIONS.includes(
       rule.conditions?.request_path as (typeof REQUEST_PATH_OPTIONS)[number]
     )
@@ -233,6 +229,11 @@ export function RequestPathRewriteEditorDialog({
         }
         className='flex h-full min-h-0 flex-col'
       >
+        <p className='text-muted-foreground text-xs'>
+          {t(
+            'Task submit rules also rewrite polling paths and retain the upstream task ID. Place a query-specific rule first to override polling.'
+          )}
+        </p>
         <div className='flex items-center justify-between border-b pb-3'>
           <TabsList>
             <TabsTrigger value='visual'>

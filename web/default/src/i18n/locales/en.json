@@ -5281,6 +5281,9 @@
     "This target group already has an override. Edit the existing rule.": "This target group already has an override. Edit the existing rule.",
     "This name is not in pricing groups. Selecting it here does not create a pricing group or grant access.": "This name is not in pricing groups. Selecting it here does not create a pricing group or grant access.",
     "Add (+:)": "Add (+:)",
-    "Remove (-:)": "Remove (-:)"
+    "Remove (-:)": "Remove (-:)",
+    "Seedance task template": "Seedance task template",
+    "Task submit rules also rewrite polling paths and retain the upstream task ID. Place a query-specific rule first to override polling.": "Task submit rules also rewrite polling paths and retain the upstream task ID. Place a query-specific rule first to override polling.",
+    "Explicit async template paths take precedence over channel path rewrite rules.": "Explicit async template paths take precedence over channel path rewrite rules."
   }
 }

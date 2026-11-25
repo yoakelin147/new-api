@@ -80,3 +80,16 @@ func TestDoubaoPollingInitializationKeepsCompatibilityScoped(t *testing.T) {
 		}
 	}
 }
+
+func TestDoubaoNativeTemplateQueryShowsMappedResultAndRedactsIDs(t *testing.T) {
+	task := &model.Task{
+		TaskID: "task_public", Status: model.TaskStatusSuccess,
+		Properties:  model.Properties{OriginModelName: "public-mini"},
+		PrivateData: model.TaskPrivateData{UpstreamTaskID: "private-task", ResultURL: "https://example.com/result.mp4"},
+		Data:        []byte(`{"data":{"job_id":"private-task","state":"done"},"headers":{"Authorization":"private-key"}}`),
+	}
+	data, err := renderDoubaoNativeTask(task)
+	require.NoError(t, err)
+	require.JSONEq(t, `{"id":"task_public","model":"public-mini","status":"succeeded","data":{"job_id":"task_public","state":"done"},"content":{"video_url":"https://example.com/result.mp4"}}`, string(data))
+	require.NotContains(t, string(data), "private-")
+}

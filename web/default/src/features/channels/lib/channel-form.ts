@@ -21,6 +21,7 @@ import {
   CHANNEL_STATUS,
   ERROR_MESSAGES,
   MODEL_FETCHABLE_TYPES,
+  REQUEST_PATH_REWRITE_OPTIONS,
 } from '../constants'
 import type { Channel } from '../types'
 
@@ -71,6 +72,12 @@ function isOptionalRequestPathRewrite(value: string | undefined): boolean {
         return false
       }
       if (!isJsonObjectValue(rule.conditions)) return false
+      if (
+        rule.target_path.includes('{task_id}') &&
+        rule.conditions.request_path !==
+          '/api/v3/contents/generations/tasks/{task_id}'
+      )
+        return false
       const conditions = Object.entries(rule.conditions)
       return (
         conditions.length > 0 &&
@@ -78,13 +85,7 @@ function isOptionalRequestPathRewrite(value: string | undefined): boolean {
           ([condition, conditionValue]) =>
             condition === 'request_path' &&
             typeof conditionValue === 'string' &&
-            [
-              '/v1/chat/completions',
-              '/v1/responses',
-              '/v1/messages',
-              '/v1/tools/search',
-              '/v1/tools/fetch',
-            ].includes(conditionValue)
+            REQUEST_PATH_REWRITE_OPTIONS.some((path) => path === conditionValue)
         )
       )
     })

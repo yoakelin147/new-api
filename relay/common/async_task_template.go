@@ -22,7 +22,9 @@ type AsyncTaskTemplateContext struct {
 	ChannelID     int
 	ChannelType   int
 	Body          map[string]any
-	APIKey        string
+	// OriginalBody preserves client parameter types when Body is a converted payload.
+	OriginalBody map[string]any
+	APIKey       string
 }
 
 func SelectAsyncTaskUpstreamTemplate(
@@ -57,7 +59,15 @@ func SelectAsyncTaskUpstreamTemplate(
 }
 
 func BuildAsyncTaskTemplateURL(baseURL string, pathTemplate string, ctx AsyncTaskTemplateContext) string {
-	resolvedPath := ResolveAsyncTaskTemplateString(pathTemplate, ctx)
+	path, query, hasQuery := strings.Cut(pathTemplate, "?")
+	pathContext := ctx
+	pathContext.TaskID = url.PathEscape(ctx.TaskID)
+	resolvedPath := ResolveAsyncTaskTemplateString(path, pathContext)
+	if hasQuery {
+		queryContext := ctx
+		queryContext.TaskID = url.QueryEscape(ctx.TaskID)
+		resolvedPath += "?" + ResolveAsyncTaskTemplateString(query, queryContext)
+	}
 	if parsed, err := url.Parse(resolvedPath); err == nil && parsed.IsAbs() {
 		return resolvedPath
 	}
@@ -146,7 +156,11 @@ func ApplyAsyncTaskTemplateToBodyWithResult(
 		setTemplateBodyField(out, field, ResolveAsyncTaskTemplateValue(value, ctx))
 	}
 
-	matchedMapping := selectAsyncTaskParameterMapping(source, template.ParameterMappings)
+	parameterSource := source
+	if ctx.OriginalBody != nil {
+		parameterSource = ctx.OriginalBody
+	}
+	matchedMapping := selectAsyncTaskParameterMapping(parameterSource, template.ParameterMappings)
 	if matchedMapping != nil {
 		for _, field := range matchedMapping.StripFields {
 			deleteTemplateBodyField(out, field)

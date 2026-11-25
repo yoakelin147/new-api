@@ -324,12 +324,24 @@ const supportedModelEndpointPaths = [
     label: 'Videos',
     method: 'POST',
   },
+  {
+    value: '/v1/video/generations',
+    label: 'Videos',
+    method: 'POST',
+  },
+  {
+    value: '/api/v3/contents/generations/tasks',
+    label: 'DoubaoVideo',
+    method: 'POST',
+  },
 ]
 
 const supportedAsyncRequestPaths = supportedModelEndpointPaths.filter(
   (option) =>
     option.value === '/v1/images/generations/async' ||
-    option.value === '/v1/videos'
+    option.value === '/v1/videos' ||
+    option.value === '/v1/video/generations' ||
+    option.value === '/api/v3/contents/generations/tasks'
 )
 
 const jsonObjectString = z.string().refine((value) => {
@@ -1825,6 +1837,46 @@ function AsyncTaskUpstreamTemplateVisualEditor({
     setExpandedIds((current) => new Set(current).add(draft.id))
   }
 
+  const addSeedanceDraft = () => {
+    const draft = createEmptyAsyncTaskTemplateDraft()
+    draft.name = t('Seedance task template')
+    draft.channelType = '54'
+    draft.requestPath = '/api/v3/contents/generations/tasks'
+    draft.submitPath = '/seedance/api/v3/contents/generations/tasks'
+    draft.fetchPath = '/seedance/api/v3/contents/generations/tasks/{task_id}'
+    draft.stripFields = '[]'
+    draft.setFields = '{}'
+    draft.parameterMappings = '[]'
+    draft.body = '{}'
+    draft.responseMapping = JSON.stringify(
+      {
+        submit_task_id_paths: ['id'],
+        fetch_status_paths: ['status'],
+        fetch_result_url_paths: ['content.video_url'],
+        fetch_error_message_paths: ['error.message'],
+      },
+      null,
+      2
+    )
+    draft.submitResponseExample = JSON.stringify(
+      { id: 'task_example' },
+      null,
+      2
+    )
+    draft.fetchResponseExample = JSON.stringify(
+      {
+        id: 'task_example',
+        status: 'succeeded',
+        content: { video_url: 'https://example.com/video.mp4' },
+        usage: { completion_tokens: 1000, total_tokens: 1000 },
+      },
+      null,
+      2
+    )
+    emitDrafts([...drafts, draft])
+    setExpandedIds((current) => new Set(current).add(draft.id))
+  }
+
   const removeDraft = (id: string) => {
     emitDrafts(drafts.filter((draft) => draft.id !== id))
     setExpandedIds((current) => {
@@ -1854,11 +1906,27 @@ function AsyncTaskUpstreamTemplateVisualEditor({
             'Only enabled templates participate in async channel matching. Disabled templates are saved but never affect routing.'
           )}
         </p>
-        <Button type='button' variant='outline' size='sm' onClick={addDraft}>
-          <Plus data-icon='inline-start' />
-          {t('Add template')}
-        </Button>
+        <div className='flex flex-wrap gap-2'>
+          <Button
+            type='button'
+            variant='outline'
+            size='sm'
+            onClick={addSeedanceDraft}
+          >
+            <Plus data-icon='inline-start' />
+            {t('Seedance task template')}
+          </Button>
+          <Button type='button' variant='outline' size='sm' onClick={addDraft}>
+            <Plus data-icon='inline-start' />
+            {t('Add template')}
+          </Button>
+        </div>
       </div>
+      <p className='text-muted-foreground text-xs'>
+        {t(
+          'Explicit async template paths take precedence over channel path rewrite rules.'
+        )}
+      </p>
 
       {drafts.length === 0 ? (
         <div className='rounded-lg border p-6 text-center text-sm text-muted-foreground'>

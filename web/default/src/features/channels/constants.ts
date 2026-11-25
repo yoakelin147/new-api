@@ -21,6 +21,16 @@ For commercial licensing, please contact support@quantumnous.com
 // All label/name values are i18n keys; use t(value) when displaying.
 // ============================================================================
 
+export const REQUEST_PATH_REWRITE_OPTIONS = [
+  '/v1/chat/completions',
+  '/v1/responses',
+  '/v1/messages',
+  '/v1/tools/search',
+  '/v1/tools/fetch',
+  '/api/v3/contents/generations/tasks',
+  '/api/v3/contents/generations/tasks/{task_id}',
+] as const
+
 export const CHANNEL_TYPES = {
   0: 'Unknown',
   1: 'OpenAI',

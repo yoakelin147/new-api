@@ -967,11 +967,14 @@ func (channel *Channel) ValidateSettings() error {
 	for index, rule := range channelParams.RequestPathRewrite {
 		source := strings.TrimSpace(rule.Conditions["request_path"])
 		switch source {
-		case "/v1/chat/completions", "/v1/responses", "/v1/messages", "/v1/tools/search", "/v1/tools/fetch":
+		case "/v1/chat/completions", "/v1/responses", "/v1/messages", "/v1/tools/search", "/v1/tools/fetch", constant.DoubaoVideoTaskPath, constant.DoubaoVideoTaskPath + "/{task_id}":
 		default:
 			return fmt.Errorf("request_path_rewrite[%d].conditions.request_path is unsupported", index)
 		}
 		target := strings.TrimSpace(rule.TargetPath)
+		if strings.Contains(target, "{task_id}") && !strings.HasSuffix(source, "/{task_id}") {
+			return fmt.Errorf("request_path_rewrite[%d].target_path can use {task_id} only for the polling request path", index)
+		}
 		targetURL, err := url.ParseRequestURI(target)
 		if err != nil || target == "" || !strings.HasPrefix(target, "/") || targetURL.IsAbs() || targetURL.Host != "" || targetURL.Fragment != "" {
 			return fmt.Errorf("request_path_rewrite[%d].target_path must be a path starting with '/'", index)

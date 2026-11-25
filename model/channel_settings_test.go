@@ -13,7 +13,7 @@ func TestChannelValidateRequestPathRewriteSettings(t *testing.T) {
 	channel := &Channel{Setting: common.GetPointer(validSetting)}
 
 	require.NoError(t, channel.ValidateSettings())
-	for _, path := range []string{"/v1/tools/search", "/v1/tools/fetch"} {
+	for _, path := range []string{"/v1/tools/search", "/v1/tools/fetch", "/api/v3/contents/generations/tasks", "/api/v3/contents/generations/tasks/{task_id}"} {
 		setting := dto.ChannelSettings{DeepSeekToolCompatibility: true, RequestPathRewrite: []dto.RequestPathRewriteRule{{Conditions: map[string]string{"request_path": path}, TargetPath: "/custom"}}}
 		encoded, err := common.Marshal(setting)
 		require.NoError(t, err)
@@ -33,4 +33,6 @@ func TestChannelValidateRequestPathRewriteSettings(t *testing.T) {
 	invalidPath := `{"request_path_rewrite":[{"conditions":{"request_path":"/v1/unknown"},"target_path":"/custom"}]}`
 	channel.Setting = common.GetPointer(invalidPath)
 	require.ErrorContains(t, channel.ValidateSettings(), "conditions.request_path")
+	channel.Setting = common.GetPointer(`{"request_path_rewrite":[{"conditions":{"request_path":"/api/v3/contents/generations/tasks"},"target_path":"/seedance/{task_id}"}]}`)
+	require.ErrorContains(t, channel.ValidateSettings(), "only for the polling")
 }

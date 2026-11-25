@@ -19,6 +19,16 @@ func renderDoubaoNativeTask(task *model.Task) ([]byte, error) {
 	switch task.Status {
 	case model.TaskStatusSuccess:
 		body["status"] = "succeeded"
+		if resultURL := task.GetResultURL(); resultURL != "" {
+			content, _ := body["content"].(map[string]any)
+			if content == nil {
+				content = map[string]any{}
+				body["content"] = content
+			}
+			if content["video_url"] == nil || content["video_url"] == "" {
+				content["video_url"] = resultURL
+			}
+		}
 	case model.TaskStatusFailure:
 		body["status"] = "failed"
 		if errorBody, ok := body["error"].(map[string]any); !ok || errorBody["message"] == nil || errorBody["message"] == "" {

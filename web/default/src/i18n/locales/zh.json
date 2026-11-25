@@ -5281,6 +5281,9 @@
     "This target group already has an override. Edit the existing rule.": "该目标分组已配置倍率覆盖，请编辑现有规则。",
     "This name is not in pricing groups. Selecting it here does not create a pricing group or grant access.": "该名称不在定价分组中。在此选择不会创建定价分组或授予调用权限。",
     "Add (+:)": "添加（+:）",
-    "Remove (-:)": "移除（-:）"
+    "Remove (-:)": "移除（-:）",
+    "Seedance task template": "Seedance 任务模板",
+    "Task submit rules also rewrite polling paths and retain the upstream task ID. Place a query-specific rule first to override polling.": "任务提交规则也会重写后台查询路径并保留上游任务 ID。需要单独配置查询时，请将查询规则放在前面。",
+    "Explicit async template paths take precedence over channel path rewrite rules.": "异步模板中明确配置的路径优先于渠道请求路径重写。"
   }
 }

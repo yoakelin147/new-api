@@ -5281,6 +5281,9 @@
     "This target group already has an override. Edit the existing rule.": "Для этой целевой группы уже задан коэффициент. Измените существующее правило.",
     "This name is not in pricing groups. Selecting it here does not create a pricing group or grant access.": "Это имя отсутствует в тарифных группах. Его выбор здесь не создаёт тарифную группу и не предоставляет доступ.",
     "Add (+:)": "Добавить (+:)",
-    "Remove (-:)": "Удалить (-:)"
+    "Remove (-:)": "Удалить (-:)",
+    "Seedance task template": "Шаблон задачи Seedance",
+    "Task submit rules also rewrite polling paths and retain the upstream task ID. Place a query-specific rule first to override polling.": "Правила отправки также изменяют пути опроса и сохраняют ID задачи поставщика. Для отдельного пути опроса поместите специальное правило первым.",
+    "Explicit async template paths take precedence over channel path rewrite rules.": "Пути, явно заданные в асинхронном шаблоне, имеют приоритет над правилами изменения пути канала."
   }
 }

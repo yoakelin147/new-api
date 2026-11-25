@@ -380,12 +380,13 @@ func updateVideoSingleTask(ctx context.Context, adaptor TaskPollingAdaptor, ch *
 		key = privateData.Key
 	}
 	resp, err := adaptor.FetchTask(baseURL, key, map[string]any{
-		"channel_id":   ch.Id,
-		"channel_type": ch.Type,
-		"task_id":      task.GetUpstreamTaskID(),
-		"action":       task.Action,
-		"model":        task.Properties.OriginModelName,
-		"request_path": taskRequestPath(task),
+		"channel_id":     ch.Id,
+		"channel_type":   ch.Type,
+		"task_id":        task.GetUpstreamTaskID(),
+		"action":         task.Action,
+		"model":          task.Properties.OriginModelName,
+		"upstream_model": task.Properties.UpstreamModelName,
+		"request_path":   taskRequestPath(task),
 	}, proxy)
 	if err != nil {
 		return fmt.Errorf("fetchTask failed for task %s: %w", taskId, err)

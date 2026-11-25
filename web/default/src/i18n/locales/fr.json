@@ -5281,6 +5281,9 @@
     "This target group already has an override. Edit the existing rule.": "Ce groupe cible a déjà un ratio spécifique. Modifiez la règle existante.",
     "This name is not in pricing groups. Selecting it here does not create a pricing group or grant access.": "Ce nom ne figure pas dans les groupes tarifaires. Le sélectionner ici ne crée pas de groupe tarifaire et ne donne aucun droit d’accès.",
     "Add (+:)": "Ajouter (+:)",
-    "Remove (-:)": "Retirer (-:)"
+    "Remove (-:)": "Retirer (-:)",
+    "Seedance task template": "Modèle de tâche Seedance",
+    "Task submit rules also rewrite polling paths and retain the upstream task ID. Place a query-specific rule first to override polling.": "Les règles de soumission réécrivent aussi les chemins de suivi et conservent l’identifiant de tâche amont. Placez une règle de requête spécifique en premier pour remplacer le suivi.",
+    "Explicit async template paths take precedence over channel path rewrite rules.": "Les chemins explicitement définis dans le modèle asynchrone ont priorité sur les règles de réécriture du canal."
   }
 }

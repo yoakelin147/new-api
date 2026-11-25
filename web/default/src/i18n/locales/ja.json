@@ -5281,6 +5281,9 @@
     "This target group already has an override. Edit the existing rule.": "この対象グループには既に上書き倍率があります。既存のルールを編集してください。",
     "This name is not in pricing groups. Selecting it here does not create a pricing group or grant access.": "この名前は料金グループに登録されていません。ここで選択しても料金グループは作成されず、アクセス権限も付与されません。",
     "Add (+:)": "追加（+:）",
-    "Remove (-:)": "削除（-:）"
+    "Remove (-:)": "削除（-:）",
+    "Seedance task template": "Seedance タスクテンプレート",
+    "Task submit rules also rewrite polling paths and retain the upstream task ID. Place a query-specific rule first to override polling.": "タスク送信ルールは状態確認パスも書き換え、上流のタスク ID を保持します。状態確認を個別に設定する場合は、確認用ルールを先頭に置いてください。",
+    "Explicit async template paths take precedence over channel path rewrite rules.": "非同期テンプレートで明示したパスは、チャネルのリクエストパス書き換えルールより優先されます。"
   }
 }
