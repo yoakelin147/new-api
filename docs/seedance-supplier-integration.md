@@ -99,14 +99,16 @@ dreamina-seedance-2-0-mini-260615
 
 ### 四个可编辑模板
 
-价格单位为销售价美元/百万视频计费 Token，实际费用再乘分组倍率。以下沿用供应商 `/api/pricing` 在 **2026-11-17** 的参考报价，不会自动同步上游改价。价格档位不代表模型实际支持的分辨率。
+模板系数单位为美元/百万视频计费 Token，实际费用再乘分组倍率。以下采用 **2026-11-25** 核验的 [BytePlus 海外官方在线推理价格](https://docs.byteplus.com/docs/en/modelark/model-pricing.md)，直接使用美元单价，不对人民币报价做汇率换算。管理员可以按实际采购成本和利润要求修改销售价；模板不会自动同步上游改价。
 
 | 模型 | 480p / 720p（无 / 有参考视频） | 1080p（无 / 有） | 4k（无 / 有） |
 | --- | --- | --- | --- |
-| dreamina-seedance-2-0-260128 | 46 / 28 | 51 / 31 | 26 / 16 |
-| dreamina-seedance-2-0-fast-260128 | 37 / 22 | 37 / 22 | 37 / 22 |
-| dreamina-seedance-2-0-mini-260615 | 23 / 14 | 23 / 14 | 23 / 14 |
-| dreamina-seedance-2-5-260628 | 70 / 42 | 77 / 46 | 70 / 42 |
+| dreamina-seedance-2-0-260128 | 7 / 4.3 | 7.7 / 4.7 | 4 / 2.4 |
+| dreamina-seedance-2-0-fast-260128 | 5.6 / 3.3 | 官方不支持 | 官方不支持 |
+| dreamina-seedance-2-0-mini-260615 | 3.5 / 2.1 | 官方不支持 | 官方不支持 |
+| dreamina-seedance-2-5-260628 | 10.7 / 6.4 | 11.7 / 7 | 4.7 / 2.9 |
+
+此前模板误将供应商人民币报价数值作为美元系数；本次只修正预设模板，不覆盖已保存的模型表达式。已有模型需在编辑器重新选择对应模板、确认售价后保存。运行中的任务继续使用提交时冻结的价格快照，历史账单不重算。Fast、Mini 默认只提供 480p 和 720p；供应商额外支持的规格可由管理员自行添加定价。
 
 空单价不能保存，填 0 表示明确零单价。分辨率用小写且不能重复，可添加 `default` 行为其他分辨率兜底。没有兜底价格的未知分辨率会在提交时拒绝；上游完成时改到未定价的分辨率，则保留预扣并记“待核对”日志。视频表达式仅用于异步视频任务接口；普通 Chat/Responses 请求不会把这些视频价格当作文本价格使用。
 
@@ -126,7 +128,7 @@ dreamina-seedance-2-0-mini-260615
 | `referenceVideoField` | 可选实际视频引用路径；空时识别方舟 content 和通用 video_url(s)，空数组不算参考视频 |
 | `defaultResolution` | 请求省略分辨率时的档位，模板为 720p，应与上游默认值一致；配置不会改写请求 |
 
-例如：`video("auto", 50000, "", "", "", "720p", video_has_reference ? tier("with_video", c * 22) : tier("without_video", c * 37))`。这是原始表达式示例；可视化模板会生成逐分辨率的条件分支。
+例如：`video("auto", 50000, "", "", "", "720p", video_has_reference ? tier("with_video", c * 3.3) : tier("without_video", c * 5.6))`。这是 Seedance 2.0 Fast 的原始表达式示例；可视化模板会生成逐分辨率的条件分支。
 
 字段映射支持点分隔路径及数字数组索引，不支持脚本。上游用量必须为非负整数或整数字符串；缺失、null、负数、小数不能冒充有效用量。预扣的帧数估算主要适用于 Seedance；其他供应商可配置固定预扣 Token。平台不下载参考视频读取时长。
 
@@ -134,7 +136,7 @@ dreamina-seedance-2-0-mini-260615
 
 提交时冻结表达式、分组倍率、额度单位、请求时间以及表达式实际需要的标量参数。原始提示词、媒体内容和鉴权头不写入表达式快照。可视化的请求/时间倍率规则仍可叠加，结算复用同一个冻结时间，避免跨时段后临时变价。
 
-最终额度 = 表达式实际输出 ÷ 1,000,000 × 提交时 QuotaPerUnit × 提交时分组倍率。`c * 37` 表示 37 美元/百万计费 Token。与预扣额度做差，补扣或退款；差额为零也记录结算和真实用量。
+最终额度 = 表达式实际输出 ÷ 1,000,000 × 提交时 QuotaPerUnit × 提交时分组倍率。`c * 5.6` 表示 5.6 美元/百万计费 Token。与预扣额度做差，补扣或退款；差额为零也记录结算和真实用量。
 
 预扣、结算、退款继续在原有使用日志显示，保留实际 Token、档位、预扣金额、最终金额和差额。视频日志的任务平均单价包含表达式中的请求倍率，四个线性模板的单价就是对应档位报价。费用统计、客户账单 API、XLSX 导出共用 SQL/ClickHouse 日志聚合，差额不重复计请求数。上游提供实际宽高、时长、FPS 时展示，未返回时不把预估尺寸冒充实际尺寸。
 
@@ -286,23 +288,23 @@ curl -sS -X POST 'http://localhost:3000/api/v3/contents/generations/tasks' \
 ### dreamina-seedance-2-0-260128
 
 ```text
-video("auto", 0, "", "", "", "720p", video_resolution == "480p" && video_has_reference == false ? tier("480p_no_video", c * 46) : video_resolution == "480p" && video_has_reference == true ? tier("480p_has_video", c * 28) : video_resolution == "720p" && video_has_reference == false ? tier("720p_no_video", c * 46) : video_resolution == "720p" && video_has_reference == true ? tier("720p_has_video", c * 28) : video_resolution == "1080p" && video_has_reference == false ? tier("1080p_no_video", c * 51) : video_resolution == "1080p" && video_has_reference == true ? tier("1080p_has_video", c * 31) : video_resolution == "4k" && video_has_reference == false ? tier("4k_no_video", c * 26) : video_resolution == "4k" && video_has_reference == true ? tier("4k_has_video", c * 16) : -1)
+video("auto", 0, "", "", "", "720p", video_resolution == "480p" && video_has_reference == false ? tier("480p_no_video", c * 7) : video_resolution == "480p" && video_has_reference == true ? tier("480p_has_video", c * 4.3) : video_resolution == "720p" && video_has_reference == false ? tier("720p_no_video", c * 7) : video_resolution == "720p" && video_has_reference == true ? tier("720p_has_video", c * 4.3) : video_resolution == "1080p" && video_has_reference == false ? tier("1080p_no_video", c * 7.7) : video_resolution == "1080p" && video_has_reference == true ? tier("1080p_has_video", c * 4.7) : video_resolution == "4k" && video_has_reference == false ? tier("4k_no_video", c * 4) : video_resolution == "4k" && video_has_reference == true ? tier("4k_has_video", c * 2.4) : -1)
 ```
 
 ### dreamina-seedance-2-0-fast-260128
 
 ```text
-video("auto", 0, "", "", "", "720p", video_resolution == "480p" && video_has_reference == false ? tier("480p_no_video", c * 37) : video_resolution == "480p" && video_has_reference == true ? tier("480p_has_video", c * 22) : video_resolution == "720p" && video_has_reference == false ? tier("720p_no_video", c * 37) : video_resolution == "720p" && video_has_reference == true ? tier("720p_has_video", c * 22) : video_resolution == "1080p" && video_has_reference == false ? tier("1080p_no_video", c * 37) : video_resolution == "1080p" && video_has_reference == true ? tier("1080p_has_video", c * 22) : video_resolution == "4k" && video_has_reference == false ? tier("4k_no_video", c * 37) : video_resolution == "4k" && video_has_reference == true ? tier("4k_has_video", c * 22) : -1)
+video("auto", 0, "", "", "", "720p", video_resolution == "480p" && video_has_reference == false ? tier("480p_no_video", c * 5.6) : video_resolution == "480p" && video_has_reference == true ? tier("480p_has_video", c * 3.3) : video_resolution == "720p" && video_has_reference == false ? tier("720p_no_video", c * 5.6) : video_resolution == "720p" && video_has_reference == true ? tier("720p_has_video", c * 3.3) : -1)
 ```
 
 ### dreamina-seedance-2-0-mini-260615
 
 ```text
-video("auto", 0, "", "", "", "720p", video_resolution == "480p" && video_has_reference == false ? tier("480p_no_video", c * 23) : video_resolution == "480p" && video_has_reference == true ? tier("480p_has_video", c * 14) : video_resolution == "720p" && video_has_reference == false ? tier("720p_no_video", c * 23) : video_resolution == "720p" && video_has_reference == true ? tier("720p_has_video", c * 14) : video_resolution == "1080p" && video_has_reference == false ? tier("1080p_no_video", c * 23) : video_resolution == "1080p" && video_has_reference == true ? tier("1080p_has_video", c * 14) : video_resolution == "4k" && video_has_reference == false ? tier("4k_no_video", c * 23) : video_resolution == "4k" && video_has_reference == true ? tier("4k_has_video", c * 14) : -1)
+video("auto", 0, "", "", "", "720p", video_resolution == "480p" && video_has_reference == false ? tier("480p_no_video", c * 3.5) : video_resolution == "480p" && video_has_reference == true ? tier("480p_has_video", c * 2.1) : video_resolution == "720p" && video_has_reference == false ? tier("720p_no_video", c * 3.5) : video_resolution == "720p" && video_has_reference == true ? tier("720p_has_video", c * 2.1) : -1)
 ```
 
 ### dreamina-seedance-2-5-260628
 
 ```text
-video("auto", 0, "", "", "", "720p", video_resolution == "480p" && video_has_reference == false ? tier("480p_no_video", c * 70) : video_resolution == "480p" && video_has_reference == true ? tier("480p_has_video", c * 42) : video_resolution == "720p" && video_has_reference == false ? tier("720p_no_video", c * 70) : video_resolution == "720p" && video_has_reference == true ? tier("720p_has_video", c * 42) : video_resolution == "1080p" && video_has_reference == false ? tier("1080p_no_video", c * 77) : video_resolution == "1080p" && video_has_reference == true ? tier("1080p_has_video", c * 46) : video_resolution == "4k" && video_has_reference == false ? tier("4k_no_video", c * 70) : video_resolution == "4k" && video_has_reference == true ? tier("4k_has_video", c * 42) : -1)
+video("auto", 0, "", "", "", "720p", video_resolution == "480p" && video_has_reference == false ? tier("480p_no_video", c * 10.7) : video_resolution == "480p" && video_has_reference == true ? tier("480p_has_video", c * 6.4) : video_resolution == "720p" && video_has_reference == false ? tier("720p_no_video", c * 10.7) : video_resolution == "720p" && video_has_reference == true ? tier("720p_has_video", c * 6.4) : video_resolution == "1080p" && video_has_reference == false ? tier("1080p_no_video", c * 11.7) : video_resolution == "1080p" && video_has_reference == true ? tier("1080p_has_video", c * 7) : video_resolution == "4k" && video_has_reference == false ? tier("4k_no_video", c * 4.7) : video_resolution == "4k" && video_has_reference == true ? tier("4k_has_video", c * 2.9) : -1)
 ```

@@ -28,7 +28,58 @@ import {
 } from './video-expr'
 
 describe('visual video expression templates', () => {
-  test('all four templates round-trip and expose their eight price branches', () => {
+  test('templates use BytePlus USD rates only for officially priced resolutions', () => {
+    const expected = [
+      {
+        key: 'dreamina-seedance-2-0-260128',
+        prices: [
+          ['480p', '7', '4.3'],
+          ['720p', '7', '4.3'],
+          ['1080p', '7.7', '4.7'],
+          ['4k', '4', '2.4'],
+        ],
+      },
+      {
+        key: 'dreamina-seedance-2-0-fast-260128',
+        prices: [
+          ['480p', '5.6', '3.3'],
+          ['720p', '5.6', '3.3'],
+        ],
+      },
+      {
+        key: 'dreamina-seedance-2-0-mini-260615',
+        prices: [
+          ['480p', '3.5', '2.1'],
+          ['720p', '3.5', '2.1'],
+        ],
+      },
+      {
+        key: 'dreamina-seedance-2-5-260628',
+        prices: [
+          ['480p', '10.7', '6.4'],
+          ['720p', '10.7', '6.4'],
+          ['1080p', '11.7', '7'],
+          ['4k', '4.7', '2.9'],
+        ],
+      },
+    ]
+    assert.deepEqual(
+      videoExpressionTemplates().map((template) => {
+        const config = tryParseVideoExpr(template.expr)
+        assert.ok(config)
+        return {
+          key: template.key,
+          prices: config.prices.map((row) => [
+            row.resolution,
+            row.no_video,
+            row.has_video,
+          ]),
+        }
+      }),
+      expected
+    )
+  })
+  test('all four templates round-trip and expose their price branches', () => {
     const templates = videoExpressionTemplates()
     assert.equal(templates.length, 4)
     for (const template of templates) {
@@ -41,7 +92,7 @@ describe('visual video expression templates', () => {
           '(hour("Asia/Shanghai") >= 0 ? 1 : 1)'
         )
       )
-      assert.equal(tiers.length, 8)
+      assert.equal(tiers.length, config.prices.length * 2)
       assert.equal(
         Number(tiers[0].outputPrice),
         Number(config.prices[0].no_video)
@@ -93,13 +144,13 @@ describe('visual video expression templates', () => {
       resolution: '1080p',
       hasReference: true,
     })
-    assert.equal(result.cost, 31000)
+    assert.equal(result.cost, 4700)
     assert.equal(result.matchedTier, '1080p / 参考视频生成')
     config.has_video_name = config.no_video_name
     assert.equal(generateVideoExpr(config), '')
   })
   test('only equal 480p and 720p prices are merged for display', () => {
-    const config = tryParseVideoExpr(videoExpressionTemplates()[1].expr)
+    const config = tryParseVideoExpr(videoExpressionTemplates()[0].expr)
     assert.ok(config)
     const rows = videoPriceDisplayRows(config)
     assert.deepEqual(

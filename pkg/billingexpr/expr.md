@@ -99,7 +99,7 @@ literal strings/integers; `reservedTokens` is bounded to 0–2147483647. The las
 argument uses the same `tier()` and token coefficient syntax as other models.
 
 ```text
-video("auto", 50000, "", "", "", "720p", video_has_reference ? tier("with_video", c * 22) : tier("without_video", c * 37))
+video("auto", 50000, "", "", "", "720p", video_has_reference ? tier("with_video", c * 3.3) : tier("without_video", c * 5.6))
 ```
 
 `auto` selects valid `usage.completion_tokens` first, then `usage.total_tokens`.
@@ -113,6 +113,10 @@ Templates live in **Billing & Payments → Model Pricing → Expression**, using
 `billing_setting.billing_mode` and `billing_setting.billing_expr`. Four editable
 Seedance examples round-trip their resolution/reference-video matrix and field
 mappings. There is no separate video-price configuration page.
+Their default coefficients use BytePlus online inference USD/1M-token prices
+verified on 2026-11-25 at https://docs.byteplus.com/docs/en/modelark/model-pricing.md.
+Fast and Mini presets include only the officially supported 480p/720p resolutions.
+Template changes do not overwrite saved expressions or frozen task snapshots.
 
 Async tasks serialize the frozen `BillingSnapshot` plus only referenced scalar
 fields, non-credential headers, evaluated instant and derived video flags in

@@ -243,30 +243,27 @@ export function videoPriceDisplayRows(config: VideoVisualConfig) {
 }
 
 export function videoExpressionTemplates() {
+  // BytePlus USD/1M tokens, verified 2026-11-25: https://docs.byteplus.com/docs/en/modelark/model-pricing.md
   const quotes: Record<string, number[][]> = {
     'dreamina-seedance-2-0-260128': [
-      [46, 28],
-      [46, 28],
-      [51, 31],
-      [26, 16],
+      [7, 4.3],
+      [7, 4.3],
+      [7.7, 4.7],
+      [4, 2.4],
     ],
     'dreamina-seedance-2-0-fast-260128': [
-      [37, 22],
-      [37, 22],
-      [37, 22],
-      [37, 22],
+      [5.6, 3.3],
+      [5.6, 3.3],
     ],
     'dreamina-seedance-2-0-mini-260615': [
-      [23, 14],
-      [23, 14],
-      [23, 14],
-      [23, 14],
+      [3.5, 2.1],
+      [3.5, 2.1],
     ],
     'dreamina-seedance-2-5-260628': [
-      [70, 42],
-      [70, 42],
-      [77, 46],
-      [70, 42],
+      [10.7, 6.4],
+      [10.7, 6.4],
+      [11.7, 7],
+      [4.7, 2.9],
     ],
   }
   return Object.entries(quotes).map(([model, prices]) => ({
@@ -279,11 +276,13 @@ export function videoExpressionTemplates() {
       request_resolution_field: '',
       response_resolution_field: '',
       reference_video_field: '',
-      prices: ['480p', '720p', '1080p', '4k'].map((resolution, index) => ({
-        resolution,
-        no_video: String(prices[index][0]),
-        has_video: String(prices[index][1]),
-      })),
+      prices: ['480p', '720p', '1080p', '4k']
+        .slice(0, prices.length)
+        .map((resolution, index) => ({
+          resolution,
+          no_video: String(prices[index][0]),
+          has_video: String(prices[index][1]),
+        })),
     }),
   }))
 }
