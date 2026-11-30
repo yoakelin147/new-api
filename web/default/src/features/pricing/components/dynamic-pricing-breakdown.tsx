@@ -25,6 +25,8 @@ import { Badge } from '@/components/ui/badge'
 import { StaticDataTable } from '@/components/data-table'
 import {
   BILLING_PRICING_VARS,
+  getCacheWriteLabels,
+  getCacheWriteMode,
   MATCH_CONTAINS,
   MATCH_EQ,
   MATCH_EXISTS,
@@ -43,6 +45,7 @@ import {
 
 type DynamicPricingBreakdownProps = {
   billingExpr: string | null | undefined
+  modelName?: string
   /**
    * Label of the tier that fired for the current request. When provided,
    * the corresponding row is highlighted and tagged as "Matched". Used by
@@ -188,6 +191,7 @@ function describeGroup(
 
 export function DynamicPricingBreakdown({
   billingExpr,
+  modelName,
   matchedTierLabel,
   hideCacheColumns = false,
 }: DynamicPricingBreakdownProps) {
@@ -252,6 +256,11 @@ export function DynamicPricingBreakdown({
     )
   }
 
+  const cacheMode = getCacheWriteMode(
+    tiers.some((tier) => Number(tier.cacheCreate12hPrice) > 0),
+    tiers.some((tier) => Number(tier.cacheCreate1hPrice) > 0),
+    modelName
+  )
   const visiblePriceFields = BILLING_PRICING_VARS.filter((v) => {
     if (!hasTiers) return false
     if (hideCacheColumns && v.group === 'cache') return false
@@ -325,7 +334,11 @@ export function DynamicPricingBreakdown({
                       return (
                         <div key={v.field} className='min-w-0'>
                           <div className='text-muted-foreground truncate text-[10px] font-medium tracking-wider uppercase'>
-                            {t(v.shortLabel)}
+                            {t(
+                              v.key === 'cc'
+                                ? getCacheWriteLabels(cacheMode).shortLabel
+                                : v.shortLabel
+                            )}
                           </div>
                           <div className='truncate font-mono text-sm font-semibold'>
                             {value > 0
@@ -396,7 +409,11 @@ export function DynamicPricingBreakdown({
               },
               ...visiblePriceFields.map((v, index) => ({
                 id: v.field ?? `price-${index}`,
-                header: t(v.shortLabel),
+                header: t(
+                  v.key === 'cc'
+                    ? getCacheWriteLabels(cacheMode).shortLabel
+                    : v.shortLabel
+                ),
                 className: 'text-muted-foreground py-2 text-right font-medium',
                 cellClassName: 'py-2.5 text-right align-top font-mono',
                 cell: (tier: ParsedTier) => {

@@ -1,4 +1,11 @@
 {
+  "Cache Write (30m)": "Ghi bộ nhớ đệm (30 phút)",
+  "Cache Write (12h)": "Ghi bộ nhớ đệm (12 giờ)",
+  "Cache create (30m) price": "Giá ghi bộ nhớ đệm (30 phút)",
+  "Cache create (12h) price": "Giá ghi bộ nhớ đệm (12 giờ)",
+  "Cache create (5m) price": "Giá ghi bộ nhớ đệm (5 phút)",
+  "GPT (30m / 12h)": "GPT (30 phút / 12 giờ)",
+  "Claude (5m / 1h)": "Claude (5 phút / 1 giờ)",
   "translation": {
     "360": "360",
     "1000": "1000",

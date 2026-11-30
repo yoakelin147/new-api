@@ -24,7 +24,13 @@ import { tryParseVideoExpr } from './video-expr'
 
 export const CACHE_MODE_TIMED = 'timed'
 export const CACHE_MODE_GENERIC = 'generic'
-export type CacheMode = typeof CACHE_MODE_TIMED | typeof CACHE_MODE_GENERIC
+export const CACHE_MODE_GPT = 'gpt'
+export const CACHE_MODE_CUSTOM = 'custom'
+export type CacheMode =
+  | typeof CACHE_MODE_TIMED
+  | typeof CACHE_MODE_GENERIC
+  | typeof CACHE_MODE_GPT
+  | typeof CACHE_MODE_CUSTOM
 
 export type TierConditionInput = {
   var: 'p' | 'c' | 'len'
@@ -41,6 +47,7 @@ export type VisualTier = {
   cache_read_unit_cost?: number
   cache_create_unit_cost?: number
   cache_create_1h_unit_cost?: number
+  cache_create_12h_unit_cost?: number
   image_unit_cost?: number
   image_output_unit_cost?: number
   audio_input_unit_cost?: number
@@ -55,6 +62,11 @@ export type VisualConfig = {
 export function getTierCacheMode(
   tier: Partial<VisualTier> | null | undefined
 ): CacheMode {
+  const has12h = Number(tier?.cache_create_12h_unit_cost) > 0
+  const has1h = Number(tier?.cache_create_1h_unit_cost) > 0
+  if ((has12h && has1h) || tier?.cache_mode === CACHE_MODE_CUSTOM)
+    return CACHE_MODE_CUSTOM
+  if (has12h || tier?.cache_mode === CACHE_MODE_GPT) return CACHE_MODE_GPT
   if (tier?.cache_mode === CACHE_MODE_TIMED) return CACHE_MODE_TIMED
   if (tier?.cache_mode === CACHE_MODE_GENERIC) return CACHE_MODE_GENERIC
   return Number(tier?.cache_create_1h_unit_cost) > 0
@@ -69,12 +81,13 @@ export function normalizeVisualTier(
     label: tier.label ?? '',
     input_unit_cost: Number(tier.input_unit_cost) || 0,
     output_unit_cost: Number(tier.output_unit_cost) || 0,
-    cache_mode: getTierCacheMode(tier),
     conditions: Array.isArray(tier.conditions) ? tier.conditions : [],
     ...tier,
+    cache_mode: getTierCacheMode(tier),
     cache_read_unit_cost: Number(tier.cache_read_unit_cost) || 0,
     cache_create_unit_cost: Number(tier.cache_create_unit_cost) || 0,
     cache_create_1h_unit_cost: Number(tier.cache_create_1h_unit_cost) || 0,
+    cache_create_12h_unit_cost: Number(tier.cache_create_12h_unit_cost) || 0,
     image_unit_cost: Number(tier.image_unit_cost) || 0,
     image_output_unit_cost: Number(tier.image_output_unit_cost) || 0,
     audio_input_unit_cost: Number(tier.audio_input_unit_cost) || 0,
@@ -255,6 +268,7 @@ const ESTIMATOR_VARS = [
   { var: 'cr', stateKey: 'cacheReadTokens' },
   { var: 'cc', stateKey: 'cacheCreateTokens' },
   { var: 'cc1h', stateKey: 'cacheCreate1hTokens' },
+  { var: 'cc12h', stateKey: 'cacheCreate12hTokens' },
   { var: 'img', stateKey: 'imageTokens' },
   { var: 'img_o', stateKey: 'imageOutputTokens' },
   { var: 'ai', stateKey: 'audioInputTokens' },
@@ -352,7 +366,11 @@ export function evalExprLocally(
     const cacheCreateTokens = extraTokenValues.cacheCreateTokens || 0
     const cacheCreate1hTokens = extraTokenValues.cacheCreate1hTokens || 0
     const len =
-      promptTokens + cacheReadTokens + cacheCreateTokens + cacheCreate1hTokens
+      promptTokens +
+      cacheReadTokens +
+      cacheCreateTokens +
+      cacheCreate1hTokens +
+      (extraTokenValues.cacheCreate12hTokens || 0)
     const timeCache = new Map<string, BillingTimeValues>()
     const timeValue = (timezone: string, key: keyof BillingTimeValues) => {
       let values = timeCache.get(timezone)

@@ -696,3 +696,12 @@ func TestTryTieredSettleNoClampInRange(t *testing.T) {
 	require.NotNil(t, result)
 	require.Nil(t, relayInfo.QuotaClamp, "in-range settlement must not record a clamp")
 }
+
+func TestCalculateTextQuotaSummaryBills12hCacheAtDoubleWriteRatio(t *testing.T) {
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	info := &relaycommon.RelayInfo{OriginModelName: "gpt", PriceData: types.PriceData{ModelRatio: 1, CacheCreationRatio: 1.25, GroupRatioInfo: types.GroupRatioInfo{GroupRatio: 1}}}
+	usage := &dto.Usage{PromptTokens: 100, PromptTokensDetails: dto.InputTokenDetails{CacheWriteTokens: 40, CacheWriteTokensDetails: &dto.CacheWriteTokenDetails{TTL12hTokens: 20}}}
+	summary := calculateTextQuotaSummary(c, info, usage)
+	require.Equal(t, 20, summary.CacheCreationTokens12h)
+	require.Equal(t, 135, summary.Quota) // 60 + 20*1.25 + 20*2.5
+}

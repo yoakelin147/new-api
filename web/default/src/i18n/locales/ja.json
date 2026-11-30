@@ -1,4 +1,11 @@
 {
+  "Cache Write (30m)": "キャッシュ書き込み（30分）",
+  "Cache Write (12h)": "キャッシュ書き込み（12時間）",
+  "Cache create (30m) price": "キャッシュ書き込み（30分）の価格",
+  "Cache create (12h) price": "キャッシュ書き込み（12時間）の価格",
+  "Cache create (5m) price": "キャッシュ書き込み（5分）の価格",
+  "GPT (30m / 12h)": "GPT（30分 / 12時間）",
+  "Claude (5m / 1h)": "Claude（5分 / 1時間）",
   "translation": {
     "360": "360",
     "1000": "1000",

@@ -1,4 +1,11 @@
 {
+  "Cache Write (30m)": "Cache Write (30m)",
+  "Cache Write (12h)": "Cache Write (12h)",
+  "Cache create (30m) price": "Cache create (30m) price",
+  "Cache create (12h) price": "Cache create (12h) price",
+  "Cache create (5m) price": "Cache create (5m) price",
+  "GPT (30m / 12h)": "GPT (30m / 12h)",
+  "Claude (5m / 1h)": "Claude (5m / 1h)",
   "translation": {
     "360": "360",
     "1000": "1000",

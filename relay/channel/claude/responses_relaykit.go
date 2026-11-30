@@ -275,3 +275,33 @@ func validateClaudeKitTools(raw json.RawMessage, namespace string, seen map[stri
 	}
 	return nil
 }
+
+// Use relaykit's Claude schema normalization without changing the legacy Chat conversion.
+func flattenClaudeChatToolSchema(tool dto.ToolCallRequest) (map[string]any, error) {
+	var converted kitdto.ToolCallRequest
+	if err := copyClaudeKitValue(tool, &converted); err != nil {
+		return nil, err
+	}
+	// The synthetic request only carries the tool; max_tokens satisfies Messages validation.
+	result, err := kitconvert.ConvertRequest(context.Background(), &convmeta.Values{}, kittypes.RelayFormatClaude, &kitdto.GeneralOpenAIRequest{MaxTokens: common.GetPointer(uint(1)), Tools: []kitdto.ToolCallRequest{converted}})
+	if err != nil {
+		return nil, err
+	}
+	request, ok := result.Value.(*kitdto.ClaudeRequest)
+	if !ok {
+		return nil, fmt.Errorf("invalid normalized Claude tool request")
+	}
+	tools := request.GetTools()
+	if len(tools) != 1 {
+		return nil, fmt.Errorf("missing normalized Claude tool schema")
+	}
+	native, ok := tools[0].(*kitdto.Tool)
+	if !ok {
+		return nil, fmt.Errorf("invalid normalized Claude tool schema")
+	}
+	var schema map[string]any
+	if err := common.Unmarshal(native.InputSchema, &schema); err != nil {
+		return nil, err
+	}
+	return schema, nil
+}

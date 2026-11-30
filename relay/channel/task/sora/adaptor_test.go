@@ -274,3 +274,19 @@ func TestEstimateBillingSkipsImageGenerateRatios(t *testing.T) {
 
 	require.Nil(t, adaptor.EstimateBilling(nil, info))
 }
+
+func TestAsyncImageRequestAppliesBoundedParameterOverride(t *testing.T) {
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/images/generations/async", bytes.NewBufferString(`{"model":"image","prompt":"fox","n":1}`))
+	c.Request.Header.Set("Content-Type", "application/json")
+	t.Cleanup(func() { common.CleanupBodyStorage(c) })
+	info := &relaycommon.RelayInfo{TaskRelayInfo: &relaycommon.TaskRelayInfo{Action: constant.TaskActionImageGenerate}, ChannelMeta: &relaycommon.ChannelMeta{UpstreamModelName: "mapped-image", ParamOverride: map[string]any{"quality": "high"}}}
+	body, err := (&TaskAdaptor{}).BuildRequestBody(c, info)
+	require.NoError(t, err)
+	raw, err := io.ReadAll(body)
+	require.NoError(t, err)
+	require.JSONEq(t, `{"model":"mapped-image","prompt":"fox","n":1,"quality":"high"}`, string(raw))
+	info.ParamOverride["n"] = dto.MaxImageN + 1
+	_, err = (&TaskAdaptor{}).BuildRequestBody(c, info)
+	require.ErrorContains(t, err, "overridden image n")
+}

@@ -1,4 +1,11 @@
 {
+  "Cache Write (30m)": "Запись кеша (30 мин)",
+  "Cache Write (12h)": "Запись кеша (12 ч)",
+  "Cache create (30m) price": "Цена записи кеша (30 мин)",
+  "Cache create (12h) price": "Цена записи кеша (12 ч)",
+  "Cache create (5m) price": "Цена записи кеша (5 мин)",
+  "GPT (30m / 12h)": "GPT (30 мин / 12 ч)",
+  "Claude (5m / 1h)": "Claude (5 мин / 1 ч)",
   "translation": {
     "360": "360",
     "1000": "1000",

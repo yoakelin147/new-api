@@ -19,6 +19,7 @@ import (
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/setting"
+	"github.com/QuantumNous/new-api/types"
 
 	"github.com/gin-gonic/gin"
 	"github.com/pkg/errors"
@@ -234,6 +235,19 @@ func (a *TaskAdaptor) BuildRequestBody(c *gin.Context, info *relaycommon.RelayIn
 				delete(bodyMap, "type")
 			}
 			if newBody, err := common.Marshal(bodyMap); err == nil {
+				if info.TaskRelayInfo != nil && info.Action == constant.TaskActionImageGenerate && info.ChannelMeta != nil && len(info.ParamOverride) > 0 {
+					newBody, err = relaycommon.ApplyParamOverrideWithRelayInfo(newBody, info)
+					if err != nil {
+						if errors.Is(err, relaycommon.ErrParamOverrideRequestValue) {
+							return nil, types.NewErrorWithStatusCode(err, types.ErrorCodeInvalidRequest, http.StatusBadRequest)
+						}
+						return nil, err
+					}
+					var count struct{ N *uint }
+					if err := common.Unmarshal(newBody, &count); err != nil || count.N != nil && *count.N > dto.MaxImageN {
+						return nil, types.NewErrorWithStatusCode(fmt.Errorf("overridden image n must be an integer between 0 and %d", dto.MaxImageN), types.ErrorCodeInvalidRequest, http.StatusBadRequest)
+					}
+				}
 				return bytes.NewReader(newBody), nil
 			}
 		}

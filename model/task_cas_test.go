@@ -237,3 +237,25 @@ func TestUpdateWithStatus_ConcurrentWinner(t *testing.T) {
 	}
 	assert.Equal(t, 1, winCount, "exactly one goroutine should win the CAS")
 }
+
+func TestUnfinishedTaskQueriesKeepFullProgress(t *testing.T) {
+	truncateTables(t)
+	for _, status := range []TaskStatus{TaskStatusInProgress, TaskStatusSuccess, TaskStatusFailure} {
+		insertTask(t, &Task{TaskID: string(status), Status: status, Progress: "100%", SubmitTime: 100})
+	}
+	for _, tasks := range [][]*Task{GetAllUnFinishSyncTasks(10), GetTimedOutUnfinishedTasks(101, 10)} {
+		require.Len(t, tasks, 1)
+		require.Equal(t, TaskStatus(TaskStatusInProgress), tasks[0].Status)
+	}
+}
+
+func TestModelConfiguredForGroupsIncludesDisabledAbilities(t *testing.T) {
+	truncateTables(t)
+	require.NoError(t, DB.Create(&Ability{Group: "available", Model: "model-a", ChannelId: 1, Enabled: false}).Error)
+	found, err := IsModelConfiguredForGroups([]string{"empty", "available"}, "model-a")
+	require.NoError(t, err)
+	require.True(t, found)
+	found, err = IsModelConfiguredForGroups([]string{"empty"}, "model-a")
+	require.NoError(t, err)
+	require.False(t, found)
+}

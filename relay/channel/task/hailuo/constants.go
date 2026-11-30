@@ -1,10 +1,12 @@
 package hailuo
 
 const (
+	h3MaxModel  = "MiniMax-H3-Max"
 	ChannelName = "hailuo-video"
 )
 
 var ModelList = []string{
+	h3MaxModel,
 	"MiniMax-Hailuo-2.3",
 	"MiniMax-Hailuo-2.3-Fast",
 	"MiniMax-Hailuo-02",

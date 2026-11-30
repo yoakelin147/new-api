@@ -19,6 +19,7 @@ import (
 	"github.com/QuantumNous/new-api/relay/channel/openai"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/relay/helper"
+	kitreasoning "github.com/QuantumNous/new-api/relaykit/relayconvert/reasoning"
 	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/setting/model_setting"
 	"github.com/QuantumNous/new-api/setting/reasoning"
@@ -134,6 +135,26 @@ func clampThinkingBudgetByEffort(modelName string, effort string) int {
 func ThinkingAdaptor(geminiRequest *dto.GeminiChatRequest, info *relaycommon.RelayInfo, oaiRequest ...dto.GeneralOpenAIRequest) {
 	if model_setting.GetGeminiSettings().ThinkingAdapterEnabled {
 		modelName := info.UpstreamModelName
+		base, level, _ := reasoning.TrimEffortSuffix(modelName)
+		if strings.HasPrefix(strings.ToLower(base), "gemini-4-") {
+			config := geminiRequest.GenerationConfig.ThinkingConfig
+			intent := kitreasoning.Intent{Effort: kitreasoning.Effort(level)}
+			if config != nil && config.ThinkingLevel != "" {
+				intent.Effort = kitreasoning.Effort(strings.ToLower(config.ThinkingLevel))
+			} else if intent.Effort == "" && len(oaiRequest) > 0 {
+				intent.Effort = kitreasoning.Effort(oaiRequest[0].ReasoningEffort)
+			}
+			if intent.Effort != "" {
+				mapped, err := kitreasoning.RenderGemini(base, intent, nil, 0)
+				if err == nil && mapped.Config != nil {
+					geminiRequest.GenerationConfig.ThinkingConfig = &dto.GeminiThinkingConfig{
+						ThinkingLevel: mapped.Config.ThinkingLevel, IncludeThoughts: config == nil || config.IncludeThoughts,
+					}
+					info.ReasoningEffort = string(mapped.EffectiveEffort)
+				}
+				return
+			}
+		}
 		isNew25Pro := strings.HasPrefix(modelName, "gemini-2.5-pro") &&
 			!strings.HasPrefix(modelName, "gemini-2.5-pro-preview-05-06") &&
 			!strings.HasPrefix(modelName, "gemini-2.5-pro-preview-03-25")
@@ -1094,12 +1115,12 @@ func responseGeminiChat2OpenAI(c *gin.Context, response *dto.GeminiChatResponse)
 			if inlineGrow > 0 {
 				content.Grow(inlineGrow)
 			}
-			appended := 0
+			previousBlock := false
 			writeSep := func() {
-				if appended > 0 {
+				if content.Len() > 0 && !strings.HasSuffix(content.String(), "\n") {
 					content.WriteByte('\n')
 				}
-				appended++
+				previousBlock = true
 			}
 			var toolCalls []dto.ToolCallResponse
 			for _, part := range candidate.Content.Parts {
@@ -1142,10 +1163,12 @@ func responseGeminiChat2OpenAI(c *gin.Context, response *dto.GeminiChatResponse)
 						content.WriteString(part.CodeExecutionResult.Output)
 						content.WriteString("\n```")
 					} else {
-						// 过滤掉空行
-						if part.Text != "\n" {
-							writeSep()
+						if part.Text != "" {
+							if previousBlock && !strings.HasPrefix(part.Text, "\n") {
+								writeSep()
+							}
 							content.WriteString(part.Text)
+							previousBlock = false
 						}
 					}
 				}
@@ -1343,7 +1366,7 @@ func handleFinalStream(c *gin.Context, info *relaycommon.RelayInfo, resp *dto.Ch
 
 func geminiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Response, callback func(data string, geminiResponse *dto.GeminiChatResponse) bool) (*dto.Usage, *types.NewAPIError) {
 	var usage = &dto.Usage{}
-	var imageCount int
+	var inlineOutput geminiInlineOutput
 	responseText := strings.Builder{}
 
 	helper.StreamScannerHandler(c, resp, info, func(data string, sr *helper.StreamResult) {
@@ -1357,12 +1380,9 @@ func geminiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http
 			common.SetContextKey(c, constant.ContextKeyAdminRejectReason, fmt.Sprintf("gemini_block_reason=%s", *geminiResponse.PromptFeedback.BlockReason))
 		}
 
-		// 统计图片数量
+		inlineOutput.observe(&geminiResponse)
 		for _, candidate := range geminiResponse.Candidates {
 			for _, part := range candidate.Content.Parts {
-				if part.InlineData != nil && part.InlineData.MimeType != "" {
-					imageCount++
-				}
 				if part.Text != "" {
 					responseText.WriteString(part.Text)
 				}
@@ -1383,15 +1403,16 @@ func geminiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http
 		return nil, err
 	}
 
-	if imageCount != 0 {
-		if usage.CompletionTokens == 0 {
-			usage.CompletionTokens = imageCount * 1400
-		}
+	if usage.PromptTokens == 0 {
+		usage.PromptTokens = info.GetEstimatePromptTokens()
 	}
+	inlineOutput.fillZeroCompletion(usage)
 
 	if usage.CompletionTokens <= 0 {
 		if info.ReceivedResponseCount > 0 {
-			usage = service.ResponseText2Usage(c, responseText.String(), info.UpstreamModelName, info.GetEstimatePromptTokens())
+			estimated := service.ResponseText2Usage(c, responseText.String(), info.UpstreamModelName, usage.PromptTokens)
+			usage.CompletionTokens = estimated.CompletionTokens
+			usage.TotalTokens = estimated.TotalTokens
 		} else {
 			usage = &dto.Usage{}
 		}
@@ -1553,8 +1574,7 @@ func GeminiChatHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.R
 	}
 	fullTextResponse := responseGeminiChat2OpenAI(c, &geminiResponse)
 	fullTextResponse.Model = info.UpstreamModelName
-	usage := buildUsageFromGeminiMetadata(geminiResponse.UsageMetadata, info.GetEstimatePromptTokens())
-
+	usage := buildUsageFromGeminiResponse(&geminiResponse, info.GetEstimatePromptTokens())
 	fullTextResponse.Usage = usage
 
 	switch info.RelayFormat {

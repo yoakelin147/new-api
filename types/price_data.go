@@ -11,6 +11,8 @@ type GroupRatioInfo struct {
 	HasSpecialRatio   bool
 }
 
+const OpenAICacheCreation12hMultiplier = 2
+
 type PriceData struct {
 	VideoTokenBilling    *VideoTokenBilling
 	FreeModel            bool

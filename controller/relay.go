@@ -303,7 +303,7 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 func requestValidationError(c *gin.Context, err error) *types.NewAPIError {
 	if common.GetContextKeyInt(c, constant.ContextKeyChannelType) == constant.ChannelTypeMoonshot ||
 		common.GetContextKeyInt(c, constant.ContextKeyChannelType) == constant.ChannelTypeDeepSeek ||
-		c.Request.URL.Path == "/v1/tools/search" || c.Request.URL.Path == "/v1/tools/fetch" {
+		c.Request != nil && c.Request.URL != nil && (c.Request.URL.Path == "/v1/tools/search" || c.Request.URL.Path == "/v1/tools/fetch") {
 		return types.NewErrorWithStatusCode(err, types.ErrorCodeInvalidRequest, http.StatusBadRequest, types.ErrOptionWithSkipRetry())
 	}
 	return types.NewError(err, types.ErrorCodeInvalidRequest)
@@ -436,6 +436,12 @@ func shouldRetry(c *gin.Context, openaiErr *types.NewAPIError, retryTimes int) b
 	}
 	if _, ok := c.Get("specific_channel_id"); ok {
 		return false
+	}
+	if service.IsLocalRelayError(openaiErr) {
+		switch openaiErr.GetErrorCode() {
+		case types.ErrorCodeInvalidRequest, types.ErrorCodeConvertRequestFailed, types.ErrorCodeReadRequestBodyFailed:
+			return false
+		}
 	}
 	code := openaiErr.StatusCode
 	if code >= 200 && code < 300 {

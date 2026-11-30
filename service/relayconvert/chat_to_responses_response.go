@@ -121,6 +121,7 @@ func UsageFromChatUsage(src *dto.Usage) *dto.Usage {
 		details.AudioTokens != 0 ||
 		details.CachedCreationTokens != 0 ||
 		details.CacheWriteTokens != 0 ||
+		details.CacheWriteTokensDetails != nil ||
 		details.TextTokens != 0 {
 		usage.InputTokensDetails = &details
 	}

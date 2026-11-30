@@ -6,6 +6,7 @@ import (
 	"io"
 	"math"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -136,6 +137,9 @@ func (a *TaskAdaptor) ValidateRequestAndSetAction(c *gin.Context, info *relaycom
 func (a *TaskAdaptor) BuildRequestURL(info *relaycommon.RelayInfo) (string, error) {
 	path := lo.Ternary(info.Action == constant.TaskActionGenerate, "/v1/videos/image2video", "/v1/videos/text2video")
 
+	if info.UpstreamModelName == kling4Model {
+		path = lo.Ternary(info.Action == constant.TaskActionGenerate, "/image-to-video/", "/text-to-video/") + kling4Model
+	}
 	if isNewAPIRelay(info.ApiKey) {
 		return fmt.Sprintf("%s/kling%s", a.baseURL, path), nil
 	}
@@ -165,6 +169,17 @@ func (a *TaskAdaptor) BuildRequestBody(c *gin.Context, info *relaycommon.RelayIn
 	}
 	req := v.(relaycommon.TaskSubmitReq)
 
+	if info.UpstreamModelName == kling4Model {
+		upstream, hasFrames, err := buildKling4Request(req)
+		if err != nil {
+			return nil, err
+		}
+		if !hasFrames {
+			c.Set("action", constant.TaskActionTextGenerate)
+		}
+		data, err := common.Marshal(upstream)
+		return bytes.NewReader(data), err
+	}
 	body, err := a.convertToRequestPayload(&req, info)
 	if err != nil {
 		return nil, err
@@ -196,7 +211,16 @@ func (a *TaskAdaptor) DoResponse(c *gin.Context, resp *http.Response, info *rela
 	}
 
 	var kResp responsePayload
-	err = common.Unmarshal(responseBody, &kResp)
+	if info.UpstreamModelName == kling4Model {
+		var envelope struct {
+			Code    int
+			Message string
+		}
+		err = common.Unmarshal(responseBody, &envelope)
+		kResp.Code, kResp.Message = envelope.Code, envelope.Message
+	} else {
+		err = common.Unmarshal(responseBody, &kResp)
+	}
 	if err != nil {
 		taskErr = service.TaskErrorWrapper(err, "unmarshal_response_failed", http.StatusInternalServerError)
 		return
@@ -204,6 +228,13 @@ func (a *TaskAdaptor) DoResponse(c *gin.Context, resp *http.Response, info *rela
 	if kResp.Code != 0 {
 		taskErr = service.TaskErrorWrapperLocal(fmt.Errorf("%s", kResp.Message), "task_failed", http.StatusBadRequest)
 		return
+	}
+	if info.UpstreamModelName == kling4Model {
+		result, err := parseKling4Response(responseBody)
+		if err != nil || result == nil || result.TaskID == "" {
+			return "", nil, service.TaskErrorWrapper(fmt.Errorf("invalid Kling 4.0 creation response"), "invalid_upstream_response", http.StatusBadGateway)
+		}
+		kResp.Data.TaskId = result.TaskID
 	}
 	ov := dto.NewOpenAIVideo()
 	ov.ID = info.PublicTaskID
@@ -225,12 +256,17 @@ func (a *TaskAdaptor) FetchTask(baseUrl, key string, body map[string]any, proxy 
 		return nil, fmt.Errorf("invalid action")
 	}
 	path := lo.Ternary(action == constant.TaskActionGenerate, "/v1/videos/image2video", "/v1/videos/text2video")
-	url := fmt.Sprintf("%s%s/%s", baseUrl, path, taskID)
-	if isNewAPIRelay(key) {
-		url = fmt.Sprintf("%s/kling%s/%s", baseUrl, path, taskID)
+	if body["upstream_model"] == kling4Model {
+		path = "/tasks?task_ids=" + url.QueryEscape(taskID)
+	} else {
+		path += "/" + url.PathEscape(taskID)
 	}
+	if isNewAPIRelay(key) {
+		path = "/kling" + path
+	}
+	requestURL := baseUrl + path
 
-	req, err := http.NewRequest(http.MethodGet, url, nil)
+	req, err := http.NewRequest(http.MethodGet, requestURL, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -252,7 +288,7 @@ func (a *TaskAdaptor) FetchTask(baseUrl, key string, body map[string]any, proxy 
 }
 
 func (a *TaskAdaptor) GetModelList() []string {
-	return []string{"kling-v1", "kling-v1-6", "kling-v2-master"}
+	return []string{"kling-v1", "kling-v1-6", "kling-v2-master", kling4Model}
 }
 
 func (a *TaskAdaptor) GetChannelName() string {
@@ -335,6 +371,9 @@ func (a *TaskAdaptor) createJWTTokenWithKey(apiKey string) (string, error) {
 }
 
 func (a *TaskAdaptor) ParseTaskResult(respBody []byte) (*relaycommon.TaskInfo, error) {
+	if result, err := parseKling4Response(respBody); result != nil || err != nil {
+		return result, err
+	}
 	taskInfo := &relaycommon.TaskInfo{}
 	resPayload := responsePayload{}
 	err := common.Unmarshal(respBody, &resPayload)
@@ -378,6 +417,9 @@ func isNewAPIRelay(apiKey string) bool {
 }
 
 func (a *TaskAdaptor) ConvertToOpenAIVideo(originTask *model.Task) ([]byte, error) {
+	if originTask.Properties.UpstreamModelName == kling4Model {
+		return common.Marshal(originTask.ToOpenAIVideo())
+	}
 	var klingResp responsePayload
 	if err := common.Unmarshal(originTask.Data, &klingResp); err != nil {
 		return nil, errors.Wrap(err, "unmarshal kling task data failed")

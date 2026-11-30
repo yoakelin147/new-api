@@ -32,3 +32,9 @@ func TestShouldRetryNonStreamClientDisconnectUsesStatusCodeRules(t *testing.T) {
 type contextCanceledError struct{}
 
 func (contextCanceledError) Error() string { return "context canceled" }
+
+func TestShouldRetryRejectsLocalRequestError(t *testing.T) {
+	ctx, _ := gin.CreateTestContext(nil)
+	err := types.NewError(contextCanceledError{}, types.ErrorCodeConvertRequestFailed, types.ErrOptionWithStatusCode(500))
+	require.False(t, shouldRetry(ctx, err, 1))
+}

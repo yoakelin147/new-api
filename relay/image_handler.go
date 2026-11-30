@@ -2,6 +2,8 @@ package relay
 
 import (
 	"bytes"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -44,6 +46,13 @@ func ImageHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *type
 	}
 	adaptor.Init(info)
 
+	seedream55 := info.ChannelType == constant.ChannelTypeVolcEngine && (info.UpstreamModelName == "doubao-seedream-5-5-261028" || request.Model == "doubao-seedream-5-5-261028")
+	if seedream55 {
+		if err := validateSeedream55Image(imageReq.N, imageReq.Extra["layer_decomposition"], imageReq.Extra["sequential_image_generation"]); err != nil {
+			return err
+		}
+	}
+
 	var requestBody io.Reader
 
 	if model_setting.GetGlobalSettings().PassThroughRequestEnabled || info.ChannelSetting.PassThroughBodyEnabled {
@@ -55,7 +64,11 @@ func ImageHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *type
 	} else {
 		convertedRequest, err := adaptor.ConvertImageRequest(c, info, *request)
 		if err != nil {
-			return types.NewError(err, types.ErrorCodeConvertRequestFailed)
+			var apiErr *types.NewAPIError
+			if errors.As(err, &apiErr) {
+				return apiErr
+			}
+			return types.NewError(err, types.ErrorCodeConvertRequestFailed, types.ErrOptionWithSkipRetry())
 		}
 		relaycommon.AppendRequestConversionFromRequest(info, convertedRequest)
 
@@ -73,6 +86,22 @@ func ImageHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *type
 				jsonData, err = relaycommon.ApplyParamOverrideWithRelayInfo(jsonData, info)
 				if err != nil {
 					return newAPIErrorFromParamOverride(err)
+				}
+				var fields struct {
+					N        *uint
+					Layers   json.RawMessage `json:"layer_decomposition"`
+					Sequence json.RawMessage `json:"sequential_image_generation"`
+				}
+				if err := common.Unmarshal(jsonData, &fields); err != nil || fields.N != nil && *fields.N > dto.MaxImageN {
+					return types.NewErrorWithStatusCode(fmt.Errorf("overridden image n must be an integer between 0 and %d", dto.MaxImageN), types.ErrorCodeInvalidRequest, http.StatusBadRequest, types.ErrOptionWithSkipRetry())
+				}
+				if fields.N != nil {
+					request.N = fields.N
+				}
+				if seedream55 {
+					if err := validateSeedream55Image(fields.N, fields.Layers, fields.Sequence); err != nil {
+						return err
+					}
 				}
 			}
 
@@ -157,5 +186,22 @@ func ImageHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *type
 	}
 
 	service.PostTextConsumeQuota(c, info, usage.(*dto.Usage), logContent)
+	return nil
+}
+
+// shortcut: the native route prices one image, enable layers only with per-output reservation and settlement.
+func validateSeedream55Image(count *uint, layers, sequence json.RawMessage) *types.NewAPIError {
+	var layered bool
+	var sequential string
+	var layersErr, sequenceErr error
+	if len(layers) > 0 {
+		layersErr = common.Unmarshal(layers, &layered)
+	}
+	if len(sequence) > 0 {
+		sequenceErr = common.Unmarshal(sequence, &sequential)
+	}
+	if count != nil && *count > 1 || layered || layersErr != nil || sequenceErr != nil || sequential != "" && sequential != "disabled" {
+		return types.NewErrorWithStatusCode(errors.New("Seedream 5.5 on Volcengine supports a single image without layer decomposition or sequential generation"), types.ErrorCodeInvalidRequest, http.StatusBadRequest, types.ErrOptionWithSkipRetry())
+	}
 	return nil
 }

@@ -48,6 +48,20 @@ func GetGroupEnabledModels(group string) []string {
 	return models
 }
 
+// IsModelConfiguredForGroups includes disabled abilities; those models are unavailable, not unknown.
+func IsModelConfiguredForGroups(groups []string, modelName string) (bool, error) {
+	if len(groups) == 0 {
+		return false, nil
+	}
+	names := []string{modelName}
+	if normalized := ratio_setting.FormatMatchingModelName(modelName); normalized != "" && normalized != modelName {
+		names = append(names, normalized)
+	}
+	var ability Ability
+	result := DB.Select("channel_id").Where(map[string]any{"group": groups, "model": names}).Limit(1).Find(&ability)
+	return result.RowsAffected > 0, result.Error
+}
+
 func GetEnabledModels() []string {
 	var models []string
 	// Find distinct models

@@ -29,12 +29,18 @@ import {
   type RequestRuleGroup,
   type TimeCondition,
 } from './billing-expr.ts'
-import { evalExprLocally, type ExtraTokenValues } from './tier-expr.ts'
+import {
+  evalExprLocally,
+  generateExprFromVisualConfig,
+  tryParseVisualConfig,
+  type ExtraTokenValues,
+} from './tier-expr.ts'
 
 const EMPTY_EXTRA_TOKENS: ExtraTokenValues = {
   cacheReadTokens: 0,
   cacheCreateTokens: 0,
   cacheCreate1hTokens: 0,
+  cacheCreate12hTokens: 0,
   imageTokens: 0,
   imageOutputTokens: 0,
   audioInputTokens: 0,
@@ -263,4 +269,18 @@ describe('time-based billing rules', () => {
       assert.deepEqual(parseTiersFromExpr(expression), [])
     }
   })
+})
+
+test('GPT 12-hour cache pricing round-trips and is evaluated separately', () => {
+  const expr = 'tier("base", p * 1 + c * 3 + cc * 2 + cc12h * 4)'
+  assert.equal(parseTiersFromExpr(expr)[0].cacheCreate12hPrice, 4)
+  const config = tryParseVisualConfig(expr)
+  assert.equal(config?.tiers[0].cache_mode, 'gpt')
+  assert.equal(generateExprFromVisualConfig(config), expr)
+  const result = evalExprLocally(expr, 10, 3, {
+    ...EMPTY_EXTRA_TOKENS,
+    cacheCreateTokens: 2,
+    cacheCreate12hTokens: 5,
+  })
+  assert.deepEqual(result, { cost: 43, matchedTier: 'base', error: null })
 })

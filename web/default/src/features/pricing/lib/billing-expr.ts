@@ -102,6 +102,15 @@ export const BILLING_VARS: BillingVar[] = [
     group: 'cache',
   },
   {
+    key: 'cc12h',
+    field: 'cacheCreate12hPrice',
+    tierField: 'cache_create_12h_unit_cost',
+    label: 'Cache create (12h) price',
+    shortLabel: 'Cache Write (12h)',
+    side: 'input',
+    group: 'cache',
+  },
+  {
     key: 'img',
     field: 'imagePrice',
     tierField: 'image_unit_cost',
@@ -148,6 +157,31 @@ export const BILLING_PRICING_VARS: BillingVar[] = BILLING_VARS.filter(
 export const BILLING_CONDITION_VARS: string[] = BILLING_VARS.filter(
   (v) => v.isBase || v.isConditionOnly
 ).map((v) => v.key)
+
+export function getCacheWriteLabels(mode: 'gpt' | 'claude' | 'generic') {
+  if (mode === 'gpt')
+    return {
+      label: 'Cache create (30m) price',
+      shortLabel: 'Cache Write (30m)',
+    }
+  if (mode === 'claude')
+    return { label: 'Cache create (5m) price', shortLabel: 'Cache Write (5m)' }
+  return { label: 'Cache create price', shortLabel: 'Cache Write' }
+}
+
+export function getCacheWriteMode(
+  has12h: boolean,
+  has1h: boolean,
+  modelName?: string
+) {
+  if (has12h && has1h) return 'generic'
+  if (has12h) return 'gpt'
+  if (has1h) return 'claude'
+  const name = modelName?.toLowerCase()
+  if (name?.includes('gpt')) return 'gpt'
+  if (name?.includes('claude')) return 'claude'
+  return 'generic'
+}
 
 const BILLING_VAR_KEY_TO_FIELD = Object.fromEntries(
   BILLING_PRICING_VARS.map((v) => [v.key, v.field as string])

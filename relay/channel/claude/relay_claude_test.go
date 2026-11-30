@@ -513,3 +513,20 @@ func TestRequestOpenAI2ClaudeMessage_ConvertsTextFileContentToText(t *testing.T)
 	require.NotNil(t, content[0].Text)
 	require.Equal(t, "alpha\nbeta", *content[0].Text)
 }
+
+func TestClaudeFlattensTopLevelToolUnion(t *testing.T) {
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	req := dto.GeneralOpenAIRequest{Model: "claude", Tools: []dto.ToolCallRequest{{Type: "function", Function: dto.FunctionRequest{Name: "tool", Strict: common.GetPointer(false), Parameters: map[string]any{"oneOf": []any{map[string]any{"properties": map[string]any{"text": map[string]any{"type": "string"}}}, map[string]any{"properties": map[string]any{"number": map[string]any{"type": "number"}}}}}}}}}
+	converted, err := RequestOpenAI2ClaudeMessage(c, req)
+	require.NoError(t, err)
+	tool := converted.GetTools()[0].(*dto.Tool)
+	require.Equal(t, map[string]any{"type": "object", "properties": map[string]any{"text": map[string]any{"type": "string"}, "number": map[string]any{"type": "number"}}}, tool.InputSchema)
+	require.Equal(t, common.GetPointer(false), tool.Strict)
+}
+
+func TestClaudeThinkingTokensAreBoundedByCompletion(t *testing.T) {
+	info := &ClaudeResponseInfo{Usage: &dto.Usage{}}
+	FormatClaudeResponseInfo(&dto.ClaudeResponse{Type: "message_delta", Usage: &dto.ClaudeUsage{OutputTokens: 17, OutputTokensDetails: &dto.ClaudeOutputTokenDetails{ThinkingTokens: 24}}}, nil, info)
+	require.Equal(t, 17, info.Usage.CompletionTokens)
+	require.Equal(t, 17, info.Usage.CompletionTokenDetails.ReasoningTokens)
+}

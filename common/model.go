@@ -14,6 +14,7 @@ var (
 		"dall-e-2",
 		"gpt-image-1",
 		"prefix:imagen-",
+		"prefix:doubao-seedream-5-5-",
 		"flux-",
 		"flux.1-",
 	}

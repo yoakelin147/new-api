@@ -28,6 +28,7 @@ import (
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/relay/common_handler"
 	relayconstant "github.com/QuantumNous/new-api/relay/constant"
+	kitdto "github.com/QuantumNous/new-api/relaykit/dto"
 	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/setting/model_setting"
 	"github.com/QuantumNous/new-api/setting/reasoning"
@@ -328,8 +329,15 @@ func (a *Adaptor) ConvertOpenAIRequest(c *gin.Context, info *relaycommon.RelayIn
 	}
 	isOModel := dto.IsOpenAIReasoningOModel(info.UpstreamModelName)
 	isGPT5Model := dto.IsOpenAIGPT5Model(info.UpstreamModelName)
-	if isOModel || isGPT5Model {
-		if lo.FromPtrOr(request.MaxCompletionTokens, uint(0)) == 0 && lo.FromPtrOr(request.MaxTokens, uint(0)) != 0 {
+	effort, baseModel := reasoning.ParseOpenAIReasoningEffortFromModelSuffix(info.UpstreamModelName)
+	isGPT62Model := (strings.HasPrefix(baseModel, "gpt-6.2-astra") || strings.HasPrefix(baseModel, "gpt-6.2-sol")) && kitdto.GetOpenAIChatCapabilities(baseModel, request.ReasoningEffort).UseMaxCompletionTokens
+	if isOModel || isGPT5Model || isGPT62Model {
+		if isGPT62Model {
+			if request.MaxCompletionTokens == nil {
+				request.MaxCompletionTokens = request.MaxTokens
+			}
+			request.MaxTokens = nil
+		} else if lo.FromPtrOr(request.MaxCompletionTokens, uint(0)) == 0 && lo.FromPtrOr(request.MaxTokens, uint(0)) != 0 {
 			request.MaxCompletionTokens = request.MaxTokens
 			request.MaxTokens = nil
 		}
@@ -338,19 +346,18 @@ func (a *Adaptor) ConvertOpenAIRequest(c *gin.Context, info *relaycommon.RelayIn
 			request.Temperature = nil
 		}
 
-		// gpt-5系列模型适配 归零不再支持的参数
-		if isGPT5Model {
+		// Remove sampling parameters these models do not support.
+		if isGPT5Model || isGPT62Model {
 			request.Temperature = nil
 			request.TopP = nil
 			request.LogProbs = nil
 		}
 
 		// 转换模型推理力度后缀
-		effort, originModel := reasoning.ParseOpenAIReasoningEffortFromModelSuffix(info.UpstreamModelName)
 		if effort != "" {
 			request.ReasoningEffort = effort
-			info.UpstreamModelName = originModel
-			request.Model = originModel
+			info.UpstreamModelName = baseModel
+			request.Model = baseModel
 		}
 
 		info.ReasoningEffort = request.ReasoningEffort

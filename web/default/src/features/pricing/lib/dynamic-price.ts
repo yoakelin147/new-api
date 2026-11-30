@@ -21,6 +21,8 @@ import { TOKEN_UNIT_DIVISORS } from '../constants'
 import type { PricingModel, TokenUnit } from '../types'
 import {
   BILLING_PRICING_VARS,
+  getCacheWriteLabels,
+  getCacheWriteMode,
   parseTiersFromExpr,
   splitBillingExprAndRequestRules,
   tryParseRequestRuleExpr,
@@ -34,6 +36,7 @@ export type DynamicPriceOptions = {
   priceRate?: number
   usdExchangeRate?: number
   groupRatioMultiplier?: number
+  modelName?: string
 }
 
 export type DynamicPriceEntry = {
@@ -136,6 +139,11 @@ export function getDynamicPriceEntries(
 ): DynamicPriceEntry[] {
   if (!tier) return []
 
+  const mode = getCacheWriteMode(
+    Number(tier.cacheCreate12hPrice) > 0,
+    Number(tier.cacheCreate1hPrice) > 0,
+    options.modelName
+  )
   return BILLING_PRICING_VARS.flatMap((variable) => {
     if (!variable.field) return []
     const value = Number(tier[variable.field])
@@ -145,8 +153,9 @@ export function getDynamicPriceEntries(
       {
         key: variable.key,
         field: variable.field,
-        label: variable.label,
-        shortLabel: variable.shortLabel,
+        ...(variable.key === 'cc'
+          ? getCacheWriteLabels(mode)
+          : { label: variable.label, shortLabel: variable.shortLabel }),
         value,
         formatted: formatDynamicUnitPrice(value, options),
         variable,
@@ -168,7 +177,10 @@ export function getDynamicPricingSummary(
 
   const tiers = getDynamicPricingTiers(model)
   const tier = tiers[0] || null
-  const entries = getDynamicPriceEntries(tier, options)
+  const entries = getDynamicPriceEntries(tier, {
+    ...options,
+    modelName: model.model_name,
+  })
   const rawExpression = model.billing_expr || ''
 
   return {

@@ -62,16 +62,21 @@ func VideoProxy(c *gin.Context) {
 		return
 	}
 	baseURL := channel.GetBaseURL()
+	channelOrigin := ""
+	if channel.BaseURL != nil {
+		channelOrigin = strings.TrimSpace(*channel.BaseURL)
+	}
 	if baseURL == "" {
 		baseURL = "https://api.openai.com"
 	}
 
-	if directURL := getStoredVideoResultURL(task); directURL != "" {
+	directURL := getStoredVideoResultURL(task)
+	if directURL != "" && !sameTaskMediaOrigin(channelOrigin, directURL) {
 		redirectVideoResultURL(c, directURL)
 		return
 	}
 
-	var videoURL string
+	videoURL := directURL
 	proxy := channel.GetSetting().Proxy
 	client := service.GetSSRFProtectedHTTPClient()
 	if proxy != "" {
@@ -94,8 +99,16 @@ func VideoProxy(c *gin.Context) {
 		return
 	}
 
-	switch channel.Type {
-	case constant.ChannelTypeGemini:
+	switch {
+	case videoURL != "":
+		if channel.Type == constant.ChannelTypeOpenAI || channel.Type == constant.ChannelTypeSora {
+			key := task.PrivateData.Key
+			if key == "" {
+				key = channel.Key
+			}
+			req.Header.Set("Authorization", "Bearer "+key)
+		}
+	case channel.Type == constant.ChannelTypeGemini:
 		apiKey := task.PrivateData.Key
 		if apiKey == "" {
 			logger.LogError(c.Request.Context(), fmt.Sprintf("Missing stored API key for Gemini task %s", taskID))
@@ -109,14 +122,14 @@ func VideoProxy(c *gin.Context) {
 			return
 		}
 		req.Header.Set("x-goog-api-key", apiKey)
-	case constant.ChannelTypeVertexAi:
+	case channel.Type == constant.ChannelTypeVertexAi:
 		videoURL, err = getVertexVideoURL(channel, task)
 		if err != nil {
 			logger.LogError(c.Request.Context(), fmt.Sprintf("Failed to resolve Vertex video URL for task %s: %s", taskID, err.Error()))
 			videoProxyError(c, http.StatusBadGateway, "server_error", "Failed to resolve Vertex video URL")
 			return
 		}
-	case constant.ChannelTypeOpenAI, constant.ChannelTypeSora:
+	case channel.Type == constant.ChannelTypeOpenAI || channel.Type == constant.ChannelTypeSora:
 		videoURL = fmt.Sprintf("%s/v1/videos/%s/content", baseURL, task.GetUpstreamTaskID())
 		req.Header.Set("Authorization", "Bearer "+channel.Key)
 	default:
@@ -140,7 +153,23 @@ func VideoProxy(c *gin.Context) {
 	}
 
 	var validateErr error
-	if proxy == "" {
+	privateOrigin := sameTaskMediaOrigin(channelOrigin, videoURL)
+	if privateOrigin {
+		// Only the configured provider origin may use private upstream transport.
+		upstream, clientErr := service.GetHttpClientWithProxy(proxy)
+		if clientErr != nil || upstream == nil {
+			videoProxyError(c, http.StatusBadGateway, "server_error", "Failed to create upstream client")
+			return
+		}
+		cloned := *upstream
+		cloned.CheckRedirect = func(next *http.Request, via []*http.Request) error {
+			if len(via) >= 10 || !sameTaskMediaOrigin(channelOrigin, next.URL.String()) {
+				return http.ErrUseLastResponse
+			}
+			return nil
+		}
+		client = &cloned
+	} else if proxy == "" {
 		validateErr = service.ValidateSSRFProtectedFetchURL(videoURL)
 	} else {
 		fetchSetting := system_setting.GetFetchSetting()
@@ -180,7 +209,11 @@ func VideoProxy(c *gin.Context) {
 		}
 	}
 
-	c.Writer.Header().Set("Cache-Control", "public, max-age=86400")
+	if privateOrigin {
+		c.Writer.Header().Set("Cache-Control", "private, no-store")
+	} else {
+		c.Writer.Header().Set("Cache-Control", "public, max-age=86400")
+	}
 	c.Writer.WriteHeader(resp.StatusCode)
 	if _, err = io.Copy(c.Writer, resp.Body); err != nil {
 		logger.LogError(c.Request.Context(), fmt.Sprintf("Failed to stream video content: %s", err.Error()))
@@ -242,4 +275,23 @@ func isRedirectableVideoResultURL(videoURL string) bool {
 func redirectVideoResultURL(c *gin.Context, videoURL string) {
 	c.Header("Cache-Control", "public, max-age=86400")
 	c.Redirect(http.StatusFound, videoURL)
+}
+
+func sameTaskMediaOrigin(base, target string) bool {
+	from, err := url.Parse(base)
+	if err != nil {
+		return false
+	}
+	to, err := url.Parse(target)
+	if err != nil || from.User != nil || to.User != nil || from.Fragment != "" || to.Fragment != "" || (from.Scheme != "https" && from.Scheme != "http") || from.Scheme != to.Scheme || from.Hostname() == "" || !strings.EqualFold(from.Hostname(), to.Hostname()) {
+		return false
+	}
+	if from.Port() == to.Port() {
+		return true
+	}
+	defaultPort := "80"
+	if from.Scheme == "https" {
+		defaultPort = "443"
+	}
+	return from.Port() == "" && to.Port() == defaultPort || from.Port() == defaultPort && to.Port() == ""
 }

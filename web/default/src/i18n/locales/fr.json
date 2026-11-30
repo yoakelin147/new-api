@@ -1,4 +1,11 @@
 {
+  "Cache Write (30m)": "Écriture du cache (30 min)",
+  "Cache Write (12h)": "Écriture du cache (12 h)",
+  "Cache create (30m) price": "Prix d’écriture du cache (30 min)",
+  "Cache create (12h) price": "Prix d’écriture du cache (12 h)",
+  "Cache create (5m) price": "Prix d’écriture du cache (5 min)",
+  "GPT (30m / 12h)": "GPT (30 min / 12 h)",
+  "Claude (5m / 1h)": "Claude (5 min / 1 h)",
   "translation": {
     "360": "360",
     "1000": "1000",

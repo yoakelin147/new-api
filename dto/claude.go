@@ -593,6 +593,13 @@ type ClaudeCacheCreationUsage struct {
 	Ephemeral1hInputTokens int `json:"ephemeral_1h_input_tokens,omitempty"`
 }
 
+func (u *ClaudeUsage) GetThinkingTokens(completionTokens int) int {
+	if u == nil || u.OutputTokensDetails == nil {
+		return 0
+	}
+	return min(max(0, u.OutputTokensDetails.ThinkingTokens), max(0, completionTokens))
+}
+
 func (u *ClaudeUsage) GetCacheCreation5mTokens() int {
 	if u == nil || u.CacheCreation == nil {
 		return 0

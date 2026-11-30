@@ -5,7 +5,8 @@ go 1.26.10
 
 require (
 	github.com/Calcium-Ion/go-epay v0.0.4
-	github.com/QuantumNous/new-api/relaykit v0.3.8-0.20261118102139-3a407cc9b064
+	github.com/MoeForge/moego v0.1.0-alpha.5
+	github.com/QuantumNous/new-api/relaykit v0.3.9
 	github.com/abema/go-mp4 v1.4.1
 	github.com/andybalholm/brotli v1.2.0
 	github.com/anknown/ahocorasick v0.0.0-20190904063843-d75dbd5169c0
@@ -68,7 +69,6 @@ require (
 
 require (
 	github.com/ClickHouse/ch-go v0.68.0 // indirect
-	github.com/MoeForge/moego v0.1.0-alpha.3 // indirect
 	github.com/go-faster/city v1.0.1 // indirect
 	github.com/go-faster/errors v0.7.1 // indirect
 	github.com/paulmach/orb v0.11.1 // indirect

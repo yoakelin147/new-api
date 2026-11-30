@@ -43,6 +43,10 @@ import { Label } from '@/components/ui/label'
 import { Dialog } from '@/components/dialog'
 import { StatusBadge, type StatusBadgeProps } from '@/components/status-badge'
 import { DynamicPricingBreakdown } from '@/features/pricing/components/dynamic-pricing-breakdown'
+import {
+  getCacheWriteLabels,
+  getCacheWriteMode,
+} from '@/features/pricing/lib/billing-expr'
 import type { UsageLog } from '../../data/schema'
 import {
   parseLogOther,
@@ -447,6 +451,13 @@ function TokenBreakdown(props: { log: UsageLog; other: LogOtherData }) {
   const cacheWrite = other.cache_creation_tokens || 0
   const cacheWrite5m = other.cache_creation_tokens_5m || 0
   const cacheWrite1h = other.cache_creation_tokens_1h || 0
+  const cacheWrite12h = other.cache_creation_tokens_12h || 0
+  const cacheMode = getCacheWriteMode(
+    cacheWrite12h > 0,
+    cacheWrite1h > 0 || cacheWrite5m > 0,
+    log.model_name
+  )
+  const shortWrites = Math.max(cacheWrite - cacheWrite12h, 0)
   const hasTokens = promptTokens > 0 || completionTokens > 0
 
   if (!hasTokens) return null
@@ -466,10 +477,10 @@ function TokenBreakdown(props: { log: UsageLog; other: LogOtherData }) {
     })
   }
 
-  if (cacheWrite > 0 && cacheWrite5m === 0 && cacheWrite1h === 0) {
+  if (shortWrites > 0 && cacheWrite5m === 0 && cacheWrite1h === 0) {
     rows.push({
-      label: t('Cache Write'),
-      value: cacheWrite.toLocaleString(),
+      label: t(getCacheWriteLabels(cacheMode).shortLabel),
+      value: shortWrites.toLocaleString(),
     })
   }
 
@@ -484,6 +495,13 @@ function TokenBreakdown(props: { log: UsageLog; other: LogOtherData }) {
     rows.push({
       label: t('Cache Write (1h)'),
       value: cacheWrite1h.toLocaleString(),
+    })
+  }
+
+  if (cacheWrite12h > 0) {
+    rows.push({
+      label: t('Cache Write (12h)'),
+      value: cacheWrite12h.toLocaleString(),
     })
   }
 
@@ -1127,6 +1145,7 @@ export function DetailsDialog(props: DetailsDialogProps) {
         {isTieredBilling && other?.expr_b64 && (
           <div className='bg-muted/30 min-w-0 overflow-hidden rounded-md border px-3 max-sm:px-2'>
             <DynamicPricingBreakdown
+              modelName={props.log.model_name}
               billingExpr={decodeBillingExprB64(other.expr_b64)}
               matchedTierLabel={other.matched_tier}
               hideCacheColumns={!hasAnyCacheTokens(other)}

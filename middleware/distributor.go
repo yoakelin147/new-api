@@ -174,7 +174,19 @@ func Distribute() func(c *gin.Context) {
 						return
 					}
 					if channel == nil {
-						abortWithOpenAiMessage(c, http.StatusServiceUnavailable, i18n.T(c, i18n.MsgDistributorNoAvailableChannel, map[string]any{"Group": usingGroup, "Model": modelRequest.Model}), types.ErrorCodeModelNotFound)
+						groups := service.GetTokenGroupChain(c)
+						if len(groups) == 0 {
+							if usingGroup == "auto" {
+								groups = service.GetUserAutoGroup(common.GetContextKeyString(c, constant.ContextKeyUserGroup))
+							} else {
+								groups = []string{usingGroup}
+							}
+						}
+						status, messageID := http.StatusServiceUnavailable, i18n.MsgDistributorNoAvailableChannel
+						if configured, lookupErr := model.IsModelConfiguredForGroups(groups, modelRequest.Model); lookupErr == nil && !configured {
+							status, messageID = http.StatusNotFound, i18n.MsgDistributorModelNotConfigured
+						}
+						abortWithOpenAiMessage(c, status, i18n.T(c, messageID, map[string]any{"Group": usingGroup, "Model": modelRequest.Model}), types.ErrorCodeModelNotFound)
 						return
 					}
 				}

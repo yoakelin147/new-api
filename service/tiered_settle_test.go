@@ -13,6 +13,7 @@ import (
 	"github.com/QuantumNous/new-api/types"
 	"github.com/gin-gonic/gin"
 	"github.com/shopspring/decimal"
+	"github.com/stretchr/testify/require"
 )
 
 type tieredBillingRecorder struct {
@@ -924,4 +925,19 @@ func BenchmarkRatioBilling_Parallel(b *testing.B) {
 			ratioQuota(usage, false, 1.5, 5.0, 0.1, 1.0, 1.5)
 		}
 	})
+}
+
+func TestBuildTieredTokenParamsOpenAILongCacheWrites(t *testing.T) {
+	usage := &dto.Usage{PromptTokens: 100, PromptTokensDetails: dto.InputTokenDetails{CacheWriteTokens: 40, CacheWriteTokensDetails: &dto.CacheWriteTokenDetails{TTL30mTokens: 30, TTL12hTokens: 10}}}
+	for _, tc := range []struct {
+		vars               map[string]bool
+		input, short, long float64
+	}{
+		{map[string]bool{"cc": true, "cc12h": true}, 60, 30, 10},
+		{map[string]bool{"cc": true}, 60, 50, 0},
+		{map[string]bool{}, 110, 30, 0},
+	} {
+		got := BuildTieredTokenParams(usage, false, tc.vars)
+		require.Equal(t, billingexpr.TokenParams{P: tc.input, Len: 100, CC: tc.short, CC12h: tc.long}, got)
+	}
 }

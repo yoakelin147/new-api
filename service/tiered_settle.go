@@ -86,6 +86,7 @@ func BuildTieredTokenParams(usage *dto.Usage, isClaudeUsageSemantic bool, usedVa
 	cr := float64(usage.PromptTokensDetails.CachedTokens)
 	cc5m := float64(usage.PromptTokensDetails.CacheCreationTokensTotal())
 	cc1h := float64(0)
+	cc12h := float64(0)
 
 	if usage.UsageSemantic == "anthropic" {
 		cc1h = float64(usage.ClaudeCacheCreation1hTokens)
@@ -109,8 +110,21 @@ func BuildTieredTokenParams(usage *dto.Usage, isClaudeUsageSemantic bool, usedVa
 		if usedVars["cr"] {
 			p -= cr
 		}
-		if usedVars["cc"] {
-			p -= cc5m
+		cc12h = float64(usage.PromptTokensDetails.CacheWrite12hTokens())
+		cc5m -= cc12h
+		if usedVars["cc12h"] {
+			p -= cc12h
+			if usedVars["cc"] {
+				p -= cc5m
+			}
+		} else if usedVars["cc"] {
+			p -= cc5m + cc12h
+			cc5m += cc12h * types.OpenAICacheCreation12hMultiplier
+			cc12h = 0
+		} else {
+			// Input already contains one copy of each write.
+			p += cc12h * (types.OpenAICacheCreation12hMultiplier - 1)
+			cc12h = 0
 		}
 		if usedVars["cc1h"] {
 			p -= cc1h
@@ -139,16 +153,17 @@ func BuildTieredTokenParams(usage *dto.Usage, isClaudeUsageSemantic bool, usedVa
 	}
 
 	return billingexpr.TokenParams{
-		P:    p,
-		C:    c,
-		Len:  inputLen,
-		CR:   cr,
-		CC:   cc5m,
-		CC1h: cc1h,
-		Img:  img,
-		ImgO: imgO,
-		AI:   ai,
-		AO:   ao,
+		P:     p,
+		C:     c,
+		Len:   inputLen,
+		CR:    cr,
+		CC:    cc5m,
+		CC1h:  cc1h,
+		CC12h: cc12h,
+		Img:   img,
+		ImgO:  imgO,
+		AI:    ai,
+		AO:    ao,
 	}
 }
 

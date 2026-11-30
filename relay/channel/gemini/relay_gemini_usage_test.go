@@ -2,15 +2,18 @@ package gemini
 
 import (
 	"bytes"
+	"encoding/base64"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/dto"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
+	"github.com/QuantumNous/new-api/setting/model_setting"
 	"github.com/QuantumNous/new-api/types"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
@@ -330,4 +333,38 @@ func TestGeminiTextGenerationHandlerUsesEstimatedPromptTokensWhenUsagePromptMiss
 	require.Equal(t, 20, usage.PromptTokens)
 	require.Equal(t, 100, usage.CompletionTokens)
 	require.Equal(t, 110, usage.TotalTokens)
+}
+
+func TestGeminiHandlerEstimatesInlinePCMByDuration(t *testing.T) {
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1beta/models/gemini:generateContent", nil)
+	info := &relaycommon.RelayInfo{RelayFormat: types.RelayFormatGemini, ChannelMeta: &relaycommon.ChannelMeta{UpstreamModelName: "gemini"}}
+	pcm := base64.StdEncoding.EncodeToString(make([]byte, 16000))
+	raw := `{"candidates":[{"content":{"parts":[{"inlineData":{"mimeType":"audio/L16;rate=8000","data":"PCM_DATA"}}]}}],"usageMetadata":{"promptTokenCount":10,"totalTokenCount":10}}`
+	usage, apiErr := GeminiChatHandler(c, info, &http.Response{Body: io.NopCloser(bytes.NewBufferString(strings.ReplaceAll(raw, "PCM_DATA", pcm)))})
+	require.Nil(t, apiErr)
+	require.Equal(t, 25, usage.CompletionTokens)
+	require.Equal(t, 25, usage.CompletionTokenDetails.AudioTokens)
+	require.Equal(t, 35, usage.TotalTokens)
+}
+
+func TestGemini4MapsThinkingLevelByFamily(t *testing.T) {
+	settings := model_setting.GetGeminiSettings()
+	old := settings.ThinkingAdapterEnabled
+	settings.ThinkingAdapterEnabled = true
+	t.Cleanup(func() { settings.ThinkingAdapterEnabled = old })
+	for model, want := range map[string]string{"gemini-4-neon-preview-max": "xhigh", "gemini-4-argon-preview-max": "high"} {
+		request := &dto.GeminiChatRequest{}
+		info := &relaycommon.RelayInfo{ChannelMeta: &relaycommon.ChannelMeta{UpstreamModelName: model}}
+		ThinkingAdaptor(request, info)
+		require.NotNil(t, request.GenerationConfig.ThinkingConfig)
+		require.Equal(t, want, request.GenerationConfig.ThinkingConfig.ThinkingLevel)
+		require.Equal(t, want, info.ReasoningEffort)
+	}
+}
+
+func TestGeminiChatJoinsTextPartsVerbatim(t *testing.T) {
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	result := responseGeminiChat2OpenAI(c, &dto.GeminiChatResponse{Candidates: []dto.GeminiChatCandidate{{Content: dto.GeminiChatContent{Parts: []dto.GeminiPart{{Text: "left"}, {Text: " "}, {Text: "right"}, {Text: "\n"}, {Text: "next"}}}}}})
+	require.Equal(t, "left right\nnext", result.Choices[0].Message.StringContent())
 }

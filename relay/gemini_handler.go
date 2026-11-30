@@ -83,7 +83,7 @@ func GeminiHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *typ
 				}
 			}
 		}
-		if request.GenerationConfig.ThinkingConfig == nil {
+		if config := request.GenerationConfig.ThinkingConfig; config == nil || strings.HasPrefix(strings.ToLower(info.UpstreamModelName), "gemini-4-") && config.ThinkingLevel != "" {
 			gemini.ThinkingAdaptor(request, info)
 		}
 	}
