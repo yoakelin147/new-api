@@ -29,6 +29,7 @@ export const REQUEST_PATH_REWRITE_OPTIONS = [
   '/v1/tools/fetch',
   '/api/v3/contents/generations/tasks',
   '/api/v3/contents/generations/tasks/{task_id}',
+  '/v1/seedance/assets',
 ] as const
 
 export const CHANNEL_TYPES = {

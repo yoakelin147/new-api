@@ -3,12 +3,19 @@ package router
 import (
 	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/controller"
+	"github.com/QuantumNous/new-api/dto"
 	"github.com/QuantumNous/new-api/middleware"
 
 	"github.com/gin-gonic/gin"
 )
 
 func SetVideoRouter(router *gin.Engine) {
+	assets := router.Group(dto.SeedanceAssetsRoute)
+	assets.Use(middleware.RouteTag("relay"), middleware.TokenAuth(), middleware.UserCriticalRateLimit("seedance-assets"))
+	assets.POST("", controller.SeedanceAssetLibrary)
+	assets.POST("/", controller.SeedanceAssetLibrary)
+	assets.POST("/:action", controller.SeedanceAssetLibrary)
+
 	// Ark wire format is scoped to DoubaoVideo by the distributor's channel filter.
 	doubaoRouter := router.Group(constant.DoubaoVideoTaskPath)
 	doubaoRouter.Use(middleware.RouteTag("relay"), middleware.TokenAuth(), middleware.Distribute())

@@ -3,13 +3,13 @@
   "info": {
     "title": "AI模型接口",
     "version": "1.0.0",
-    "description": "使用平台 API Key 提交 Seedance 异步视频任务，再使用返回的任务 id 查询结果。\n\n**鉴权**：Authorization: Bearer <平台 API Key>。无需 New-Api-User，也不需要供应商 Key。\n\n**调用流程**：提交生成请求 → 保存响应 id → 每隔 10～15 秒查询一次 → status=succeeded 时读取 content.video_url；status=failed 时读取 error。查询结果可能包含排队和轮询延迟。\n\n**费用**：按模型广场显示的当前模型、分辨率及“无参考视频／有参考视频”规格计费。只有实际的视频参考触发有参考视频规格，图片或音频参考不会。提交时预扣，成功后按上游实际视频计费 Token 结算，多退少补；生成失败按平台退款规则退回预扣。最终费用以费用统计／账单为准，不能仅用 duration 推断固定费用。\n\n请求示例由 Apifox 根据当前环境的前置 URL 和已启用的参数自动生成。选择平台环境后发送；接口路径不包含域名。"
+    "description": "使用平台 API Key 提交 Seedance 异步视频任务，再使用返回的任务 id 查询结果。\n\n**鉴权**：Authorization: Bearer <平台 API Key>。无需 New-Api-User。\n\n**调用流程**：提交生成请求 → 保存响应 id → 每隔 10～15 秒查询一次 → status=succeeded 时读取 content.video_url；status=failed 时读取 error。查询结果可能包含排队和轮询延迟。\n\n**费用**：按模型广场显示的当前模型、分辨率及“无参考视频／有参考视频”规格计费。只有实际的视频参考触发有参考视频规格，图片或音频参考不会。提交时预扣，成功后按实际视频计费用量（Token） 结算，多退少补；生成失败按平台退款规则退回预扣。最终费用以费用统计／账单为准，不能仅用 duration 推断固定费用。\n\n请求示例由 Apifox 根据当前环境的前置 URL 和已启用的参数自动生成。选择平台环境后发送；接口路径不包含域名。"
   },
   "servers": [],
   "tags": [
     {
       "name": "视频（Videos）/Seedance格式",
-      "description": "使用平台 API Key 提交 Seedance 异步视频任务，再使用返回的任务 id 查询结果。\n\n**鉴权**：Authorization: Bearer <平台 API Key>。无需 New-Api-User，也不需要供应商 Key。\n\n**调用流程**：提交生成请求 → 保存响应 id → 每隔 10～15 秒查询一次 → status=succeeded 时读取 content.video_url；status=failed 时读取 error。查询结果可能包含排队和轮询延迟。\n\n**费用**：按模型广场显示的当前模型、分辨率及“无参考视频／有参考视频”规格计费。只有实际的视频参考触发有参考视频规格，图片或音频参考不会。提交时预扣，成功后按上游实际视频计费 Token 结算，多退少补；生成失败按平台退款规则退回预扣。最终费用以费用统计／账单为准，不能仅用 duration 推断固定费用。\n\n请求示例由 Apifox 根据当前环境的前置 URL 和已启用的参数自动生成。选择平台环境后发送；接口路径不包含域名。"
+      "description": "使用平台 API Key 提交 Seedance 异步视频任务，再使用返回的任务 id 查询结果。\n\n**鉴权**：Authorization: Bearer <平台 API Key>。无需 New-Api-User。\n\n**调用流程**：提交生成请求 → 保存响应 id → 每隔 10～15 秒查询一次 → status=succeeded 时读取 content.video_url；status=failed 时读取 error。查询结果可能包含排队和轮询延迟。\n\n**费用**：按模型广场显示的当前模型、分辨率及“无参考视频／有参考视频”规格计费。只有实际的视频参考触发有参考视频规格，图片或音频参考不会。提交时预扣，成功后按实际视频计费用量（Token） 结算，多退少补；生成失败按平台退款规则退回预扣。最终费用以费用统计／账单为准，不能仅用 duration 推断固定费用。\n\n请求示例由 Apifox 根据当前环境的前置 URL 和已启用的参数自动生成。选择平台环境后发送；接口路径不包含域名。"
     }
   ],
   "paths": {
@@ -28,7 +28,7 @@
         ],
         "summary": "生成视频接口",
         "operationId": "createQuickDeskSeedanceVideoTask",
-        "description": "提交异步视频生成任务，成功仅返回 **id**，不表示视频已经生成。不要在未确认提交结果时重复创建，以免生成多个任务并重复计费。网络超时后请先检查任务记录。\n\n## 必填字段\n- model：模型完整名称，需要 API Key 所在分组有调用权限。\n- content：内容数组，至少一个文本或视觉内容项。\n\n## 可选字段\n- duration：视频秒数，常用 4～15 秒，示例为 5；不同模型的实际范围以平台规格为准。\n- resolution：分辨率，示例 720p；请选模型广场已提供的规格。\n- ratio：画面比例，例如 16:9、9:16、1:1。\n- generate_audio：是否生成音频；与音频参考的用途不同。\n- return_last_frame：是否返回尾帧链接。\n- seed：随机种子；显式 0 会保留。\n- watermark、camera_fixed：水印和固定镜头控制，模型支持时生效。\n\n## 内容与参考素材\n支持文本、图片参考、首尾帧、视频参考和音频参考。素材能力由所选模型决定。媒体 URL 必须替换为上游可访问的真实链接；example.com 仅为格式占位。音频参考必须同时提供图片或视频参考，不能单独仅带音频。平台不提供素材上传或素材库管理。\n\n## 可用模型示例\n- dreamina-seedance-2-5-260628\n- dreamina-seedance-2-0-260128\n- dreamina-seedance-2-0-fast-260128\n- dreamina-seedance-2-0-mini-260615\n\n模型列表、分辨率和参考素材能力以当前模型广场及令牌授权为准，后续新增模型也可使用同一接口。\n\n## 计费\n按模型广场显示的当前模型、分辨率及“无参考视频／有参考视频”规格计费。只有实际的视频参考触发有参考视频规格，图片或音频参考不会。提交时预扣，成功后按上游实际视频计费 Token 结算，多退少补；生成失败按平台退款规则退回预扣。最终费用以费用统计／账单为准，不能仅用 duration 推断固定费用。\n\n当前接入采用轮询，不支持 callback_url。",
+        "description": "提交异步视频生成任务，成功仅返回 **id**，不表示视频已经生成。不要在未确认提交结果时重复创建，以免生成多个任务并重复计费。网络超时后请先检查任务记录。\n\n## 必填字段\n- model：模型完整名称，需要 API Key 所在分组有调用权限。\n- content：内容数组，至少一个文本或视觉内容项。\n\n## 可选字段\n- duration：视频秒数，常用 4～15 秒，示例为 5；不同模型的实际范围以平台规格为准。\n- resolution：分辨率，示例 720p；请选模型广场已提供的规格。\n- ratio：画面比例，例如 16:9、9:16、1:1。\n- generate_audio：是否生成音频；与音频参考的用途不同。\n- return_last_frame：是否返回尾帧链接。\n- seed：随机种子；显式 0 会保留。\n- watermark、camera_fixed：水印和固定镜头控制，模型支持时生效。\n\n## 内容与参考素材\n支持文本、图片参考、首尾帧、视频参考和音频参考。素材能力由所选模型决定。媒体 URL 必须替换为平台可访问的真实链接；example.com 仅为格式占位。音频参考必须同时提供图片或视频参考，不能单独仅带音频。本视频接口不接收文件上传。素材登记和审核请使用单独的 Seedance 虚拟人像素材库接口，素材审核为 Active 后可使用 asset://seedasset_...。\n\n## 可用模型示例\n- dreamina-seedance-2-5-260628\n- dreamina-seedance-2-0-260128\n- dreamina-seedance-2-0-fast-260128\n- dreamina-seedance-2-0-mini-260615\n\n模型列表、分辨率和参考素材能力以当前模型广场及令牌授权为准，后续新增模型也可使用同一接口。\n\n## 计费\n按模型广场显示的当前模型、分辨率及“无参考视频／有参考视频”规格计费。只有实际的视频参考触发有参考视频规格，图片或音频参考不会。提交时预扣，成功后按实际视频计费用量（Token） 结算，多退少补；生成失败按平台退款规则退回预扣。最终费用以费用统计／账单为准，不能仅用 duration 推断固定费用。\n\n当前接入采用轮询，不支持 callback_url。",
         "parameters": [],
         "requestBody": {
           "required": true,
@@ -160,6 +160,27 @@
                     "ratio": "16:9",
                     "generate_audio": true
                   }
+                },
+                "virtualPortraitAsset": {
+                  "summary": "已审核平台虚拟人像素材",
+                  "value": {
+                    "model": "dreamina-seedance-2-5-260628",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "以获授权的虚拟角色为参考制作一段介绍视频"
+                      },
+                      {
+                        "type": "image_url",
+                        "image_url": {
+                          "url": "asset://seedasset_0123456789abcdefghijklmnopqrstuv"
+                        },
+                        "role": "reference_image"
+                      }
+                    ],
+                    "duration": 5,
+                    "resolution": "720p"
+                  }
                 }
               }
             }
@@ -221,7 +242,7 @@
             }
           },
           "429": {
-            "description": "平台或上游限流／负载已饱和，请稍后重试。不要高频轮询。",
+            "description": "平台当前请求较多，请稍后重试。不要高频轮询。",
             "content": {
               "application/json": {
                 "schema": {
@@ -229,13 +250,13 @@
                 },
                 "example": {
                   "code": "too_many_requests",
-                  "message": "当前分组上游负载已饱和，请稍后再试"
+                  "message": "当前请求较多，请稍后再试"
                 }
               }
             }
           },
           "500": {
-            "description": "平台或上游处理失败，保留请求 ID 联系平台排查。",
+            "description": "平台或平台处理失败，保留请求 ID 联系平台排查。",
             "content": {
               "application/json": {
                 "schema": {
@@ -262,13 +283,13 @@
         ],
         "summary": "获取视频接口",
         "operationId": "getQuickDeskSeedanceVideoTask",
-        "description": "查询本人的 Seedance 视频任务。task_id 必须使用“生成视频接口”响应中的 **id**，不能使用供应商内部任务 ID；请求仍使用平台 API Key。\n\n| status | 含义 | 客户操作 |\n| --- | --- | --- |\n| queued | 排队中 | 等待后继续查询 |\n| running | 生成中 | 等待后继续查询 |\n| succeeded | 生成成功 | 读取 content.video_url |\n| failed | 生成失败或任务终止 | 读取 error.code 和 error.message |\n\n建议每隔 10～15 秒轮询，成功或失败后停止查询。HTTP 200 仅表示查询成功，仍需判断 status。\n\n成功时返回的视频／尾帧链接由上游提供，可能有有效期；平台不下载或保存媒体文件。content.last_frame_url 仅在请求并实际返回尾帧时出现。usage、实际分辨率、比例、时长等字段由上游提供，缺失不等于 0；最终消费金额在平台费用统计／账单查看。\n\n只可查询当前用户拥有的任务。API Key 所属用户必须与任务创建者一致。",
+        "description": "查询本人的 Seedance 视频任务。task_id 必须使用“生成视频接口”响应中的 **id**，不能使用平台内部任务 ID；请求仍使用平台 API Key。\n\n| status | 含义 | 客户操作 |\n| --- | --- | --- |\n| queued | 排队中 | 等待后继续查询 |\n| running | 生成中 | 等待后继续查询 |\n| succeeded | 生成成功 | 读取 content.video_url |\n| failed | 生成失败或任务终止 | 读取 error.code 和 error.message |\n\n建议每隔 10～15 秒轮询，成功或失败后停止查询。HTTP 200 仅表示查询成功，仍需判断 status。\n\n成功时返回的视频／尾帧链接由平台提供，可能有有效期；平台不下载或保存媒体文件。content.last_frame_url 仅在请求并实际返回尾帧时出现。usage、实际分辨率、比例、时长等字段由平台提供，缺失不等于 0；最终消费金额在平台费用统计／账单查看。\n\n只可查询当前用户拥有的任务。API Key 所属用户必须与任务创建者一致。",
         "parameters": [
           {
             "name": "task_id",
             "in": "path",
             "required": true,
-            "description": "生成视频接口返回的 id。使用平台任务 ID，不填供应商内部 ID。",
+            "description": "生成视频接口返回的 id。使用平台任务 ID，不填平台内部 ID。",
             "schema": {
               "type": "string"
             },
@@ -380,7 +401,7 @@
             }
           },
           "429": {
-            "description": "平台或上游限流／负载已饱和，请稍后重试。不要高频轮询。",
+            "description": "平台当前请求较多，请稍后重试。不要高频轮询。",
             "content": {
               "application/json": {
                 "schema": {
@@ -388,13 +409,13 @@
                 },
                 "example": {
                   "code": "too_many_requests",
-                  "message": "当前分组上游负载已饱和，请稍后再试"
+                  "message": "当前请求较多，请稍后再试"
                 }
               }
             }
           },
           "500": {
-            "description": "平台或上游处理失败，保留请求 ID 联系平台排查。",
+            "description": "平台或平台处理失败，保留请求 ID 联系平台排查。",
             "content": {
               "application/json": {
                 "schema": {
@@ -480,7 +501,7 @@
           "seed": {
             "type": "integer",
             "format": "int64",
-            "description": "可选。随机种子。显式 0 不会被省略；取值范围由上游模型决定。",
+            "description": "可选。随机种子。显式 0 不会被省略；取值范围由平台模型决定。",
             "example": 0
           },
           "watermark": {
@@ -611,7 +632,7 @@
           "url": {
             "type": "string",
             "format": "uri",
-            "description": "真实、上游可访问的素材 URL。请替换 example.com 地址，不传本地路径。",
+            "description": "真实、平台可访问的素材 URL。请替换 example.com 地址，不传本地路径。",
             "example": "https://example.com/reference.jpg"
           }
         },
@@ -667,13 +688,13 @@
               "video_url": {
                 "type": "string",
                 "format": "uri",
-                "description": "上游视频直链。注意有效期；平台不托管视频。",
+                "description": "平台视频直链。注意有效期；平台不托管视频。",
                 "example": "https://example.com/generated-video.mp4"
               },
               "last_frame_url": {
                 "type": "string",
                 "format": "uri",
-                "description": "可选。尾帧直链，仅在上游实际提供时返回。",
+                "description": "可选。尾帧直链，仅在平台实际提供时返回。",
                 "example": "https://example.com/generated-last-frame.jpg"
               }
             },
@@ -681,20 +702,20 @@
           },
           "usage": {
             "type": "object",
-            "description": "可选。上游视频计费 Token 用量；不是货币金额。只有实际返回时才显示，以最终账单结算为准。",
+            "description": "可选。平台视频计费 Token 用量；不是货币金额。只有实际返回时才显示，以最终账单结算为准。",
             "properties": {
               "completion_tokens": {
                 "type": "integer",
                 "format": "int64",
                 "minimum": 0,
-                "description": "上游返回的视频计费 Token。当前默认计费映射优先使用有效的此字段。",
+                "description": "平台返回的视频计费 Token。当前默认计费映射优先使用有效的此字段。",
                 "example": 108000
               },
               "total_tokens": {
                 "type": "integer",
                 "format": "int64",
                 "minimum": 0,
-                "description": "上游总 Token。completion_tokens 缺失时，当前默认映射使用此字段。",
+                "description": "平台总 Token。completion_tokens 缺失时，当前默认映射使用此字段。",
                 "example": 108000
               }
             },
@@ -702,39 +723,39 @@
           },
           "resolution": {
             "type": "string",
-            "description": "可选。上游返回的实际分辨率档位。",
+            "description": "可选。平台返回的实际分辨率档位。",
             "example": "720p"
           },
           "ratio": {
             "type": "string",
-            "description": "可选。上游返回的画面比例，可能与请求的 adaptive 不同。",
+            "description": "可选。平台返回的画面比例，可能与请求的 adaptive 不同。",
             "example": "16:9"
           },
           "duration": {
             "type": "integer",
-            "description": "可选。上游返回的视频时长（秒），与任务等待耗时不同。",
+            "description": "可选。平台返回的视频时长（秒），与任务等待耗时不同。",
             "example": 5
           },
           "framespersecond": {
             "type": "integer",
-            "description": "可选。上游返回的帧率。",
+            "description": "可选。平台返回的帧率。",
             "example": 24
           },
           "seed": {
             "type": "integer",
             "format": "int64",
-            "description": "可选。上游返回的随机种子。"
+            "description": "可选。平台返回的随机种子。"
           },
           "created_at": {
             "type": "integer",
             "format": "int64",
-            "description": "可选。上游返回的创建时间，Unix 秒。",
+            "description": "可选。平台返回的创建时间，Unix 秒。",
             "example": 1795057200
           },
           "updated_at": {
             "type": "integer",
             "format": "int64",
-            "description": "可选。上游返回的更新时间，Unix 秒。",
+            "description": "可选。平台返回的更新时间，Unix 秒。",
             "example": 1795057260
           },
           "error": {
@@ -800,7 +821,7 @@
         "type": "http",
         "scheme": "bearer",
         "bearerFormat": "API Key",
-        "description": "填写平台 API Key，Apifox 自动生成 Authorization: Bearer <API Key>。不填写个人访问令牌或供应商 Key，不需要 New-Api-User。"
+        "description": "填写平台 API Key，Apifox 自动生成 Authorization: Bearer <API Key>。不填写个人访问令牌或平台 Key，不需要 New-Api-User。"
       }
     }
   },

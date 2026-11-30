@@ -376,17 +376,21 @@ func updateVideoSingleTask(ctx context.Context, adaptor TaskPollingAdaptor, ch *
 	key := ch.Key
 
 	privateData := task.PrivateData
+	if privateData.SeedanceAssetAccount != "" && !SeedanceAssetChannelMatches(ch, task.ChannelId, privateData.SeedanceAssetAccount) {
+		return fmt.Errorf("Seedance asset task supplier account has changed")
+	}
 	if privateData.Key != "" {
 		key = privateData.Key
 	}
 	resp, err := adaptor.FetchTask(baseURL, key, map[string]any{
-		"channel_id":     ch.Id,
-		"channel_type":   ch.Type,
-		"task_id":        task.GetUpstreamTaskID(),
-		"action":         task.Action,
-		"model":          task.Properties.OriginModelName,
-		"upstream_model": task.Properties.UpstreamModelName,
-		"request_path":   taskRequestPath(task),
+		"channel_id":             ch.Id,
+		"channel_type":           ch.Type,
+		"task_id":                task.GetUpstreamTaskID(),
+		"action":                 task.Action,
+		"model":                  task.Properties.OriginModelName,
+		"upstream_model":         task.Properties.UpstreamModelName,
+		"request_path":           taskRequestPath(task),
+		"seedance_asset_account": privateData.SeedanceAssetAccount,
 	}, proxy)
 	if err != nil {
 		return fmt.Errorf("fetchTask failed for task %s: %w", taskId, err)

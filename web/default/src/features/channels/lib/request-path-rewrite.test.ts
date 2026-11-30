@@ -10,6 +10,10 @@ import {
 test('Seedance task rewrites validate and survive channel creation', () => {
   const rules = [
     {
+      conditions: { request_path: '/v1/seedance/assets' },
+      target_path: '/seedance/assets/',
+    },
+    {
       conditions: {
         request_path: '/api/v3/contents/generations/tasks/{task_id}',
       },

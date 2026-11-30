@@ -22,3 +22,13 @@ func TestDoubaoNativeRoutesRequireToken(t *testing.T) {
 		require.Equal(t, http.StatusUnauthorized, recorder.Code)
 	}
 }
+
+func TestSeedanceAssetRoutesRequireToken(t *testing.T) {
+	router := gin.New()
+	SetVideoRouter(router)
+	for _, path := range []string{"/v1/seedance/assets?Action=GetAsset", "/v1/seedance/assets/CreateAsset"} {
+		recorder := httptest.NewRecorder()
+		router.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, path, nil))
+		require.Equal(t, http.StatusUnauthorized, recorder.Code)
+	}
+}

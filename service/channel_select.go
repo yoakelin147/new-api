@@ -53,6 +53,13 @@ func BuildAsyncTaskChannelFilter(c *gin.Context, modelName string) model.Channel
 	if c == nil || c.Request == nil || c.Request.URL == nil {
 		return nil
 	}
+	if value, ok := c.Get(seedanceAssetBindingKey); ok {
+		if binding, ok := value.(*seedanceAssetBinding); ok {
+			return func(ch *model.Channel) bool {
+				return SeedanceAssetChannelMatches(ch, binding.channelID, binding.account)
+			}
+		}
+	}
 	if c.Request.URL.Path == constant.DoubaoVideoTaskPath || strings.HasPrefix(c.Request.URL.Path, constant.DoubaoVideoTaskPath+"/") {
 		return func(channel *model.Channel) bool {
 			return channel != nil && channel.Type == constant.ChannelTypeDoubaoVideo

@@ -13,7 +13,7 @@
 
 新兼容仅在豆包视频渠道（类型 54）生效。火山引擎渠道（类型 45）的视频仍保留旧处理；OpenAI/Sora 的异步上游模板保持原有行为。
 
-本版中转请求并返回供应商直链，不下载、存储或转存图片、视频、音频。任务 ID、状态及消费/退款日志继续复用平台已有机制；不新增素材库管理和文件上传接口。供应商“视频上传 Beta”是 Kimi 视频理解功能，与本次 Seedance 生成无关。
+本版中转请求并返回供应商直链，不下载、存储或转存图片、视频、音频。任务 ID、状态及消费／退款日志继续复用平台已有机制。`codex/rc52` 可另外启用 [Seedance 虚拟人像素材库](seedance-assets-apifox-import.md)，只登记公网媒体 URL，不提供文件上传。供应商“视频上传 Beta”是 Kimi 视频理解功能，与 Seedance 生成无关。
 
 ## 渠道配置
 
@@ -200,7 +200,7 @@ curl -sS -X POST 'http://localhost:3000/api/v3/contents/generations/tasks' \
   --data-binary '{"model":"dreamina-seedance-2-0-260128","content":[{"type":"text","text":"保持参考人物和服装一致，让人物走向镜头"},{"type":"image_url","image_url":{"url":"https://example.com/character.jpg"},"role":"reference_image"}],"duration":5,"resolution":"720p","ratio":"16:9"}'
 ```
 
-可以增加多个 `reference_image` 条目。已有供应商审核通过的素材，可把 URL 替换为 `asset://供应商素材ID`；平台不创建、审核、存储或列举素材。
+可以增加多个 `reference_image` 条目。启用平台素材库的渠道请使用 `asset://seedasset_...`，须先查询到平台素材状态为 `Active`。未启用素材库的老渠道保留 `asset://供应商素材ID` 透传。
 
 ### 3. 首尾帧控制
 

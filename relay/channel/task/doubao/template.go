@@ -2,6 +2,7 @@ package doubao
 
 import (
 	"fmt"
+	"net/url"
 	"strings"
 
 	"github.com/QuantumNous/new-api/common"
@@ -54,4 +55,27 @@ func (a *TaskAdaptor) applyTemplate(body map[string]any, info *relaycommon.Relay
 		}
 	}
 	return body, nil
+}
+
+func validateSeedanceAssetTemplate(template *dto.AsyncTaskUpstreamTemplate) error {
+	if template == nil {
+		return nil
+	}
+	for _, path := range []string{template.SubmitPath, template.FetchPath} {
+		path = strings.TrimSpace(path)
+		if path == "" {
+			continue
+		}
+		u, err := url.Parse(path)
+		if err != nil || !strings.HasPrefix(path, "/") || strings.HasPrefix(path, "//") || u.IsAbs() || u.Host != "" || u.Fragment != "" {
+			return fmt.Errorf("当前模型暂无法使用素材生成视频")
+		}
+	}
+	for header := range template.Headers {
+		switch strings.ToLower(strings.TrimSpace(header)) {
+		case "authorization", "host", "x-api-key":
+			return fmt.Errorf("当前模型暂无法使用素材生成视频")
+		}
+	}
+	return nil
 }

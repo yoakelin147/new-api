@@ -1,6 +1,6 @@
 # Seedance 客户接口文档与 Apifox 导入
 
-导入文件：[seedance-apifox.openapi.json](openapi/seedance-apifox.openapi.json)。格式为 OpenAPI 3.0.1，只有以下两个接口：
+导入文件：[seedance-apifox.openapi.json](openapi/seedance-apifox.openapi.json)。格式为 OpenAPI 3.0.1，只有以下两个接口。素材库单独导入 [seedance-assets-apifox.openapi.json](openapi/seedance-assets-apifox.openapi.json)，不会覆盖本文件中的视频接口。
 
 ```text
 视频（Videos）
@@ -37,9 +37,9 @@ OpenAPI 无法绑定现有目录的数字 ID；目录名称及 `x-apifox-folder`
 - 四个当前 Seedance 模型名称示例，不将模型字段限制为四个型号。
 - 文生视频、图片参考、首尾帧、视频参考、图片加音频参考五种完整 JSON 示例。
 - 提交响应及排队、运行、成功、失败查询响应。
-- 成功视频链接、可选尾帧链接、上游 Token 用量和实际规格字段。
+- 成功视频链接、可选尾帧链接、视频计费 Token 用量和实际规格字段。
 - “有参考视频／无参考视频”的计价区别，提交预扣、最终按实际用量结算、多退少补。
 - 视频 Token 用量不是金额，最终金额在模型价格页和费用统计／账单确认。
-- 任务归属、平台 Key、媒体地址有效性、上游链接有效期、当前不支持 callback_url 等边界。
+- 任务归属、平台 Key、媒体地址有效性、媒体链接有效期、当前不支持 callback_url 等边界。
 
 文档根据当前本地路由、豆包视频适配器、任务渲染器及既有接入记录生成；本次不创建付费视频任务。

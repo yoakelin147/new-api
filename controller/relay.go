@@ -674,7 +674,7 @@ func RelayTask(c *gin.Context) {
 				types.NewOpenAIError(taskErr.Error, types.ErrorCodeBadResponseStatusCode, taskErr.StatusCode))
 		}
 
-		if !shouldRetryTaskRelay(c, channel.Id, taskErr, maxTaskRetries-retryParam.GetRetry()) {
+		if service.SeedanceAssetBindingAccount(c) != "" || !shouldRetryTaskRelay(c, channel.Id, taskErr, maxTaskRetries-retryParam.GetRetry()) {
 			break
 		}
 	}
@@ -693,6 +693,7 @@ func RelayTask(c *gin.Context) {
 		service.LogTaskConsumption(c, relayInfo)
 
 		task := model.InitTask(result.Platform, relayInfo)
+		task.PrivateData.SeedanceAssetAccount = service.SeedanceAssetBindingAccount(c)
 		task.PrivateData.UpstreamRequestId = c.GetString(common.UpstreamRequestIdKey)
 		task.PrivateData.RequestPath = c.Request.URL.Path
 		task.PrivateData.UpstreamTaskID = result.UpstreamTaskID

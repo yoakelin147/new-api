@@ -1,0 +1,1709 @@
+{
+  "openapi": "3.0.1",
+  "info": {
+    "title": "Seedance 虚拟人像素材库（OneAPI 兼容）",
+    "version": "1.0.0",
+    "description": "使用平台 API Key 管理自己的虚拟人像素材组和素材。创建组后登记公网媒体 URL，查询审核状态；通过后使用 asset://seedasset_... 调用平台 Seedance 视频生成接口。"
+  },
+  "tags": [
+    {
+      "name": "虚拟人像素材库",
+      "description": "平台虚拟人像素材组与素材审核 API"
+    }
+  ],
+  "security": [
+    {
+      "BearerAuth": []
+    }
+  ],
+  "paths": {
+    "/v1/seedance/assets/CreateAssetGroup": {
+      "post": {
+        "operationId": "CreateAssetGroup",
+        "tags": [
+          "虚拟人像素材库"
+        ],
+        "summary": "创建虚拟人像素材组",
+        "description": "选择当前 API Key 有权限且已开通素材库的 Seedance 模型。保存 Result.Id 作为素材组 ID。创建超时后先查列表，不要直接重复提交。",
+        "x-apifox-folder": "视频（Videos）/Seedance格式/虚拟人像素材库",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "model",
+                  "Name"
+                ],
+                "properties": {
+                  "model": {
+                    "type": "string",
+                    "description": "平台公布且当前令牌获授权的 Seedance 模型",
+                    "maxLength": 255
+                  },
+                  "Name": {
+                    "type": "string",
+                    "description": "名称，1–64 个字符",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "Description": {
+                    "type": "string",
+                    "description": "素材组描述；更新时显式空字符串可清空",
+                    "maxLength": 300
+                  },
+                  "GroupType": {
+                    "type": "string",
+                    "description": "仅支持 AIGC 虚拟人像",
+                    "enum": [
+                      "AIGC"
+                    ],
+                    "default": "AIGC"
+                  },
+                  "ProjectName": {
+                    "type": "string",
+                    "description": "固定 default，可省略",
+                    "enum": [
+                      "default"
+                    ],
+                    "default": "default"
+                  }
+                }
+              },
+              "example": {
+                "model": "dreamina-seedance-2-5-260628",
+                "Name": "品牌虚拟角色",
+                "Description": "经授权的虚拟角色素材",
+                "GroupType": "AIGC",
+                "ProjectName": "default"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ResponseMetadata",
+                    "Result"
+                  ],
+                  "properties": {
+                    "ResponseMetadata": {
+                      "$ref": "#/components/schemas/ResponseMetadata"
+                    },
+                    "Result": {
+                      "type": "object",
+                      "required": [
+                        "Id"
+                      ],
+                      "properties": {
+                        "Id": {
+                          "type": "string",
+                          "description": "平台返回的素材或素材组 ID"
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "ResponseMetadata": {
+                    "RequestId": "req_example",
+                    "Action": "CreateAssetGroup",
+                    "Version": "2024-01-01"
+                  },
+                  "Result": {
+                    "Id": "seedgroup_0123456789abcdefghijklmnopqrstuv"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/AssetError400"
+          },
+          "401": {
+            "$ref": "#/components/responses/AssetError401"
+          },
+          "403": {
+            "$ref": "#/components/responses/AssetError403"
+          },
+          "413": {
+            "$ref": "#/components/responses/AssetError413"
+          },
+          "429": {
+            "$ref": "#/components/responses/AssetError429"
+          },
+          "500": {
+            "$ref": "#/components/responses/AssetError500"
+          },
+          "502": {
+            "$ref": "#/components/responses/AssetError502"
+          },
+          "503": {
+            "$ref": "#/components/responses/AssetError503"
+          }
+        }
+      }
+    },
+    "/v1/seedance/assets/GetAssetGroup": {
+      "post": {
+        "operationId": "GetAssetGroup",
+        "tags": [
+          "虚拟人像素材库"
+        ],
+        "summary": "查询素材组",
+        "description": "查询当前平台账号拥有的素材组。",
+        "x-apifox-folder": "视频（Videos）/Seedance格式/虚拟人像素材库",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "Id"
+                ],
+                "properties": {
+                  "Id": {
+                    "type": "string",
+                    "description": "平台返回的素材或素材组 ID"
+                  },
+                  "ProjectName": {
+                    "type": "string",
+                    "description": "固定 default，可省略",
+                    "enum": [
+                      "default"
+                    ],
+                    "default": "default"
+                  }
+                }
+              },
+              "example": {
+                "Id": "seedgroup_0123456789abcdefghijklmnopqrstuv"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ResponseMetadata",
+                    "Result"
+                  ],
+                  "properties": {
+                    "ResponseMetadata": {
+                      "$ref": "#/components/schemas/ResponseMetadata"
+                    },
+                    "Result": {
+                      "type": "object",
+                      "required": [
+                        "Id",
+                        "Model",
+                        "Name"
+                      ],
+                      "properties": {
+                        "Id": {
+                          "type": "string",
+                          "description": "平台返回的素材或素材组 ID"
+                        },
+                        "Name": {
+                          "type": "string",
+                          "description": "名称，1–64 个字符",
+                          "minLength": 1,
+                          "maxLength": 64
+                        },
+                        "Description": {
+                          "type": "string",
+                          "description": "素材组描述；更新时显式空字符串可清空",
+                          "maxLength": 300
+                        },
+                        "Model": {
+                          "type": "string",
+                          "description": "平台公布且当前令牌获授权的 Seedance 模型",
+                          "maxLength": 255
+                        },
+                        "CreatedAt": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "UpdatedAt": {
+                          "type": "integer",
+                          "format": "int64"
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "ResponseMetadata": {
+                    "RequestId": "req_example",
+                    "Action": "GetAssetGroup",
+                    "Version": "2024-01-01"
+                  },
+                  "Result": {
+                    "Id": "seedgroup_0123456789abcdefghijklmnopqrstuv",
+                    "Model": "dreamina-seedance-2-5-260628",
+                    "Name": "品牌虚拟角色",
+                    "Description": "经授权的虚拟角色素材",
+                    "CreatedAt": 1796000000,
+                    "UpdatedAt": 1796000000
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/AssetError400"
+          },
+          "401": {
+            "$ref": "#/components/responses/AssetError401"
+          },
+          "403": {
+            "$ref": "#/components/responses/AssetError403"
+          },
+          "404": {
+            "$ref": "#/components/responses/AssetError404"
+          },
+          "413": {
+            "$ref": "#/components/responses/AssetError413"
+          },
+          "429": {
+            "$ref": "#/components/responses/AssetError429"
+          },
+          "500": {
+            "$ref": "#/components/responses/AssetError500"
+          },
+          "502": {
+            "$ref": "#/components/responses/AssetError502"
+          }
+        }
+      }
+    },
+    "/v1/seedance/assets/ListAssetGroups": {
+      "post": {
+        "operationId": "ListAssetGroups",
+        "tags": [
+          "虚拟人像素材库"
+        ],
+        "summary": "列出素材组",
+        "description": "分页列出当前平台账号创建的素材组。",
+        "x-apifox-folder": "视频（Videos）/Seedance格式/虚拟人像素材库",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "model": {
+                    "type": "string",
+                    "description": "平台公布且当前令牌获授权的 Seedance 模型",
+                    "maxLength": 255
+                  },
+                  "PageNumber": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 10000,
+                    "default": 1
+                  },
+                  "PageSize": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100,
+                    "default": 20
+                  },
+                  "GroupType": {
+                    "type": "string",
+                    "description": "仅支持 AIGC 虚拟人像",
+                    "enum": [
+                      "AIGC"
+                    ],
+                    "default": "AIGC"
+                  },
+                  "ProjectName": {
+                    "type": "string",
+                    "description": "固定 default，可省略",
+                    "enum": [
+                      "default"
+                    ],
+                    "default": "default"
+                  }
+                }
+              },
+              "example": {
+                "PageNumber": 1,
+                "PageSize": 20
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ResponseMetadata",
+                    "Result"
+                  ],
+                  "properties": {
+                    "ResponseMetadata": {
+                      "$ref": "#/components/schemas/ResponseMetadata"
+                    },
+                    "Result": {
+                      "type": "object",
+                      "required": [
+                        "Items",
+                        "TotalCount",
+                        "PageNumber",
+                        "PageSize"
+                      ],
+                      "properties": {
+                        "Items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "Id",
+                              "Model",
+                              "Name"
+                            ],
+                            "properties": {
+                              "Id": {
+                                "type": "string",
+                                "description": "平台返回的素材或素材组 ID"
+                              },
+                              "Name": {
+                                "type": "string",
+                                "description": "名称，1–64 个字符",
+                                "minLength": 1,
+                                "maxLength": 64
+                              },
+                              "Description": {
+                                "type": "string",
+                                "description": "素材组描述；更新时显式空字符串可清空",
+                                "maxLength": 300
+                              },
+                              "Model": {
+                                "type": "string",
+                                "description": "平台公布且当前令牌获授权的 Seedance 模型",
+                                "maxLength": 255
+                              },
+                              "CreatedAt": {
+                                "type": "integer",
+                                "format": "int64"
+                              },
+                              "UpdatedAt": {
+                                "type": "integer",
+                                "format": "int64"
+                              }
+                            }
+                          }
+                        },
+                        "TotalCount": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "PageNumber": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 10000,
+                          "default": 1
+                        },
+                        "PageSize": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 100,
+                          "default": 20
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "ResponseMetadata": {
+                    "RequestId": "req_example",
+                    "Action": "ListAssetGroups",
+                    "Version": "2024-01-01"
+                  },
+                  "Result": {
+                    "Items": [
+                      {
+                        "Id": "seedgroup_0123456789abcdefghijklmnopqrstuv",
+                        "Model": "dreamina-seedance-2-5-260628",
+                        "Name": "品牌虚拟角色",
+                        "Description": "经授权的虚拟角色素材",
+                        "CreatedAt": 1796000000,
+                        "UpdatedAt": 1796000000
+                      }
+                    ],
+                    "TotalCount": 1,
+                    "PageNumber": 1,
+                    "PageSize": 20
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/AssetError400"
+          },
+          "401": {
+            "$ref": "#/components/responses/AssetError401"
+          },
+          "403": {
+            "$ref": "#/components/responses/AssetError403"
+          },
+          "413": {
+            "$ref": "#/components/responses/AssetError413"
+          },
+          "429": {
+            "$ref": "#/components/responses/AssetError429"
+          },
+          "500": {
+            "$ref": "#/components/responses/AssetError500"
+          },
+          "502": {
+            "$ref": "#/components/responses/AssetError502"
+          }
+        }
+      }
+    },
+    "/v1/seedance/assets/UpdateAssetGroup": {
+      "post": {
+        "operationId": "UpdateAssetGroup",
+        "tags": [
+          "虚拟人像素材库"
+        ],
+        "summary": "更新素材组",
+        "description": "修改平台显示名称或描述，至少传一个；不影响已审核的组内素材。",
+        "x-apifox-folder": "视频（Videos）/Seedance格式/虚拟人像素材库",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "Id"
+                ],
+                "properties": {
+                  "Id": {
+                    "type": "string",
+                    "description": "平台返回的素材或素材组 ID"
+                  },
+                  "Name": {
+                    "type": "string",
+                    "description": "名称，1–64 个字符",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "Description": {
+                    "type": "string",
+                    "description": "素材组描述；更新时显式空字符串可清空",
+                    "maxLength": 300
+                  },
+                  "ProjectName": {
+                    "type": "string",
+                    "description": "固定 default，可省略",
+                    "enum": [
+                      "default"
+                    ],
+                    "default": "default"
+                  }
+                }
+              },
+              "example": {
+                "Id": "seedgroup_0123456789abcdefghijklmnopqrstuv",
+                "Name": "新的素材组名"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ResponseMetadata",
+                    "Result"
+                  ],
+                  "properties": {
+                    "ResponseMetadata": {
+                      "$ref": "#/components/schemas/ResponseMetadata"
+                    },
+                    "Result": {
+                      "type": "object",
+                      "required": [
+                        "Id"
+                      ],
+                      "properties": {
+                        "Id": {
+                          "type": "string",
+                          "description": "平台返回的素材或素材组 ID"
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "ResponseMetadata": {
+                    "RequestId": "req_example",
+                    "Action": "UpdateAssetGroup",
+                    "Version": "2024-01-01"
+                  },
+                  "Result": {
+                    "Id": "seedgroup_0123456789abcdefghijklmnopqrstuv"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/AssetError400"
+          },
+          "401": {
+            "$ref": "#/components/responses/AssetError401"
+          },
+          "403": {
+            "$ref": "#/components/responses/AssetError403"
+          },
+          "404": {
+            "$ref": "#/components/responses/AssetError404"
+          },
+          "413": {
+            "$ref": "#/components/responses/AssetError413"
+          },
+          "429": {
+            "$ref": "#/components/responses/AssetError429"
+          },
+          "500": {
+            "$ref": "#/components/responses/AssetError500"
+          },
+          "502": {
+            "$ref": "#/components/responses/AssetError502"
+          }
+        }
+      }
+    },
+    "/v1/seedance/assets/DeleteAssetGroup": {
+      "post": {
+        "operationId": "DeleteAssetGroup",
+        "tags": [
+          "虚拟人像素材库"
+        ],
+        "summary": "删除素材组",
+        "description": "请先删除组内素材。删除不会改动已生成的视频。",
+        "x-apifox-folder": "视频（Videos）/Seedance格式/虚拟人像素材库",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "Id"
+                ],
+                "properties": {
+                  "Id": {
+                    "type": "string",
+                    "description": "平台返回的素材或素材组 ID"
+                  },
+                  "ProjectName": {
+                    "type": "string",
+                    "description": "固定 default，可省略",
+                    "enum": [
+                      "default"
+                    ],
+                    "default": "default"
+                  }
+                }
+              },
+              "example": {
+                "Id": "seedgroup_0123456789abcdefghijklmnopqrstuv"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ResponseMetadata",
+                    "Result"
+                  ],
+                  "properties": {
+                    "ResponseMetadata": {
+                      "$ref": "#/components/schemas/ResponseMetadata"
+                    },
+                    "Result": {
+                      "type": "object",
+                      "required": [
+                        "Id"
+                      ],
+                      "properties": {
+                        "Id": {
+                          "type": "string",
+                          "description": "平台返回的素材或素材组 ID"
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "ResponseMetadata": {
+                    "RequestId": "req_example",
+                    "Action": "DeleteAssetGroup",
+                    "Version": "2024-01-01"
+                  },
+                  "Result": {
+                    "Id": "seedgroup_0123456789abcdefghijklmnopqrstuv"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/AssetError400"
+          },
+          "401": {
+            "$ref": "#/components/responses/AssetError401"
+          },
+          "403": {
+            "$ref": "#/components/responses/AssetError403"
+          },
+          "404": {
+            "$ref": "#/components/responses/AssetError404"
+          },
+          "409": {
+            "$ref": "#/components/responses/AssetError409"
+          },
+          "413": {
+            "$ref": "#/components/responses/AssetError413"
+          },
+          "429": {
+            "$ref": "#/components/responses/AssetError429"
+          },
+          "500": {
+            "$ref": "#/components/responses/AssetError500"
+          },
+          "502": {
+            "$ref": "#/components/responses/AssetError502"
+          }
+        }
+      }
+    },
+    "/v1/seedance/assets/CreateAsset": {
+      "post": {
+        "operationId": "CreateAsset",
+        "tags": [
+          "虚拟人像素材库"
+        ],
+        "summary": "提交素材审核",
+        "description": "提交已获授权的公开媒体 URL。成功只表示已受理，请用 GetAsset 轮询审核状态；不要自动重复提交创建请求。",
+        "x-apifox-folder": "视频（Videos）/Seedance格式/虚拟人像素材库",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "GroupId",
+                  "URL",
+                  "AssetType"
+                ],
+                "properties": {
+                  "GroupId": {
+                    "type": "string",
+                    "description": "平台素材组 ID：seedgroup_..."
+                  },
+                  "URL": {
+                    "type": "string",
+                    "description": "公网可访问的 HTTP(S) 媒体地址，不接受文件本体、data:、私网或自定义端口。",
+                    "format": "uri",
+                    "maxLength": 8192
+                  },
+                  "AssetType": {
+                    "type": "string",
+                    "description": "素材类型",
+                    "enum": [
+                      "Image",
+                      "Video",
+                      "Audio"
+                    ]
+                  },
+                  "Name": {
+                    "type": "string",
+                    "description": "名称，1–64 个字符",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "ProjectName": {
+                    "type": "string",
+                    "description": "固定 default，可省略",
+                    "enum": [
+                      "default"
+                    ],
+                    "default": "default"
+                  }
+                }
+              },
+              "example": {
+                "GroupId": "seedgroup_0123456789abcdefghijklmnopqrstuv",
+                "URL": "https://example.com/replace-with-your-portrait.jpg",
+                "AssetType": "Image",
+                "Name": "虚拟人像参考"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ResponseMetadata",
+                    "Result"
+                  ],
+                  "properties": {
+                    "ResponseMetadata": {
+                      "$ref": "#/components/schemas/ResponseMetadata"
+                    },
+                    "Result": {
+                      "type": "object",
+                      "required": [
+                        "Id"
+                      ],
+                      "properties": {
+                        "Id": {
+                          "type": "string",
+                          "description": "平台返回的素材或素材组 ID"
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "ResponseMetadata": {
+                    "RequestId": "req_example",
+                    "Action": "CreateAsset",
+                    "Version": "2024-01-01"
+                  },
+                  "Result": {
+                    "Id": "seedasset_0123456789abcdefghijklmnopqrstuv"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/AssetError400"
+          },
+          "401": {
+            "$ref": "#/components/responses/AssetError401"
+          },
+          "403": {
+            "$ref": "#/components/responses/AssetError403"
+          },
+          "404": {
+            "$ref": "#/components/responses/AssetError404"
+          },
+          "413": {
+            "$ref": "#/components/responses/AssetError413"
+          },
+          "429": {
+            "$ref": "#/components/responses/AssetError429"
+          },
+          "500": {
+            "$ref": "#/components/responses/AssetError500"
+          },
+          "502": {
+            "$ref": "#/components/responses/AssetError502"
+          }
+        }
+      }
+    },
+    "/v1/seedance/assets/GetAsset": {
+      "post": {
+        "operationId": "GetAsset",
+        "tags": [
+          "虚拟人像素材库"
+        ],
+        "summary": "查询素材审核状态",
+        "description": "Processing 继续轮询，Active 可以引用，Failed 停止。给视频任务的 content[].image_url.url 填 asset:// 加 Result.Id；Video/Audio 对应 video_url/audio_url。",
+        "x-apifox-folder": "视频（Videos）/Seedance格式/虚拟人像素材库",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "Id"
+                ],
+                "properties": {
+                  "Id": {
+                    "type": "string",
+                    "description": "平台返回的素材或素材组 ID"
+                  },
+                  "ProjectName": {
+                    "type": "string",
+                    "description": "固定 default，可省略",
+                    "enum": [
+                      "default"
+                    ],
+                    "default": "default"
+                  }
+                }
+              },
+              "example": {
+                "Id": "seedasset_0123456789abcdefghijklmnopqrstuv"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ResponseMetadata",
+                    "Result"
+                  ],
+                  "properties": {
+                    "ResponseMetadata": {
+                      "$ref": "#/components/schemas/ResponseMetadata"
+                    },
+                    "Result": {
+                      "type": "object",
+                      "required": [
+                        "Id",
+                        "Model",
+                        "GroupId",
+                        "AssetType",
+                        "Status"
+                      ],
+                      "properties": {
+                        "Id": {
+                          "type": "string",
+                          "description": "平台返回的素材或素材组 ID"
+                        },
+                        "Name": {
+                          "type": "string",
+                          "description": "名称，1–64 个字符",
+                          "minLength": 1,
+                          "maxLength": 64
+                        },
+                        "GroupId": {
+                          "type": "string",
+                          "description": "平台素材组 ID：seedgroup_..."
+                        },
+                        "AssetType": {
+                          "type": "string",
+                          "description": "素材类型",
+                          "enum": [
+                            "Image",
+                            "Video",
+                            "Audio"
+                          ]
+                        },
+                        "Model": {
+                          "type": "string",
+                          "description": "平台公布且当前令牌获授权的 Seedance 模型",
+                          "maxLength": 255
+                        },
+                        "Status": {
+                          "type": "string",
+                          "enum": [
+                            "Processing",
+                            "Active",
+                            "Failed"
+                          ]
+                        },
+                        "CreatedAt": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "UpdatedAt": {
+                          "type": "integer",
+                          "format": "int64"
+                        }
+                      }
+                    }
+                  }
+                },
+                "examples": {
+                  "Processing": {
+                    "value": {
+                      "ResponseMetadata": {
+                        "RequestId": "req_example",
+                        "Action": "GetAsset",
+                        "Version": "2024-01-01"
+                      },
+                      "Result": {
+                        "Id": "seedasset_0123456789abcdefghijklmnopqrstuv",
+                        "Model": "dreamina-seedance-2-5-260628",
+                        "GroupId": "seedgroup_0123456789abcdefghijklmnopqrstuv",
+                        "Name": "虚拟人像参考",
+                        "AssetType": "Image",
+                        "Status": "Processing",
+                        "CreatedAt": 1796000001,
+                        "UpdatedAt": 1796000005
+                      }
+                    }
+                  },
+                  "Active": {
+                    "value": {
+                      "ResponseMetadata": {
+                        "RequestId": "req_example",
+                        "Action": "GetAsset",
+                        "Version": "2024-01-01"
+                      },
+                      "Result": {
+                        "Id": "seedasset_0123456789abcdefghijklmnopqrstuv",
+                        "Model": "dreamina-seedance-2-5-260628",
+                        "GroupId": "seedgroup_0123456789abcdefghijklmnopqrstuv",
+                        "Name": "虚拟人像参考",
+                        "AssetType": "Image",
+                        "Status": "Active",
+                        "CreatedAt": 1796000001,
+                        "UpdatedAt": 1796000005
+                      }
+                    }
+                  },
+                  "Failed": {
+                    "value": {
+                      "ResponseMetadata": {
+                        "RequestId": "req_example",
+                        "Action": "GetAsset",
+                        "Version": "2024-01-01"
+                      },
+                      "Result": {
+                        "Id": "seedasset_0123456789abcdefghijklmnopqrstuv",
+                        "Model": "dreamina-seedance-2-5-260628",
+                        "GroupId": "seedgroup_0123456789abcdefghijklmnopqrstuv",
+                        "Name": "虚拟人像参考",
+                        "AssetType": "Image",
+                        "Status": "Failed",
+                        "CreatedAt": 1796000001,
+                        "UpdatedAt": 1796000005
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/AssetError400"
+          },
+          "401": {
+            "$ref": "#/components/responses/AssetError401"
+          },
+          "403": {
+            "$ref": "#/components/responses/AssetError403"
+          },
+          "404": {
+            "$ref": "#/components/responses/AssetError404"
+          },
+          "413": {
+            "$ref": "#/components/responses/AssetError413"
+          },
+          "429": {
+            "$ref": "#/components/responses/AssetError429"
+          },
+          "500": {
+            "$ref": "#/components/responses/AssetError500"
+          },
+          "502": {
+            "$ref": "#/components/responses/AssetError502"
+          }
+        }
+      }
+    },
+    "/v1/seedance/assets/ListAssets": {
+      "post": {
+        "operationId": "ListAssets",
+        "tags": [
+          "虚拟人像素材库"
+        ],
+        "summary": "列出我的素材",
+        "description": "读取本平台账户内的素材记录。显示最近一次查询到的审核状态；实时状态用 GetAsset。可按一个 GroupId 过滤。",
+        "x-apifox-folder": "视频（Videos）/Seedance格式/虚拟人像素材库",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "model": {
+                    "type": "string",
+                    "description": "平台公布且当前令牌获授权的 Seedance 模型",
+                    "maxLength": 255
+                  },
+                  "GroupId": {
+                    "type": "string",
+                    "description": "平台素材组 ID：seedgroup_..."
+                  },
+                  "PageNumber": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 10000,
+                    "default": 1
+                  },
+                  "PageSize": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100,
+                    "default": 20
+                  },
+                  "ProjectName": {
+                    "type": "string",
+                    "description": "固定 default，可省略",
+                    "enum": [
+                      "default"
+                    ],
+                    "default": "default"
+                  }
+                }
+              },
+              "example": {
+                "GroupId": "seedgroup_0123456789abcdefghijklmnopqrstuv",
+                "PageNumber": 1,
+                "PageSize": 20
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ResponseMetadata",
+                    "Result"
+                  ],
+                  "properties": {
+                    "ResponseMetadata": {
+                      "$ref": "#/components/schemas/ResponseMetadata"
+                    },
+                    "Result": {
+                      "type": "object",
+                      "required": [
+                        "Items",
+                        "TotalCount",
+                        "PageNumber",
+                        "PageSize"
+                      ],
+                      "properties": {
+                        "Items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "Id",
+                              "Model",
+                              "GroupId",
+                              "AssetType",
+                              "Status"
+                            ],
+                            "properties": {
+                              "Id": {
+                                "type": "string",
+                                "description": "平台返回的素材或素材组 ID"
+                              },
+                              "Name": {
+                                "type": "string",
+                                "description": "名称，1–64 个字符",
+                                "minLength": 1,
+                                "maxLength": 64
+                              },
+                              "GroupId": {
+                                "type": "string",
+                                "description": "平台素材组 ID：seedgroup_..."
+                              },
+                              "AssetType": {
+                                "type": "string",
+                                "description": "素材类型",
+                                "enum": [
+                                  "Image",
+                                  "Video",
+                                  "Audio"
+                                ]
+                              },
+                              "Model": {
+                                "type": "string",
+                                "description": "平台公布且当前令牌获授权的 Seedance 模型",
+                                "maxLength": 255
+                              },
+                              "Status": {
+                                "type": "string",
+                                "enum": [
+                                  "Processing",
+                                  "Active",
+                                  "Failed"
+                                ]
+                              },
+                              "CreatedAt": {
+                                "type": "integer",
+                                "format": "int64"
+                              },
+                              "UpdatedAt": {
+                                "type": "integer",
+                                "format": "int64"
+                              }
+                            }
+                          }
+                        },
+                        "TotalCount": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "PageNumber": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 10000,
+                          "default": 1
+                        },
+                        "PageSize": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 100,
+                          "default": 20
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "ResponseMetadata": {
+                    "RequestId": "req_example",
+                    "Action": "ListAssets",
+                    "Version": "2024-01-01"
+                  },
+                  "Result": {
+                    "Items": [
+                      {
+                        "Id": "seedasset_0123456789abcdefghijklmnopqrstuv",
+                        "Model": "dreamina-seedance-2-5-260628",
+                        "GroupId": "seedgroup_0123456789abcdefghijklmnopqrstuv",
+                        "Name": "虚拟人像参考",
+                        "AssetType": "Image",
+                        "Status": "Active",
+                        "CreatedAt": 1796000001,
+                        "UpdatedAt": 1796000005
+                      }
+                    ],
+                    "TotalCount": 1,
+                    "PageNumber": 1,
+                    "PageSize": 20
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/AssetError400"
+          },
+          "401": {
+            "$ref": "#/components/responses/AssetError401"
+          },
+          "403": {
+            "$ref": "#/components/responses/AssetError403"
+          },
+          "404": {
+            "$ref": "#/components/responses/AssetError404"
+          },
+          "413": {
+            "$ref": "#/components/responses/AssetError413"
+          },
+          "429": {
+            "$ref": "#/components/responses/AssetError429"
+          },
+          "500": {
+            "$ref": "#/components/responses/AssetError500"
+          },
+          "502": {
+            "$ref": "#/components/responses/AssetError502"
+          }
+        }
+      }
+    },
+    "/v1/seedance/assets/UpdateAsset": {
+      "post": {
+        "operationId": "UpdateAsset",
+        "tags": [
+          "虚拟人像素材库"
+        ],
+        "summary": "更新素材名称",
+        "description": "只修改平台显示名称，不更换素材或重新审核。",
+        "x-apifox-folder": "视频（Videos）/Seedance格式/虚拟人像素材库",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "Id",
+                  "Name"
+                ],
+                "properties": {
+                  "Id": {
+                    "type": "string",
+                    "description": "平台返回的素材或素材组 ID"
+                  },
+                  "Name": {
+                    "type": "string",
+                    "description": "名称，1–64 个字符",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "ProjectName": {
+                    "type": "string",
+                    "description": "固定 default，可省略",
+                    "enum": [
+                      "default"
+                    ],
+                    "default": "default"
+                  }
+                }
+              },
+              "example": {
+                "Id": "seedasset_0123456789abcdefghijklmnopqrstuv",
+                "Name": "新的素材名"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ResponseMetadata",
+                    "Result"
+                  ],
+                  "properties": {
+                    "ResponseMetadata": {
+                      "$ref": "#/components/schemas/ResponseMetadata"
+                    },
+                    "Result": {
+                      "type": "object",
+                      "required": [
+                        "Id"
+                      ],
+                      "properties": {
+                        "Id": {
+                          "type": "string",
+                          "description": "平台返回的素材或素材组 ID"
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "ResponseMetadata": {
+                    "RequestId": "req_example",
+                    "Action": "UpdateAsset",
+                    "Version": "2024-01-01"
+                  },
+                  "Result": {
+                    "Id": "seedasset_0123456789abcdefghijklmnopqrstuv"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/AssetError400"
+          },
+          "401": {
+            "$ref": "#/components/responses/AssetError401"
+          },
+          "403": {
+            "$ref": "#/components/responses/AssetError403"
+          },
+          "404": {
+            "$ref": "#/components/responses/AssetError404"
+          },
+          "413": {
+            "$ref": "#/components/responses/AssetError413"
+          },
+          "429": {
+            "$ref": "#/components/responses/AssetError429"
+          },
+          "500": {
+            "$ref": "#/components/responses/AssetError500"
+          },
+          "502": {
+            "$ref": "#/components/responses/AssetError502"
+          }
+        }
+      }
+    },
+    "/v1/seedance/assets/DeleteAsset": {
+      "post": {
+        "operationId": "DeleteAsset",
+        "tags": [
+          "虚拟人像素材库"
+        ],
+        "summary": "删除素材",
+        "description": "删除后不能用该 ID 提交新视频。",
+        "x-apifox-folder": "视频（Videos）/Seedance格式/虚拟人像素材库",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "Id"
+                ],
+                "properties": {
+                  "Id": {
+                    "type": "string",
+                    "description": "平台返回的素材或素材组 ID"
+                  },
+                  "ProjectName": {
+                    "type": "string",
+                    "description": "固定 default，可省略",
+                    "enum": [
+                      "default"
+                    ],
+                    "default": "default"
+                  }
+                }
+              },
+              "example": {
+                "Id": "seedasset_0123456789abcdefghijklmnopqrstuv"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ResponseMetadata",
+                    "Result"
+                  ],
+                  "properties": {
+                    "ResponseMetadata": {
+                      "$ref": "#/components/schemas/ResponseMetadata"
+                    },
+                    "Result": {
+                      "type": "object",
+                      "required": [
+                        "Id"
+                      ],
+                      "properties": {
+                        "Id": {
+                          "type": "string",
+                          "description": "平台返回的素材或素材组 ID"
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "ResponseMetadata": {
+                    "RequestId": "req_example",
+                    "Action": "DeleteAsset",
+                    "Version": "2024-01-01"
+                  },
+                  "Result": {
+                    "Id": "seedasset_0123456789abcdefghijklmnopqrstuv"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/AssetError400"
+          },
+          "401": {
+            "$ref": "#/components/responses/AssetError401"
+          },
+          "403": {
+            "$ref": "#/components/responses/AssetError403"
+          },
+          "404": {
+            "$ref": "#/components/responses/AssetError404"
+          },
+          "409": {
+            "$ref": "#/components/responses/AssetError409"
+          },
+          "413": {
+            "$ref": "#/components/responses/AssetError413"
+          },
+          "429": {
+            "$ref": "#/components/responses/AssetError429"
+          },
+          "500": {
+            "$ref": "#/components/responses/AssetError500"
+          },
+          "502": {
+            "$ref": "#/components/responses/AssetError502"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "BearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "平台 API Key"
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string"
+              },
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "ResponseMetadata": {
+        "type": "object",
+        "properties": {
+          "RequestId": {
+            "type": "string"
+          },
+          "Action": {
+            "type": "string"
+          },
+          "Version": {
+            "type": "string",
+            "enum": [
+              "2024-01-01"
+            ]
+          }
+        }
+      }
+    },
+    "responses": {
+      "AssetError400": {
+        "description": "请检查请求参数或媒体地址",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": {
+                "type": "seedance_asset_error",
+                "code": "invalid_request",
+                "message": "请检查请求参数或媒体地址"
+              }
+            }
+          }
+        }
+      },
+      "AssetError401": {
+        "description": "平台 API Key 缺失或无效",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": {
+                "type": "seedance_asset_error",
+                "code": "invalid_api_key",
+                "message": "平台 API Key 缺失或无效"
+              }
+            }
+          }
+        }
+      },
+      "AssetError403": {
+        "description": "当前 API Key 无权执行此操作，或模型的素材库暂不可用",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": {
+                "type": "seedance_asset_error",
+                "code": "asset_library_unavailable",
+                "message": "当前 API Key 无权执行此操作，或模型的素材库暂不可用"
+              }
+            }
+          }
+        }
+      },
+      "AssetError413": {
+        "description": "请求体超过 16 KiB",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": {
+                "type": "seedance_asset_error",
+                "code": "invalid_request",
+                "message": "请求体超过 16 KiB"
+              }
+            }
+          }
+        }
+      },
+      "AssetError429": {
+        "description": "请求过于频繁",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": {
+                "type": "seedance_asset_error",
+                "code": "asset_rate_limited",
+                "message": "请求过于频繁"
+              }
+            }
+          }
+        }
+      },
+      "AssetError500": {
+        "description": "平台未能保存或读取素材记录",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": {
+                "type": "seedance_asset_error",
+                "code": "asset_storage_error",
+                "message": "平台未能保存或读取素材记录"
+              }
+            }
+          }
+        }
+      },
+      "AssetError502": {
+        "description": "素材服务暂不可用，请稍后查询。创建结果未知时不要重复提交",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": {
+                "type": "seedance_asset_error",
+                "code": "asset_service_error",
+                "message": "素材服务暂不可用，请稍后查询。创建结果未知时不要重复提交"
+              }
+            }
+          }
+        }
+      },
+      "AssetError503": {
+        "description": "该模型的素材库暂不可用",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": {
+                "type": "seedance_asset_error",
+                "code": "asset_library_unavailable",
+                "message": "该模型的素材库暂不可用"
+              }
+            }
+          }
+        }
+      },
+      "AssetError404": {
+        "description": "素材不存在或不属于当前账号",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": {
+                "type": "seedance_asset_error",
+                "code": "asset_not_found",
+                "message": "素材不存在或不属于当前账号"
+              }
+            }
+          }
+        }
+      },
+      "AssetError409": {
+        "description": "素材或素材组当前不可删除。请先清空组内素材",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": {
+                "type": "seedance_asset_error",
+                "code": "asset_group_not_empty",
+                "message": "素材或素材组当前不可删除。请先清空组内素材"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -147,8 +147,17 @@ func (a *TaskAdaptor) ValidateRequestAndSetAction(c *gin.Context, info *relaycom
 			RequestPath: c.Request.URL.Path, Model: req.Model, Body: body, OriginalBody: original,
 			ChannelID: info.ChannelId, ChannelType: a.ChannelType, APIKey: a.apiKey,
 		}
-		if _, err := a.applyTemplate(body, info); err != nil {
+		validated, err := a.applyTemplate(body, info)
+		if err != nil {
 			return service.TaskErrorWrapperLocal(err, "invalid_async_template", http.StatusBadRequest)
+		}
+		if _, err := service.RewriteSeedanceAssetReferences(c, info, validated); err != nil {
+			return service.TaskErrorWrapperLocal(err, "invalid_asset_reference", http.StatusBadRequest)
+		}
+		if service.SeedanceAssetBindingAccount(c) != "" {
+			if err := validateSeedanceAssetTemplate(a.template); err != nil {
+				return service.TaskErrorWrapperLocal(err, "invalid_async_template", http.StatusBadRequest)
+			}
 		}
 		c.Set("doubao_request_body", body)
 		c.Set("task_request", req)
@@ -254,6 +263,10 @@ func (a *TaskAdaptor) BuildRequestBody(c *gin.Context, info *relaycommon.RelayIn
 		if err != nil {
 			return nil, err
 		}
+		sent, err = service.RewriteSeedanceAssetReferences(c, info, sent)
+		if err != nil {
+			return nil, err
+		}
 		data, err := common.Marshal(sent)
 		return bytes.NewReader(data), err
 	}
@@ -331,6 +344,7 @@ func (a *TaskAdaptor) FetchTask(baseUrl, key string, body map[string]any, proxy 
 	}
 
 	uri := fmt.Sprintf("%s/api/v3/contents/generations/tasks/%s", baseUrl, taskID)
+	assetAccount, _ := body["seedance_asset_account"].(string)
 	var template *dto.AsyncTaskUpstreamTemplate
 	var ctx relaycommon.AsyncTaskTemplateContext
 	a.responseMapping = nil
@@ -346,6 +360,11 @@ func (a *TaskAdaptor) FetchTask(baseUrl, key string, body map[string]any, proxy 
 		}
 		channelID, _ := body["channel_id"].(int)
 		template = relaycommon.SelectAsyncTaskUpstreamTemplate(setting.GetAsyncTaskUpstreamTemplates(), channelID, a.ChannelType, requestPath, modelName)
+		if assetAccount != "" {
+			if err := validateSeedanceAssetTemplate(template); err != nil {
+				return nil, err
+			}
+		}
 		ctx = relaycommon.AsyncTaskTemplateContext{RequestPath: requestPath, Model: modelName, UpstreamModel: upstreamModel, TaskID: taskID, ChannelID: channelID, ChannelType: a.ChannelType, APIKey: key, Body: body}
 		uri = strings.TrimRight(baseUrl, "/") + constant.DoubaoVideoTaskPath + "/" + url.PathEscape(taskID)
 		if template != nil {
@@ -379,6 +398,14 @@ func (a *TaskAdaptor) FetchTask(baseUrl, key string, body map[string]any, proxy 
 	client, err := service.GetHttpClientWithProxy(proxy)
 	if err != nil {
 		return nil, fmt.Errorf("new proxy http client failed: %w", err)
+	}
+	if assetAccount != "" {
+		if client == nil {
+			client = http.DefaultClient
+		}
+		direct := *client
+		direct.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+		client = &direct
 	}
 	return client.Do(req)
 }

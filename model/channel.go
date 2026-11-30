@@ -967,11 +967,14 @@ func (channel *Channel) ValidateSettings() error {
 	for index, rule := range channelParams.RequestPathRewrite {
 		source := strings.TrimSpace(rule.Conditions["request_path"])
 		switch source {
-		case "/v1/chat/completions", "/v1/responses", "/v1/messages", "/v1/tools/search", "/v1/tools/fetch", constant.DoubaoVideoTaskPath, constant.DoubaoVideoTaskPath + "/{task_id}":
+		case "/v1/chat/completions", "/v1/responses", "/v1/messages", "/v1/tools/search", "/v1/tools/fetch", constant.DoubaoVideoTaskPath, constant.DoubaoVideoTaskPath + "/{task_id}", dto.SeedanceAssetsRoute:
 		default:
 			return fmt.Errorf("request_path_rewrite[%d].conditions.request_path is unsupported", index)
 		}
 		target := strings.TrimSpace(rule.TargetPath)
+		if source == dto.SeedanceAssetsRoute && (channel.Type != constant.ChannelTypeDoubaoVideo || channel.ChannelInfo.IsMultiKey || (rule.TargetPath != dto.SeedanceAssetsYujingPath && rule.TargetPath != dto.SeedanceAssetsK23Path)) {
+			return fmt.Errorf("Seedance assets requires a single-key DoubaoVideo channel and /seedance-gateway or /seedance/assets/ as target")
+		}
 		if strings.Contains(target, "{task_id}") && !strings.HasSuffix(source, "/{task_id}") {
 			return fmt.Errorf("request_path_rewrite[%d].target_path can use {task_id} only for the polling request path", index)
 		}

@@ -47,7 +47,7 @@ func buildSeedanceRequest(c *gin.Context, info *relaycommon.RelayInfo) (map[stri
 			}
 		}
 	} else {
-		for _, key := range []string{"content", "callback_url", "return_last_frame", "service_tier", "execution_expires_after", "generate_audio", "draft", "tools", "resolution", "ratio", "duration", "frames", "seed", "camera_fixed", "watermark"} {
+		for _, key := range []string{"content", "callback_url", "return_last_frame", "service_tier", "execution_expires_after", "generate_audio", "draft", "tools", "resolution", "ratio", "duration", "frames", "seed", "camera_fixed", "watermark", "omni_reference_task_type"} {
 			if value, exists := raw[key]; exists {
 				body[key] = value
 			}
