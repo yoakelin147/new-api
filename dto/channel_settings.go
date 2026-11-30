@@ -12,8 +12,9 @@ type ChannelSettings struct {
 }
 
 type RequestPathRewriteRule struct {
-	TargetPath string            `json:"target_path"`
-	Conditions map[string]string `json:"conditions,omitempty"`
+	TargetPath       string            `json:"target_path"`
+	AssetQueryMethod string            `json:"asset_query_method,omitempty"`
+	Conditions       map[string]string `json:"conditions,omitempty"`
 }
 
 type VertexKeyType string

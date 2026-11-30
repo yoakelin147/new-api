@@ -15,9 +15,10 @@ import (
 	"github.com/QuantumNous/new-api/model"
 )
 
-func seedanceSupplierAssetRequest(base, path, action, id string) (string, string, error) {
-	if path != dto.SeedanceAssetsYujingPath && path != dto.SeedanceAssetsK23Path {
-		return "", "", fmt.Errorf("invalid asset supplier path")
+func seedanceSupplierAssetRequest(base string, rule dto.RequestPathRewriteRule, action, id string) (string, string, error) {
+	upstream, err := rule.SeedanceAssetTarget()
+	if err != nil {
+		return "", "", err
 	}
 	target, err := url.Parse(base)
 	if err != nil || target.Host == "" || target.User != nil || target.Fragment != "" || target.RawQuery != "" || (target.Scheme != "http" && target.Scheme != "https") {
@@ -25,12 +26,14 @@ func seedanceSupplierAssetRequest(base, path, action, id string) (string, string
 	}
 	query := url.Values{"Action": {action}, "Version": {dto.SeedanceAssetsVersion}}
 	method := http.MethodPost
-	if path == dto.SeedanceAssetsYujingPath && (action == "GetAsset" || action == "GetAssetGroup") {
-		method = http.MethodGet
-		query.Set("Id", id)
+	if action == "GetAsset" || action == "GetAssetGroup" {
+		if rule.AssetQueryMethod == http.MethodGet || (rule.AssetQueryMethod == "" && rule.TargetPath == dto.SeedanceAssetsYujingPath) {
+			method = http.MethodGet
+			query.Set("Id", id)
+		}
 	}
-	target.Path = strings.TrimRight(target.Path, "/") + path
-	target.RawPath = ""
+	target.RawPath = strings.TrimRight(target.EscapedPath(), "/") + upstream.EscapedPath()
+	target.Path = strings.TrimRight(target.Path, "/") + upstream.Path
 	target.RawQuery = query.Encode()
 	return method, target.String(), nil
 }
@@ -45,7 +48,7 @@ func CallSeedanceAssetSupplier(ctx context.Context, ch *model.Channel, action st
 	var result SeedanceSupplierAssetResult
 	settings := ch.GetSetting()
 	id, _ := body["Id"].(string)
-	method, target, err := seedanceSupplierAssetRequest(ch.GetBaseURL(), settings.SeedanceAssetSupplierPath(), action, id)
+	method, target, err := seedanceSupplierAssetRequest(ch.GetBaseURL(), settings.SeedanceAssetRewrite(), action, id)
 	if err != nil {
 		return result, 0, err
 	}

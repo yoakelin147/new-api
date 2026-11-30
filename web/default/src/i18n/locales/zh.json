@@ -4647,6 +4647,8 @@
     "Upstream Ratio Settings": "上游倍率配置",
     "Upstream ratios fetched successfully": "上游比率获取成功",
     "Upstream Request ID": "上游请求 ID",
+    "Asset query method": "素材查询请求方式",
+    "Applies only to asset and asset-group lookups. Create and delete always use POST.": "仅影响查询素材和素材组。创建和删除始终使用 POST。",
     "Upstream request path": "上游请求路径",
     "Upstream Response": "上游返回",
     "upstream services integrated": "上游服务适配",

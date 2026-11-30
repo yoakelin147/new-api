@@ -22,6 +22,7 @@ import {
   ERROR_MESSAGES,
   MODEL_FETCHABLE_TYPES,
   REQUEST_PATH_REWRITE_OPTIONS,
+  SEEDANCE_ASSETS_PATH,
 } from '../constants'
 import type { Channel } from '../types'
 
@@ -58,7 +59,9 @@ function isOptionalModelMapping(value: string | undefined): boolean {
   }
 }
 
-function isOptionalRequestPathRewrite(value: string | undefined): boolean {
+export function isOptionalRequestPathRewrite(
+  value: string | undefined
+): boolean {
   try {
     const parsed = parseOptionalJson(value)
     if (parsed === undefined) return true
@@ -72,6 +75,19 @@ function isOptionalRequestPathRewrite(value: string | undefined): boolean {
         return false
       }
       if (!isJsonObjectValue(rule.conditions)) return false
+      const isAssetRule = rule.conditions.request_path === SEEDANCE_ASSETS_PATH
+      if (
+        rule.asset_query_method !== undefined &&
+        (!isAssetRule ||
+          !['GET', 'POST'].includes(String(rule.asset_query_method)) ||
+          typeof rule.asset_query_method !== 'string')
+      )
+        return false
+      if (
+        isAssetRule &&
+        (rule.target_path.startsWith('//') || /[?#\\{}]/.test(rule.target_path))
+      )
+        return false
       if (
         rule.target_path.includes('{task_id}') &&
         rule.conditions.request_path !==

@@ -32,7 +32,11 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { Dialog } from '@/components/dialog'
-import { REQUEST_PATH_REWRITE_OPTIONS as REQUEST_PATH_OPTIONS } from '../../constants'
+import {
+  REQUEST_PATH_REWRITE_OPTIONS as REQUEST_PATH_OPTIONS,
+  SEEDANCE_ASSETS_PATH,
+} from '../../constants'
+import { isOptionalRequestPathRewrite } from '../../lib/channel-form'
 import type { RequestPathRewriteRule } from '../../types'
 
 type RequestPathRewriteEditorDialogProps = {
@@ -74,18 +78,6 @@ function parseRules(value: string): RequestPathRewriteRule[] | null {
   }
 }
 
-function isValidRule(rule: RequestPathRewriteRule): boolean {
-  return (
-    rule.target_path.startsWith('/') &&
-    (!rule.target_path.includes('{task_id}') ||
-      rule.conditions?.request_path ===
-        '/api/v3/contents/generations/tasks/{task_id}') &&
-    REQUEST_PATH_OPTIONS.includes(
-      rule.conditions?.request_path as (typeof REQUEST_PATH_OPTIONS)[number]
-    )
-  )
-}
-
 export function RequestPathRewriteEditorDialog({
   open,
   value,
@@ -101,7 +93,7 @@ export function RequestPathRewriteEditorDialog({
     ? Math.min(selectedRuleIndex, rules.length - 1)
     : 0
   const selectedRule = rules?.[effectiveRuleIndex]
-  const valid = draft.trim() === '' || Boolean(rules?.every(isValidRule))
+  const valid = isOptionalRequestPathRewrite(draft)
 
   const updateRules = (nextRules: RequestPathRewriteRule[]) => {
     setDraft(nextRules.length === 0 ? '' : JSON.stringify(nextRules, null, 2))
@@ -154,6 +146,10 @@ export function RequestPathRewriteEditorDialog({
   ) => {
     if (!selectedRule || conditionValue === null) return
     updateRule({
+      asset_query_method:
+        conditionValue === SEEDANCE_ASSETS_PATH
+          ? selectedRule.asset_query_method
+          : undefined,
       conditions: {
         ...selectedRule.conditions,
         [conditionType]: conditionValue,
@@ -176,7 +172,7 @@ export function RequestPathRewriteEditorDialog({
     if (!selectedRule) return
     const conditions = { ...selectedRule.conditions }
     delete conditions[conditionType]
-    updateRule({ conditions })
+    updateRule({ conditions, asset_query_method: undefined })
   }
 
   const fillTemplate = () => {
@@ -434,8 +430,64 @@ export function RequestPathRewriteEditorDialog({
                         onChange={(event) =>
                           updateRule({ target_path: event.target.value })
                         }
-                        placeholder='/apps/anthropic/v1/messages'
+                        placeholder={
+                          selectedRule.conditions?.request_path ===
+                          SEEDANCE_ASSETS_PATH
+                            ? '/assets'
+                            : '/apps/anthropic/v1/messages'
+                        }
                       />
+                      {selectedRule.conditions?.request_path ===
+                        SEEDANCE_ASSETS_PATH && (
+                        <div className='space-y-2 pt-2'>
+                          <label
+                            htmlFor='seedance-asset-query-method'
+                            className='text-sm font-medium'
+                          >
+                            {t('Asset query method')}
+                          </label>
+                          <Select
+                            value={selectedRule.asset_query_method ?? 'default'}
+                            onValueChange={(method) => {
+                              if (
+                                method === 'GET' ||
+                                method === 'POST' ||
+                                method === 'default'
+                              ) {
+                                updateRule({
+                                  asset_query_method:
+                                    method === 'default' ? undefined : method,
+                                })
+                              }
+                            }}
+                          >
+                            <SelectTrigger
+                              id='seedance-asset-query-method'
+                              aria-describedby='seedance-asset-query-method-help'
+                            >
+                              <SelectValue>
+                                {selectedRule.asset_query_method ??
+                                  t('Default')}
+                              </SelectValue>
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value='default'>
+                                {t('Default')}
+                              </SelectItem>
+                              <SelectItem value='GET'>GET</SelectItem>
+                              <SelectItem value='POST'>POST</SelectItem>
+                            </SelectContent>
+                          </Select>
+                          <p
+                            id='seedance-asset-query-method-help'
+                            className='text-muted-foreground text-xs'
+                          >
+                            {t(
+                              'Applies only to asset and asset-group lookups. Create and delete always use POST.'
+                            )}
+                          </p>
+                        </div>
+                      )}
                     </div>
                   </>
                 ) : (

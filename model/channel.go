@@ -972,8 +972,15 @@ func (channel *Channel) ValidateSettings() error {
 			return fmt.Errorf("request_path_rewrite[%d].conditions.request_path is unsupported", index)
 		}
 		target := strings.TrimSpace(rule.TargetPath)
-		if source == dto.SeedanceAssetsRoute && (channel.Type != constant.ChannelTypeDoubaoVideo || channel.ChannelInfo.IsMultiKey || (rule.TargetPath != dto.SeedanceAssetsYujingPath && rule.TargetPath != dto.SeedanceAssetsK23Path)) {
-			return fmt.Errorf("Seedance assets requires a single-key DoubaoVideo channel and /seedance-gateway or /seedance/assets/ as target")
+		if source == dto.SeedanceAssetsRoute {
+			if channel.Type != constant.ChannelTypeDoubaoVideo || channel.ChannelInfo.IsMultiKey {
+				return fmt.Errorf("Seedance 素材库仅支持单 Key 的豆包视频渠道（类型 54）")
+			}
+			if _, err := rule.SeedanceAssetTarget(); err != nil {
+				return fmt.Errorf("request_path_rewrite[%d]: %w", index, err)
+			}
+		} else if rule.AssetQueryMethod != "" {
+			return fmt.Errorf("request_path_rewrite[%d].asset_query_method 仅适用于 Seedance 素材库", index)
 		}
 		if strings.Contains(target, "{task_id}") && !strings.HasSuffix(source, "/{task_id}") {
 			return fmt.Errorf("request_path_rewrite[%d].target_path can use {task_id} only for the polling request path", index)

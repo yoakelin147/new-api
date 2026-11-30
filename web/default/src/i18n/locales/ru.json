@@ -4647,6 +4647,8 @@
     "Upstream Ratio Settings": "Настройки коэффициента поставщика",
     "Upstream ratios fetched successfully": "Коэффициенты upstream успешно получены",
     "Upstream Request ID": "ID вышестоящего запроса",
+    "Asset query method": "Метод запроса для материалов",
+    "Applies only to asset and asset-group lookups. Create and delete always use POST.": "Применяется только для получения материалов и групп. Создание и удаление всегда используют POST.",
     "Upstream request path": "Путь запроса к вышестоящему сервису",
     "Upstream Response": "Ответ Upstream",
     "upstream services integrated": "интеграций с вышестоящими сервисами",

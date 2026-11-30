@@ -11,7 +11,8 @@ test('Seedance task rewrites validate and survive channel creation', () => {
   const rules = [
     {
       conditions: { request_path: '/v1/seedance/assets' },
-      target_path: '/seedance/assets/',
+      target_path: '/vendor/asset-library',
+      asset_query_method: 'GET',
     },
     {
       conditions: {
@@ -34,6 +35,20 @@ test('Seedance task rewrites validate and survive channel creation', () => {
     request_path_rewrite: JSON.stringify(rules),
   }
   assert.equal(channelFormSchema.safeParse(form).success, true)
+  for (const rule of [
+    { ...rules[0], asset_query_method: 'PUT' },
+    { ...rules[0], target_path: '//example.com/assets' },
+    { ...rules[0], target_path: '/assets?Action=DeleteAsset' },
+    { ...rules[1], asset_query_method: 'GET' },
+  ]) {
+    assert.equal(
+      channelFormSchema.safeParse({
+        ...form,
+        request_path_rewrite: JSON.stringify([rule]),
+      }).success,
+      false
+    )
+  }
   const payload = transformFormDataToCreatePayload(form)
   assert.deepEqual(
     JSON.parse(payload.channel.setting || '{}').request_path_rewrite,

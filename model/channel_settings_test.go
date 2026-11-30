@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/dto"
 	"github.com/stretchr/testify/require"
 )
@@ -35,4 +36,37 @@ func TestChannelValidateRequestPathRewriteSettings(t *testing.T) {
 	require.ErrorContains(t, channel.ValidateSettings(), "conditions.request_path")
 	channel.Setting = common.GetPointer(`{"request_path_rewrite":[{"conditions":{"request_path":"/api/v3/contents/generations/tasks"},"target_path":"/seedance/{task_id}"}]}`)
 	require.ErrorContains(t, channel.ValidateSettings(), "only for the polling")
+}
+
+func TestChannelValidateSeedanceAssetRewrite(t *testing.T) {
+	for _, tc := range []struct {
+		name, target, method string
+		channelType          int
+		multiKey, valid      bool
+	}{
+		{"new supplier", "/partners/v2/material-library/", "GET", constant.ChannelTypeDoubaoVideo, false, true},
+		{"no trailing slash", "/seedance/assets", "POST", constant.ChannelTypeDoubaoVideo, false, true},
+		{"legacy", "/seedance-gateway", "", constant.ChannelTypeDoubaoVideo, false, true},
+		{"absolute URL", "https://example.com/assets", "GET", constant.ChannelTypeDoubaoVideo, false, false},
+		{"network path", "//example.com/assets", "GET", constant.ChannelTypeDoubaoVideo, false, false},
+		{"query", "/assets?Action=DeleteAsset", "GET", constant.ChannelTypeDoubaoVideo, false, false},
+		{"fragment", "/assets#fragment", "GET", constant.ChannelTypeDoubaoVideo, false, false},
+		{"invalid method", "/assets", "PUT", constant.ChannelTypeDoubaoVideo, false, false},
+		{"multiple keys", "/assets", "GET", constant.ChannelTypeDoubaoVideo, true, false},
+		{"wrong channel", "/assets", "GET", constant.ChannelTypeOpenAI, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			settings := dto.ChannelSettings{RequestPathRewrite: []dto.RequestPathRewriteRule{{
+				TargetPath: tc.target, AssetQueryMethod: tc.method, Conditions: map[string]string{"request_path": dto.SeedanceAssetsRoute},
+			}}}
+			channel := Channel{Type: tc.channelType, ChannelInfo: ChannelInfo{IsMultiKey: tc.multiKey}}
+			channel.SetSetting(settings)
+			if tc.valid {
+				require.NoError(t, channel.ValidateSettings())
+				require.Equal(t, tc.target, channel.GetSetting().SeedanceAssetSupplierPath())
+			} else {
+				require.Error(t, channel.ValidateSettings())
+			}
+		})
+	}
 }

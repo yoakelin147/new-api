@@ -23,7 +23,7 @@ import (
 )
 
 func TestSeedanceAssetsEndToEnd(t *testing.T) {
-	for _, path := range []string{dto.SeedanceAssetsYujingPath, dto.SeedanceAssetsK23Path} {
+	for _, path := range []string{dto.SeedanceAssetsYujingPath, "/seedance/assets/"} {
 		t.Run(path, func(t *testing.T) {
 			var calls atomic.Int32
 			provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

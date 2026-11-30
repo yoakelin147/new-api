@@ -4,23 +4,25 @@
 
 ## 渠道配置（管理员）
 
-选 **豆包视频（54）**，使用单 Key 渠道、填供应商根 Base URL，并授权模型和分组。增加下列渠道请求路径重写；已有重写规则请保留并合并，不要整段覆盖。
+选 **豆包视频（54）**，使用单 Key 渠道、填供应商根 Base URL，并授权模型和分组。在「请求路径重写」新增或编辑条件 `/v1/seedance/assets`。填写供应商文档中的相对路径，并在「素材查询请求方式」下拉框选择 GET 或 POST。已有重写规则请保留并合并，不要整段覆盖。
 
-| 供应商 | Base URL | 源路径 `/v1/seedance/assets` 的目标 | 视频默认目标 |
-| --- | --- | --- | --- |
-| 宇境 | `https://gate.yujingrealm.com` | `/seedance-gateway` | `/api/v3/contents/generations/tasks`（根域名默认可用；老渠道保留已验证的配置） |
-| K23 | `https://ai.k23.cn` | `/seedance/assets/`（保留尾斜杠） | 加 `/seedance` 前缀：`/seedance/api/v3/contents/generations/tasks` |
+目标路径不限定供应商，尾斜杠原样发送：`/assets` 与 `/assets/` 都可保存，但供应商可能只接受其中一种。不填完整 URL 或查询参数。该选项只影响 `GetAsset` / `GetAssetGroup`：GET 把 `Id` 放在查询参数，不发送请求体；POST 把 `Id` 放在 JSON 请求体。创建和删除固定走 POST。选择默认值时，旧 `/seedance-gateway` 规则仍走 GET，其它路径走 POST。
+
+| 供应商 | Base URL | 源路径 `/v1/seedance/assets` 的目标 | 素材查询 | 视频默认目标 |
+| --- | --- | --- | --- | --- |
+| 宇境 | `https://gate.yujingrealm.com` | `/seedance-gateway` | GET | `/api/v3/contents/generations/tasks`（根域名默认可用；老渠道保留已验证的配置） |
+| K23 | `https://ai.k23.cn` | `/seedance/assets/`（保留尾斜杠） | POST | 加 `/seedance` 前缀：`/seedance/api/v3/contents/generations/tasks` |
 
 K23 路径重写示例：
 
 ```json
 [
-  {"conditions":{"request_path":"/v1/seedance/assets"},"target_path":"/seedance/assets/"},
+  {"conditions":{"request_path":"/v1/seedance/assets"},"target_path":"/seedance/assets/","asset_query_method":"POST"},
   {"conditions":{"request_path":"/api/v3/contents/generations/tasks"},"target_path":"/seedance/api/v3/contents/generations/tasks"}
 ]
 ```
 
-宇境只需将第一条的 `target_path` 换成 `/seedance-gateway`，视频使用默认路径时不用第二条。把客户模型名映射到供应商真实模型名，例如 K23 文档里的 `doubao-seedance-2-5-260628`；不要假定两家模型名完全一致。原生路径重写对创建及轮询都生效。带素材的异步任务模板只能使用相对路径，不能覆盖主机或供应商鉴权头。
+宇境将第一条的 `target_path` 换成 `/seedance-gateway`，`asset_query_method` 换成 `GET`；视频使用默认路径时不用第二条。把客户模型名映射到供应商真实模型名，例如 K23 文档里的 `doubao-seedance-2-5-260628`；不要假定两家模型名完全一致。原生路径重写对创建及轮询都生效。带素材的异步任务模板只能使用相对路径，不能覆盖主机或供应商鉴权头。
 
 素材管理默认关闭，只有配置匹配规则的渠道才会被选中。开启后，该渠道的视频只接受平台管理的 `asset://seedasset_...`，防止直接访问共享上游账号的原始素材 ID；未开启的旧渠道保留现有透传行为。现有供应商直连素材不会自动迁移，客户需要重新登记已获授权素材。更换渠道 Key、地址或供应商协议会使旧素材绑定失效，不能自动迁移到新账号。
 

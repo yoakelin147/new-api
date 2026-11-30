@@ -91,6 +91,7 @@ export interface ChannelSettings {
 }
 
 export interface RequestPathRewriteRule {
+  asset_query_method?: 'GET' | 'POST'
   target_path: string
   conditions?: Record<string, string>
 }

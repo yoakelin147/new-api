@@ -4647,6 +4647,8 @@
     "Upstream Ratio Settings": "Cấu hình tỷ lệ thượng nguồn",
     "Upstream ratios fetched successfully": "Đã lấy tỷ lệ upstream thành công",
     "Upstream Request ID": "ID yêu cầu thượng nguồn",
+    "Asset query method": "Phương thức truy vấn tư liệu",
+    "Applies only to asset and asset-group lookups. Create and delete always use POST.": "Chỉ áp dụng khi truy vấn tư liệu và nhóm tư liệu. Tạo và xóa luôn sử dụng POST.",
     "Upstream request path": "Đường dẫn yêu cầu upstream",
     "Upstream Response": "Upstream feedback",
     "upstream services integrated": "dịch vụ thượng nguồn tích hợp",

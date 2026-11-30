@@ -4647,6 +4647,8 @@
     "Upstream Ratio Settings": "上流倍率設定",
     "Upstream ratios fetched successfully": "アップストリーム比率が正常に取得されました",
     "Upstream Request ID": "上流リクエストID",
+    "Asset query method": "素材の照会メソッド",
+    "Applies only to asset and asset-group lookups. Create and delete always use POST.": "素材と素材グループの照会にのみ適用されます。作成と削除には常に POST を使います。",
     "Upstream request path": "上流リクエストパス",
     "Upstream Response": "アップストリームレスポンス",
     "upstream services integrated": "アップストリームサービス連携",

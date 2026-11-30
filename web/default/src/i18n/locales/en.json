@@ -4647,6 +4647,8 @@
     "Upstream Ratio Settings": "Upstream Ratio Settings",
     "Upstream ratios fetched successfully": "Upstream ratios fetched successfully",
     "Upstream Request ID": "Upstream Request ID",
+    "Asset query method": "Asset query method",
+    "Applies only to asset and asset-group lookups. Create and delete always use POST.": "Applies only to asset and asset-group lookups. Create and delete always use POST.",
     "Upstream request path": "Upstream request path",
     "Upstream Response": "Upstream Response",
     "upstream services integrated": "upstream services integrated",

@@ -4647,6 +4647,8 @@
     "Upstream Ratio Settings": "Paramètres de ratio amont",
     "Upstream ratios fetched successfully": "Ratios en amont récupérés avec succès",
     "Upstream Request ID": "ID de requête en amont",
+    "Asset query method": "Méthode de consultation des ressources",
+    "Applies only to asset and asset-group lookups. Create and delete always use POST.": "S’applique uniquement à la consultation des ressources et des groupes. La création et la suppression utilisent toujours POST.",
     "Upstream request path": "Chemin de requête en amont",
     "Upstream Response": "Réponse amont",
     "upstream services integrated": "services en amont intégrés",
