@@ -459,7 +459,7 @@ func UpdateOption(c *gin.Context) {
 			return
 		}
 	}
-	err = model.UpdateOption(option.Key, option.Value.(string))
+	err = model.UpdateSalesTrackedOption(option.Key, option.Value.(string))
 	if err != nil {
 		common.ApiError(c, err)
 		return

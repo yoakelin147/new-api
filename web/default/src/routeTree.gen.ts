@@ -46,6 +46,7 @@ import { Route as AuthenticatedProfitStatisticsIndexRouteImport } from './routes
 import { Route as AuthenticatedProfileIndexRouteImport } from './routes/_authenticated/profile/index'
 import { Route as AuthenticatedPlaygroundIndexRouteImport } from './routes/_authenticated/playground/index'
 import { Route as AuthenticatedModelsIndexRouteImport } from './routes/_authenticated/models/index'
+import { Route as AuthenticatedModelOverviewIndexRouteImport } from './routes/_authenticated/model-overview/index'
 import { Route as AuthenticatedKeysIndexRouteImport } from './routes/_authenticated/keys/index'
 import { Route as AuthenticatedHealthStatisticsIndexRouteImport } from './routes/_authenticated/health-statistics/index'
 import { Route as AuthenticatedDashboardIndexRouteImport } from './routes/_authenticated/dashboard/index'
@@ -267,6 +268,12 @@ const AuthenticatedModelsIndexRoute =
     path: '/models/',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedModelOverviewIndexRoute =
+  AuthenticatedModelOverviewIndexRouteImport.update({
+    id: '/model-overview/',
+    path: '/model-overview/',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedKeysIndexRoute = AuthenticatedKeysIndexRouteImport.update({
   id: '/keys/',
   path: '/keys/',
@@ -463,6 +470,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/': typeof AuthenticatedDashboardIndexRoute
   '/health-statistics/': typeof AuthenticatedHealthStatisticsIndexRoute
   '/keys/': typeof AuthenticatedKeysIndexRoute
+  '/model-overview/': typeof AuthenticatedModelOverviewIndexRoute
   '/models/': typeof AuthenticatedModelsIndexRoute
   '/playground/': typeof AuthenticatedPlaygroundIndexRoute
   '/profile/': typeof AuthenticatedProfileIndexRoute
@@ -526,6 +534,7 @@ export interface FileRoutesByTo {
   '/dashboard': typeof AuthenticatedDashboardIndexRoute
   '/health-statistics': typeof AuthenticatedHealthStatisticsIndexRoute
   '/keys': typeof AuthenticatedKeysIndexRoute
+  '/model-overview': typeof AuthenticatedModelOverviewIndexRoute
   '/models': typeof AuthenticatedModelsIndexRoute
   '/playground': typeof AuthenticatedPlaygroundIndexRoute
   '/profile': typeof AuthenticatedProfileIndexRoute
@@ -593,6 +602,7 @@ export interface FileRoutesById {
   '/_authenticated/dashboard/': typeof AuthenticatedDashboardIndexRoute
   '/_authenticated/health-statistics/': typeof AuthenticatedHealthStatisticsIndexRoute
   '/_authenticated/keys/': typeof AuthenticatedKeysIndexRoute
+  '/_authenticated/model-overview/': typeof AuthenticatedModelOverviewIndexRoute
   '/_authenticated/models/': typeof AuthenticatedModelsIndexRoute
   '/_authenticated/playground/': typeof AuthenticatedPlaygroundIndexRoute
   '/_authenticated/profile/': typeof AuthenticatedProfileIndexRoute
@@ -659,6 +669,7 @@ export interface FileRouteTypes {
     | '/dashboard/'
     | '/health-statistics/'
     | '/keys/'
+    | '/model-overview/'
     | '/models/'
     | '/playground/'
     | '/profile/'
@@ -722,6 +733,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/health-statistics'
     | '/keys'
+    | '/model-overview'
     | '/models'
     | '/playground'
     | '/profile'
@@ -788,6 +800,7 @@ export interface FileRouteTypes {
     | '/_authenticated/dashboard/'
     | '/_authenticated/health-statistics/'
     | '/_authenticated/keys/'
+    | '/_authenticated/model-overview/'
     | '/_authenticated/models/'
     | '/_authenticated/playground/'
     | '/_authenticated/profile/'
@@ -1099,6 +1112,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedModelsIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/model-overview/': {
+      id: '/_authenticated/model-overview/'
+      path: '/model-overview'
+      fullPath: '/model-overview/'
+      preLoaderRoute: typeof AuthenticatedModelOverviewIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/keys/': {
       id: '/_authenticated/keys/'
       path: '/keys'
@@ -1393,6 +1413,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedDashboardIndexRoute: typeof AuthenticatedDashboardIndexRoute
   AuthenticatedHealthStatisticsIndexRoute: typeof AuthenticatedHealthStatisticsIndexRoute
   AuthenticatedKeysIndexRoute: typeof AuthenticatedKeysIndexRoute
+  AuthenticatedModelOverviewIndexRoute: typeof AuthenticatedModelOverviewIndexRoute
   AuthenticatedModelsIndexRoute: typeof AuthenticatedModelsIndexRoute
   AuthenticatedPlaygroundIndexRoute: typeof AuthenticatedPlaygroundIndexRoute
   AuthenticatedProfileIndexRoute: typeof AuthenticatedProfileIndexRoute
@@ -1419,6 +1440,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedHealthStatisticsIndexRoute:
     AuthenticatedHealthStatisticsIndexRoute,
   AuthenticatedKeysIndexRoute: AuthenticatedKeysIndexRoute,
+  AuthenticatedModelOverviewIndexRoute: AuthenticatedModelOverviewIndexRoute,
   AuthenticatedModelsIndexRoute: AuthenticatedModelsIndexRoute,
   AuthenticatedPlaygroundIndexRoute: AuthenticatedPlaygroundIndexRoute,
   AuthenticatedProfileIndexRoute: AuthenticatedProfileIndexRoute,

@@ -226,6 +226,13 @@ func SalesAuth() func(c *gin.Context) {
 	}
 }
 
+// SalesOrAdminAuth is scoped to read-only views shared by sales and administration.
+func SalesOrAdminAuth() func(c *gin.Context) {
+	return func(c *gin.Context) {
+		authHelper(c, common.RoleCommonUser, common.RoleSalesUser, common.RoleAdminUser, common.RoleRootUser)
+	}
+}
+
 func RootAuth() func(c *gin.Context) {
 	return func(c *gin.Context) {
 		authHelper(c, common.RoleRootUser, common.RoleRootUser)

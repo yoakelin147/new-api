@@ -157,3 +157,9 @@ When creating a pull request:
 - First compare the current git user (`git config user.name` / `git config user.email`) with the repository's historical core developers (for example, the recurring top authors in `git log`). Do not change git config.
 - If the current git user is not one of those historical core developers, explicitly state in the PR body that the code was AI-generated or AI-assisted.
 - Always use the repository PR template at `.github/PULL_REQUEST_TEMPLATE.md` when drafting the PR title/body. Preserve the template structure and fill in the relevant sections instead of replacing it with an ad hoc format.
+
+### Rule 9: Increment the Project Version on Development Changes
+
+- For each completed development change, increment the patch number (the third number) in the root `VERSION` file once. Keep the current RC suffix when continuing on the same RC branch (e.g. `1.4.8-rc52` → `1.4.9-rc52`).
+- When developing on a newly created RC branch, increment the patch number from the base version and use the new branch’s RC suffix (e.g. from `1.4.8-rc52` to `1.4.9-rc53` on `codex/rc53`). This is one bump, not a second bump in addition to the patch increment.
+- Do not bump `VERSION` for inspection, testing, or recording this convention alone.

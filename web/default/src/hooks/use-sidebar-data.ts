@@ -40,6 +40,10 @@ import { useTranslation } from 'react-i18next'
 import { useAuthStore } from '@/stores/auth-store'
 import { ROLE } from '@/lib/roles'
 import { type SidebarData } from '@/components/layout/types'
+import {
+  canViewModelOverview,
+  useModelPriceChanges,
+} from '@/features/model-overview/api'
 
 /**
  * Root navigation groups for the application sidebar.
@@ -50,6 +54,7 @@ import { type SidebarData } from '@/components/layout/types'
 export function useSidebarData(): SidebarData {
   const { t } = useTranslation()
   const userRole = useAuthStore((state) => state.auth.user?.role)
+  const { unread } = useModelPriceChanges()
 
   return {
     navGroups: [
@@ -98,6 +103,16 @@ export function useSidebarData(): SidebarData {
             url: '/cost-statistics',
             icon: CircleDollarSign,
           },
+          ...(canViewModelOverview(userRole)
+            ? [
+                {
+                  title: t('Model Overview'),
+                  url: '/model-overview',
+                  icon: HeartPulse,
+                  badge: unread > 0 ? String(unread) : undefined,
+                },
+              ]
+            : []),
           {
             title: t('Task Logs'),
             url: '/usage-logs/task',

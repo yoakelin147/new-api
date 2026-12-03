@@ -1,6 +1,7 @@
 package model
 
 import (
+	"context"
 	"time"
 
 	"gorm.io/gorm"
@@ -60,18 +61,22 @@ func GetPerfMetrics(modelName string, group string, startTs int64, endTs int64) 
 }
 
 type PerfMetricSummary struct {
+	BucketTs       int64  `json:"-"`
 	ModelName      string `json:"model_name"`
 	RequestCount   int64  `json:"request_count"`
 	SuccessCount   int64  `json:"success_count"`
 	TotalLatencyMs int64  `json:"total_latency_ms"`
+	TtftSumMs      int64  `json:"-"`
+	TtftCount      int64  `json:"-"`
 	OutputTokens   int64  `json:"output_tokens"`
 	GenerationMs   int64  `json:"generation_ms"`
 }
 
+const perfSummaryColumns = "model_name, SUM(request_count) as request_count, SUM(success_count) as success_count, SUM(total_latency_ms) as total_latency_ms, SUM(ttft_sum_ms) as ttft_sum_ms, SUM(ttft_count) as ttft_count, SUM(output_tokens) as output_tokens, SUM(generation_ms) as generation_ms"
+
 func GetPerfMetricsSummaryAll(startTs int64, endTs int64, groups []string) ([]PerfMetricSummary, error) {
 	var summaries []PerfMetricSummary
-	query := DB.Model(&PerfMetric{}).
-		Select("model_name, SUM(request_count) as request_count, SUM(success_count) as success_count, SUM(total_latency_ms) as total_latency_ms, SUM(output_tokens) as output_tokens, SUM(generation_ms) as generation_ms").
+	query := DB.Model(&PerfMetric{}).Select(perfSummaryColumns).
 		Where("bucket_ts >= ? AND bucket_ts <= ?", startTs, endTs)
 	if groups != nil {
 		if len(groups) == 0 {
@@ -79,11 +84,26 @@ func GetPerfMetricsSummaryAll(startTs int64, endTs int64, groups []string) ([]Pe
 		}
 		query = query.Where(commonGroupCol+" IN ?", groups)
 	}
-	err := query.
-		Group("model_name").
-		Having("SUM(request_count) > 0").
-		Find(&summaries).Error
+	err := query.Group("model_name").Having("SUM(request_count) > 0").Find(&summaries).Error
 	return summaries, err
+}
+
+func GetSalesRelaySummary(ctx context.Context, scope SalesPerformanceScope) ([]PerfMetricSummary, error) {
+	var rows []PerfMetricSummary
+	if len(scope.Groups) == 0 {
+		return rows, nil
+	}
+	query := DB.WithContext(ctx).Model(&PerfMetric{}).
+		Where(commonGroupCol+" IN ?", scope.Groups).
+		Where("bucket_ts >= ? AND bucket_ts < ?", scope.Start, scope.End).
+		Scopes(scope.matchModel("model_name")).Group("model_name").Having("SUM(request_count) > 0")
+	columns := perfSummaryColumns
+	if scope.BucketSeconds > 0 {
+		columns += ", bucket_ts"
+		query = query.Group("bucket_ts")
+	}
+	err := query.Select(columns).Find(&rows).Error
+	return rows, err
 }
 
 func DeletePerfMetricsBefore(cutoffTs int64) error {

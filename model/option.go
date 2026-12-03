@@ -233,12 +233,16 @@ func UpdateOption(key string, value string) error {
 		Key: key,
 	}
 	// https://gorm.io/docs/update.html#Save-All-Fields
-	DB.FirstOrCreate(&option, Option{Key: key})
+	if err := DB.FirstOrCreate(&option, Option{Key: key}).Error; err != nil {
+		return err
+	}
 	option.Value = value
 	// Save is a combination function.
 	// If save value does not contain primary key, it will execute Create,
 	// otherwise it will execute Update (with all fields).
-	DB.Save(&option)
+	if err := DB.Save(&option).Error; err != nil {
+		return err
+	}
 	// Update OptionMap
 	return updateOptionMap(key, value)
 }
@@ -318,11 +322,19 @@ func updateOptionMap(key string, value string) (err error) {
 		return nil
 	}
 	common.OptionMapRWMutex.Lock()
-	defer common.OptionMapRWMutex.Unlock()
+	invalidatePricing := false
+	defer func() {
+		common.OptionMapRWMutex.Unlock()
+		if invalidatePricing {
+			// Pricing rebuilds read endpoint options; never take this lock while holding OptionMapRWMutex.
+			InvalidatePricingCache()
+		}
+	}()
 	common.OptionMap[key] = value
 
 	// 检查是否是模型配置 - 使用更规范的方式处理
 	if handleConfigUpdate(key, value) {
+		invalidatePricing = strings.HasPrefix(key, "billing_setting.")
 		return nil // 已由配置系统处理
 	}
 
@@ -632,7 +644,7 @@ func updateOptionMap(key string, value string) (err error) {
 		// The value is already stored in OptionMap at the top of this function (line: common.OptionMap[key] = value).
 		// No additional in-memory variable to update.
 	case setting.ModelEndpointTemplatesOptionKey:
-		InvalidatePricingCache()
+		invalidatePricing = true
 	}
 	return err
 }
@@ -665,7 +677,6 @@ func handleConfigUpdate(key, value string) bool {
 	} else if configName == "tool_price_setting" {
 		operation_setting.RebuildToolPriceIndex()
 	} else if configName == "billing_setting" {
-		InvalidatePricingCache()
 		ratio_setting.InvalidateExposedDataCache()
 	} else if configName == "theme" {
 		system_setting.UpdateAndSyncTheme()

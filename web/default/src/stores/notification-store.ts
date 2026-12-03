@@ -27,6 +27,9 @@ interface NotificationState {
   // Timestamp of last "Close Today" action
   closedUntilDate: string | null
 
+  lastReadPriceChange: Record<number, number>
+  markPriceChangesRead: (userId: number, changeId: number) => void
+
   // Actions
   markNoticeRead: (noticeContent: string) => void
   markAnnouncementsRead: (keys: string[]) => void
@@ -45,6 +48,17 @@ export const useNotificationStore = create<NotificationState>()(
       lastReadNotice: '',
       readAnnouncementKeys: [],
       closedUntilDate: null,
+      lastReadPriceChange: {},
+      markPriceChangesRead: (userId, changeId) =>
+        set((state) => ({
+          lastReadPriceChange: {
+            ...state.lastReadPriceChange,
+            [userId]: Math.max(
+              state.lastReadPriceChange[userId] ?? 0,
+              changeId
+            ),
+          },
+        })),
 
       markNoticeRead: (noticeContent: string) => {
         // Persist the full trimmed content so edits beyond 100 chars register
@@ -82,6 +96,7 @@ export const useNotificationStore = create<NotificationState>()(
         lastReadNotice: state.lastReadNotice,
         readAnnouncementKeys: state.readAnnouncementKeys,
         closedUntilDate: state.closedUntilDate,
+        lastReadPriceChange: state.lastReadPriceChange,
       }),
     }
   )

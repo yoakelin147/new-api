@@ -92,3 +92,14 @@ func TestAdministrativeAuthRejectsStaleElevatedSession(t *testing.T) {
 	demotedRootRecorder := performRoleAuthRequest(t, common.RoleRootUser, common.RoleAdminUser, RootAuth)
 	require.Contains(t, demotedRootRecorder.Body.String(), `"success":false`)
 }
+
+func TestSalesOrAdminAuthUsesCurrentRole(t *testing.T) {
+	for _, role := range []int{common.RoleSalesUser, common.RoleAdminUser, common.RoleRootUser} {
+		response := performRoleAuthRequest(t, role, role, SalesOrAdminAuth)
+		require.Contains(t, response.Body.String(), `"success":true`)
+	}
+	response := performRoleAuthRequest(t, common.RoleSalesUser, common.RoleCommonUser, SalesOrAdminAuth)
+	require.NotContains(t, response.Body.String(), `"success":true`)
+	response = performRoleAuthRequest(t, common.RoleCommonUser, common.RoleCommonUser, SalesOrAdminAuth)
+	require.NotContains(t, response.Body.String(), `"success":true`)
+}

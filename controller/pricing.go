@@ -78,7 +78,7 @@ func GetPricing(c *gin.Context) {
 
 func ResetModelRatio(c *gin.Context) {
 	defaultStr := ratio_setting.DefaultModelRatio2JSONString()
-	err := model.UpdateOption("ModelRatio", defaultStr)
+	err := model.UpdateSalesTrackedOption("ModelRatio", defaultStr)
 	if err != nil {
 		c.JSON(200, gin.H{
 			"success": false,
