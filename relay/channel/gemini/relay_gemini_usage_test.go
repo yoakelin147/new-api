@@ -12,7 +12,9 @@ import (
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/dto"
+	"github.com/QuantumNous/new-api/pkg/billingexpr"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
+	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/setting/model_setting"
 	"github.com/QuantumNous/new-api/types"
 	"github.com/gin-gonic/gin"
@@ -125,6 +127,79 @@ func TestGeminiStreamHandlerCompletionTokensExcludeToolUsePromptTokens(t *testin
 	require.Equal(t, 2209, usage.CompletionTokens)
 	require.Equal(t, 20689, usage.TotalTokens)
 	require.Equal(t, 1120, usage.CompletionTokenDetails.ReasoningTokens)
+}
+
+func TestGeminiChatStreamHandlerPreservesCacheUsage(t *testing.T) {
+	oldStreamingTimeout := constant.StreamingTimeout
+	constant.StreamingTimeout = 30
+	t.Cleanup(func() { constant.StreamingTimeout = oldStreamingTimeout })
+
+	const first = `{"candidates":[{"content":{"role":"model","parts":[{"text":"ok"}]}}],"usageMetadata":{"promptTokenCount":5000,"toolUsePromptTokenCount":10,"cachedContentTokenCount":4096,"candidatesTokenCount":2,"thoughtsTokenCount":1,"totalTokenCount":5013,"promptTokensDetails":[{"modality":"TEXT","tokenCount":4970},{"modality":"AUDIO","tokenCount":30}],"toolUsePromptTokensDetails":[{"modality":"TEXT","tokenCount":10}],"candidatesTokensDetails":[{"modality":"TEXT","tokenCount":2}]}}`
+	const last = `{"candidates":[{"finishReason":"STOP"}],"usageMetadata":{"candidatesTokenCount":4,"totalTokenCount":5014,"promptTokensDetails":[{"modality":"TEXT","tokenCount":4970}],"candidatesTokensDetails":[{"modality":"TEXT","tokenCount":4}]}}`
+	for _, tc := range []struct {
+		name      string
+		middle    string
+		wantCache int
+	}{
+		{name: "omitted in final chunk", wantCache: 4096},
+		{name: "updated in cache-only chunk", middle: `data: {"usageMetadata":{"cachedContentTokenCount":2048}}` + "\n\n", wantCache: 2048},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(w)
+			c.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
+			info := &relaycommon.RelayInfo{
+				RelayFormat:        types.RelayFormatOpenAI,
+				IsStream:           true,
+				DisablePing:        true,
+				ShouldIncludeUsage: true,
+				OriginModelName:    "gemini-3-flash-preview",
+				ChannelMeta:        &relaycommon.ChannelMeta{UpstreamModelName: "gemini-3-flash-preview"},
+			}
+			body := "data: " + first + "\n\n" + tc.middle + "data: " + last + "\n\ndata: [DONE]\n\n"
+			resp := &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}
+
+			usage, apiErr := GeminiChatStreamHandler(c, info, resp)
+			require.Nil(t, apiErr)
+			require.NotNil(t, usage)
+			require.Equal(t, tc.wantCache, usage.PromptTokensDetails.CachedTokens)
+			require.Equal(t, 5010, usage.PromptTokens)
+			require.Equal(t, 4, usage.CompletionTokens)
+			require.Equal(t, 5014, usage.TotalTokens)
+			require.Equal(t, 30, usage.PromptTokensDetails.AudioTokens)
+			require.Equal(t, 4980, usage.PromptTokensDetails.TextTokens)
+			require.Equal(t, 4, usage.CompletionTokenDetails.TextTokens)
+
+			var finalUsage *dto.Usage
+			for _, line := range strings.Split(w.Body.String(), "\n") {
+				data, ok := strings.CutPrefix(line, "data: ")
+				if !ok || data == "[DONE]" {
+					continue
+				}
+				var chunk dto.ChatCompletionsStreamResponse
+				require.NoError(t, common.UnmarshalJsonStr(data, &chunk))
+				if chunk.Usage != nil {
+					finalUsage = chunk.Usage
+				}
+			}
+			require.Equal(t, usage, finalUsage)
+			const expr = `tier("base", p * 2 + c * 4 + cr * 0.5)`
+			info.TieredBillingSnapshot = &billingexpr.BillingSnapshot{
+				BillingMode:  "tiered_expr",
+				ExprString:   expr,
+				ExprHash:     billingexpr.ExprHashString(expr),
+				GroupRatio:   1,
+				QuotaPerUnit: 1_000_000,
+			}
+			tokens := service.BuildTieredTokenParams(usage, false, billingexpr.UsedVars(expr))
+			require.Equal(t, float64(tc.wantCache), tokens.CR)
+			require.Equal(t, float64(5010-tc.wantCache), tokens.P)
+			applied, quota, result := service.TryTieredSettle(info, tokens)
+			require.True(t, applied)
+			require.NotNil(t, result)
+			require.Equal(t, (5010-tc.wantCache)*2+4*4+tc.wantCache/2, quota)
+		})
+	}
 }
 
 func TestGeminiTextGenerationHandlerPromptTokensIncludeToolUsePromptTokens(t *testing.T) {

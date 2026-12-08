@@ -19,6 +19,7 @@ import (
 	"github.com/QuantumNous/new-api/relay/channel/openai"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/relay/helper"
+	kitdto "github.com/QuantumNous/new-api/relaykit/dto"
 	kitreasoning "github.com/QuantumNous/new-api/relaykit/relayconvert/reasoning"
 	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/setting/model_setting"
@@ -1365,7 +1366,7 @@ func handleFinalStream(c *gin.Context, info *relaycommon.RelayInfo, resp *dto.Ch
 }
 
 func geminiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Response, callback func(data string, geminiResponse *dto.GeminiChatResponse) bool) (*dto.Usage, *types.NewAPIError) {
-	var usage = &dto.Usage{}
+	metadata := &kitdto.GeminiUsageMetadata{}
 	var inlineOutput geminiInlineOutput
 	responseText := strings.Builder{}
 
@@ -1389,11 +1390,7 @@ func geminiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http
 			}
 		}
 
-		// 更新使用量统计
-		if geminiResponse.UsageMetadata.TotalTokenCount != 0 {
-			mappedUsage := buildUsageFromGeminiMetadata(geminiResponse.UsageMetadata, info.GetEstimatePromptTokens())
-			*usage = mappedUsage
-		}
+		metadata = mergeGeminiStreamUsage(metadata, geminiResponse.UsageMetadata)
 
 		if !callback(data, &geminiResponse) {
 			sr.Stop(fmt.Errorf("gemini callback stopped"))
@@ -1403,10 +1400,8 @@ func geminiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http
 		return nil, err
 	}
 
-	if usage.PromptTokens == 0 {
-		usage.PromptTokens = info.GetEstimatePromptTokens()
-	}
-	inlineOutput.fillZeroCompletion(usage)
+	usage := buildGeminiStreamUsage(metadata, info.GetEstimatePromptTokens())
+	inlineOutput.fillZeroCompletion(&usage)
 
 	if usage.CompletionTokens <= 0 {
 		if info.ReceivedResponseCount > 0 {
@@ -1414,11 +1409,11 @@ func geminiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http
 			usage.CompletionTokens = estimated.CompletionTokens
 			usage.TotalTokens = estimated.TotalTokens
 		} else {
-			usage = &dto.Usage{}
+			usage = dto.Usage{}
 		}
 	}
 
-	return usage, nil
+	return &usage, nil
 }
 
 func GeminiChatStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Response) (*dto.Usage, *types.NewAPIError) {
