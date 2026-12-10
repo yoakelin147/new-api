@@ -45,6 +45,7 @@ const DEFAULT_PRICES = {
   'web_search_preview:gpt-4.1-mini*': 25.0,
   file_search: 2.5,
   google_search: 14.0,
+  google_search_grounded_prompt: 35.0,
 };
 
 function rowsToObject(rows) {

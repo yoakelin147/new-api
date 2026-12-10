@@ -26,12 +26,13 @@ import (
 const ToolPriceOptionKey = "tool_price_setting.prices"
 
 var defaultToolPrices = map[string]float64{
-	"deepseek_search":    0.75,
-	"deepseek_fetch":     0.75,
-	"web_search":         10.0, // OpenAI web search (all models) / Claude web search
-	"web_search_preview": 10.0, // OpenAI web search preview (default: reasoning models)
-	"file_search":        2.5,  // OpenAI file search (Responses API)
-	"google_search":      14.0, // Gemini Grounding with Google Search
+	"deepseek_search":               0.75,
+	"deepseek_fetch":                0.75,
+	"web_search":                    10.0, // OpenAI web search (all models) / Claude web search
+	"web_search_preview":            10.0, // OpenAI web search preview (default: reasoning models)
+	"file_search":                   2.5,  // OpenAI file search (Responses API)
+	"google_search":                 14.0, // Gemini 3+ per search query
+	"google_search_grounded_prompt": 35.0, // Gemini 2.5 and earlier per grounded prompt
 }
 
 var defaultToolPriceOverrides = map[string]float64{

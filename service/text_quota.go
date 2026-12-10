@@ -47,6 +47,7 @@ type textQuotaSummary struct {
 	Quota                    int
 	IsClaudeUsageSemantic    bool
 	UsageSemantic            string
+	GeminiSearch             ToolCallItem
 	WebSearchPrice           float64
 	WebSearchCallCount       int
 	ClaudeWebSearchPrice     float64
@@ -101,6 +102,9 @@ func calculateTextToolCallSurcharge(ctx *gin.Context, relayInfo *relaycommon.Rel
 		return surcharge
 	}
 
+	summary.GeminiSearch = geminiSearchCharge(relayInfo)
+	surcharge = surcharge.Add(geminiSearchQuota(summary.GeminiSearch, summary.GroupRatio))
+
 	if relayInfo.ResponsesUsageInfo != nil {
 		if webSearchTool, exists := relayInfo.ResponsesUsageInfo.BuiltInTools[dto.BuildInToolWebSearchPreview]; exists && webSearchTool.CallCount > 0 {
 			summary.WebSearchCallCount = webSearchTool.CallCount
@@ -111,7 +115,7 @@ func calculateTextToolCallSurcharge(ctx *gin.Context, relayInfo *relaycommon.Rel
 				Mul(dGroupRatio).
 				Mul(dQuotaPerUnit))
 		}
-	} else if strings.HasSuffix(summary.ModelName, "search-preview") {
+	} else if summary.GeminiSearch.CallCount == 0 && relayInfo.GetFinalRequestRelayFormat() != types.RelayFormatGemini && strings.HasSuffix(summary.ModelName, "search-preview") {
 		summary.WebSearchCallCount = 1
 		summary.WebSearchPrice = operation_setting.GetToolPriceForModel("web_search_preview", summary.ModelName)
 		surcharge = surcharge.Add(decimal.NewFromFloat(summary.WebSearchPrice).
@@ -263,6 +267,12 @@ func calculateTextQuotaSummary(ctx *gin.Context, relayInfo *relaycommon.RelayInf
 
 	ratio := dModelRatio.Mul(dGroupRatio)
 	summary.ToolCallSurchargeQuota = calculateTextToolCallSurcharge(ctx, relayInfo, &summary)
+	if summary.TotalTokens == 0 && summary.GeminiSearch.CallCount > 0 {
+		quota, clamp := common.QuotaFromDecimalChecked(summary.ToolCallSurchargeQuota)
+		summary.Quota = quota
+		noteQuotaClamp(relayInfo, clamp)
+		return summary
+	}
 
 	var audioInputQuota decimal.Decimal
 	if !relayInfo.PriceData.UsePrice {
@@ -436,7 +446,7 @@ func PostTextConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, us
 
 	var tieredResult *billingexpr.TieredResult
 	tieredBillingApplied := false
-	if originUsage != nil && !billingWaived {
+	if originUsage != nil && !billingWaived && (summary.TotalTokens != 0 || summary.GeminiSearch.CallCount == 0) {
 		var tieredUsedVars map[string]bool
 		if snap := relayInfo.TieredBillingSnapshot; snap != nil {
 			tieredUsedVars = billingexpr.UsedVars(snap.ExprString)
@@ -465,7 +475,8 @@ func PostTextConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, us
 		extraContent = append(extraContent, fmt.Sprintf("Image Generation Call 花费 %s", decimal.NewFromFloat(summary.ImageGenerationCallPrice).Mul(decimal.NewFromFloat(summary.GroupRatio)).Mul(decimal.NewFromFloat(common.QuotaPerUnit)).String()))
 	}
 
-	if summary.TotalTokens == 0 && relayInfo.RelayFormat != types.RelayFormatDeepSeekTools && (relayInfo.DeepSeekToolUsage == nil || summary.ToolCallSurchargeQuota.IsZero()) {
+	billableGeminiSearch := summary.GeminiSearch.CallCount > 0 && summary.Quota > 0
+	if summary.TotalTokens == 0 && !billableGeminiSearch && relayInfo.RelayFormat != types.RelayFormatDeepSeekTools && (relayInfo.DeepSeekToolUsage == nil || summary.ToolCallSurchargeQuota.IsZero()) {
 		if !billingWaived {
 			extraContent = append(extraContent, "上游没有返回计费信息，无法扣费（可能是上游超时）")
 		}
@@ -576,6 +587,10 @@ func PostTextConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, us
 			calls[key] = map[string]any{"call_count": relayInfo.DeepSeekToolCalls[key], "price": price}
 		}
 		other["tool_usage"] = calls
+	}
+
+	if !billingWaived {
+		appendGeminiSearchLogInfo(other, summary.GeminiSearch)
 	}
 
 	attachQuotaSaturation(ctx, relayInfo, other)

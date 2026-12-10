@@ -178,6 +178,8 @@ type RelayInfo struct {
 	FinalRequestRelayFormat types.RelayFormat
 
 	StreamStatus *StreamStatus
+	// Unique, non-empty Google Search queries reported by the current upstream attempt.
+	GeminiSearchQueryCount int
 	// DeepSeek tools are charged by the upstream channel, independent of model mappings.
 	DeepSeekToolCalls   map[string]int
 	DeepSeekToolCallIDs map[string]bool
@@ -193,6 +195,7 @@ type RelayInfo struct {
 }
 
 func (info *RelayInfo) InitChannelMeta(c *gin.Context) {
+	info.GeminiSearchQueryCount = 0
 	info.DeepSeekToolCalls = nil
 	info.DeepSeekToolCallIDs = nil
 	info.DeepSeekToolUsage = nil
