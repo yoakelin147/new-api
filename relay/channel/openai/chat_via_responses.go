@@ -290,6 +290,10 @@ func OaiResponsesToChatStreamHandler(c *gin.Context, info *relaycommon.RelayInfo
 
 	if info.RelayFormat == types.RelayFormatOpenAI {
 		helper.Done(c)
+	} else if info.RelayFormat == types.RelayFormatGemini {
+		if err := finalizeGeminiStream(c, info, usage); err != nil {
+			return usage, types.NewOpenAIError(err, types.ErrorCodeBadResponse, http.StatusInternalServerError)
+		}
 	}
 	return usage, nil
 }

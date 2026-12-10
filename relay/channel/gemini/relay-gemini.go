@@ -505,6 +505,13 @@ func CovertOpenAI2Gemini(c *gin.Context, textRequest dto.GeneralOpenAIRequest, i
 				Name:     name,
 				Response: contentMap,
 			}
+			if message.ToolCallId != "" {
+				id, err := common.Marshal(message.ToolCallId)
+				if err != nil {
+					return nil, fmt.Errorf("failed to marshal function response ID: %w", err)
+				}
+				functionResp.ID = id
+			}
 
 			*parts = append(*parts, dto.GeminiPart{
 				FunctionResponse: functionResp,
@@ -530,6 +537,7 @@ func CovertOpenAI2Gemini(c *gin.Context, textRequest dto.GeneralOpenAIRequest, i
 				}
 				toolCall := dto.GeminiPart{
 					FunctionCall: &dto.FunctionCall{
+						ID:           call.ID,
 						FunctionName: call.Function.Name,
 						Arguments:    args,
 					},
@@ -1014,20 +1022,19 @@ func unescapeMapOrSlice(data interface{}) interface{} {
 }
 
 func getResponseToolCall(item *dto.GeminiPart) *dto.ToolCallResponse {
-	var argsBytes []byte
-	var err error
-	// 移除 unescapeMapOrSlice 调用，直接使用 json.Marshal
-	// JSON 序列化/反序列化已经正确处理了转义字符
-	argsBytes, err = json.Marshal(item.FunctionCall.Arguments)
-
+	args, err := common.Marshal(item.FunctionCall.Arguments)
 	if err != nil {
 		return nil
 	}
+	id := strings.TrimSpace(item.FunctionCall.ID)
+	if id == "" {
+		id = "call_" + common.GetUUID()
+	}
 	return &dto.ToolCallResponse{
-		ID:   fmt.Sprintf("call_%s", common.GetUUID()),
+		ID:   id,
 		Type: "function",
 		Function: dto.FunctionResponse{
-			Arguments: string(argsBytes),
+			Arguments: string(args),
 			Name:      item.FunctionCall.FunctionName,
 		},
 	}
@@ -1332,7 +1339,7 @@ func streamResponseGeminiChat2OpenAI(geminiResponse *dto.GeminiChatResponse) (*d
 		} else {
 			choice.Delta.SetContentString(content.String())
 		}
-		if isTools {
+		if isTools && choice.FinishReason == nil {
 			choice.FinishReason = &constant.FinishReasonToolCalls
 		}
 		choices = append(choices, choice)
@@ -1422,10 +1429,16 @@ func GeminiChatStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *
 	id := helper.GetResponseID(c)
 	createAt := common.GetTimestamp()
 	finishReason := constant.FinishReasonStop
+	finishSent := false
 	toolCallIndexByChoice := make(map[int]map[string]int)
 	nextToolCallIndexByChoice := make(map[int]int)
+	var tools geminiToolStream
+	var toolErr error
 
-	usage, err := geminiStreamHandler(c, info, resp, func(data string, geminiResponse *dto.GeminiChatResponse) bool {
+	usage, err := geminiStreamHandler(c, info, resp, func(_ string, geminiResponse *dto.GeminiChatResponse) bool {
+		if toolErr = tools.prepare(c.Request.Context(), geminiResponse); toolErr != nil {
+			return false
+		}
 		response, isStop := streamResponseGeminiChat2OpenAI(geminiResponse)
 
 		response.Id = id
@@ -1433,14 +1446,16 @@ func GeminiChatStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *
 		response.Model = info.UpstreamModelName
 		if response.IsToolCall() {
 			finishReason = constant.FinishReasonToolCalls
-			if info.RelayFormat == types.RelayFormatClaude {
-				for choiceIdx := range response.Choices {
-					response.Choices[choiceIdx].FinishReason = nil
+			for choiceIdx := range response.Choices {
+				choice := &response.Choices[choiceIdx]
+				if len(choice.Delta.ToolCalls) > 0 && choice.FinishReason != nil && *choice.FinishReason == constant.FinishReasonToolCalls {
+					choice.FinishReason = nil
 				}
 			}
 		}
 		for choiceIdx := range response.Choices {
 			choiceKey := response.Choices[choiceIdx].Index
+			finishSent = finishSent || response.Choices[choiceIdx].FinishReason != nil
 			for toolIdx := range response.Choices[choiceIdx].Delta.ToolCalls {
 				tool := &response.Choices[choiceIdx].Delta.ToolCalls[toolIdx]
 				if tool.ID == "" {
@@ -1464,33 +1479,9 @@ func GeminiChatStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *
 
 		logger.LogDebug(c, "info.SendResponseCount = %d", info.SendResponseCount)
 		if info.SendResponseCount == 0 {
-			// send first response
-			emptyResponse := helper.GenerateStartEmptyResponse(id, createAt, info.UpstreamModelName, nil)
-			if response.IsToolCall() {
-				if len(emptyResponse.Choices) > 0 && len(response.Choices) > 0 {
-					toolCalls := response.Choices[0].Delta.ToolCalls
-					copiedToolCalls := make([]dto.ToolCallResponse, len(toolCalls))
-					for idx := range toolCalls {
-						copiedToolCalls[idx] = toolCalls[idx]
-						copiedToolCalls[idx].Function.Arguments = ""
-					}
-					emptyResponse.Choices[0].Delta.ToolCalls = copiedToolCalls
-				}
-				finishReason = constant.FinishReasonToolCalls
-				err := handleStream(c, info, emptyResponse)
-				if err != nil {
-					logger.LogError(c, err.Error())
-				}
-
-				response.ClearToolCalls()
-				if response.IsFinished() {
-					response.Choices[0].FinishReason = nil
-				}
-			} else {
-				err := handleStream(c, info, emptyResponse)
-				if err != nil {
-					logger.LogError(c, err.Error())
-				}
+			initial := helper.GenerateStartEmptyResponse(id, createAt, info.UpstreamModelName, nil)
+			if err := handleStream(c, info, initial); err != nil {
+				logger.LogError(c, err.Error())
 			}
 		}
 
@@ -1498,10 +1489,9 @@ func GeminiChatStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *
 		if err != nil {
 			logger.LogError(c, err.Error())
 		}
-		if isStop {
-			if info.RelayFormat != types.RelayFormatClaude {
-				_ = handleStream(c, info, helper.GenerateStopResponse(id, createAt, info.UpstreamModelName, finishReason))
-			}
+		if isStop && info.RelayFormat != types.RelayFormatClaude {
+			finishSent = true
+			_ = handleStream(c, info, helper.GenerateStopResponse(id, createAt, info.UpstreamModelName, finishReason))
 		}
 		return true
 	})
@@ -1510,6 +1500,16 @@ func GeminiChatStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *
 		return usage, err
 	}
 
+	if toolErr == nil && info.StreamStatus.IsNormalEnd() {
+		toolErr = tools.finalize(c.Request.Context())
+	}
+	if toolErr != nil {
+		return usage, types.NewOpenAIError(toolErr, types.ErrorCodeBadResponseBody, http.StatusBadGateway)
+	}
+
+	if info.RelayFormat == types.RelayFormatOpenAI && finishReason == constant.FinishReasonToolCalls && !finishSent && info.StreamStatus.IsNormalEnd() {
+		_ = handleStream(c, info, helper.GenerateStopResponse(id, createAt, info.UpstreamModelName, finishReason))
+	}
 	response := helper.GenerateFinalUsageResponse(id, createAt, info.UpstreamModelName, *usage)
 	if info.RelayFormat == types.RelayFormatClaude && info.ClaudeConvertInfo != nil && !info.ClaudeConvertInfo.Done {
 		response = helper.GenerateStopResponse(id, createAt, info.UpstreamModelName, finishReason)

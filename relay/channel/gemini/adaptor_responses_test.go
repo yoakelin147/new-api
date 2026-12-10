@@ -93,6 +93,7 @@ func TestConvertOpenAIResponsesRequestToGeminiFunctionCallConversation(t *testin
 	require.Len(t, got.Contents[0].Parts, 2)
 	require.NotNil(t, got.Contents[0].Parts[0].FunctionCall)
 	assert.Equal(t, "lookup", got.Contents[0].Parts[0].FunctionCall.FunctionName)
+	assert.Equal(t, "call_1", got.Contents[0].Parts[0].FunctionCall.ID)
 	assert.Equal(t, map[string]interface{}{"q": "x"}, got.Contents[0].Parts[0].FunctionCall.Arguments)
 	assert.Equal(t, "I will call.", got.Contents[0].Parts[1].Text)
 
@@ -100,6 +101,7 @@ func TestConvertOpenAIResponsesRequestToGeminiFunctionCallConversation(t *testin
 	require.Len(t, got.Contents[1].Parts, 1)
 	require.NotNil(t, got.Contents[1].Parts[0].FunctionResponse)
 	assert.Equal(t, "lookup", got.Contents[1].Parts[0].FunctionResponse.Name)
+	assert.Equal(t, "call_1", common.JsonRawMessageToString(got.Contents[1].Parts[0].FunctionResponse.ID))
 	assert.Equal(t, map[string]interface{}{"ok": true}, got.Contents[1].Parts[0].FunctionResponse.Response)
 }
 

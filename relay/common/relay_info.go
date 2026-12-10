@@ -13,6 +13,7 @@ import (
 	"github.com/QuantumNous/new-api/dto"
 	"github.com/QuantumNous/new-api/pkg/billingexpr"
 	relayconstant "github.com/QuantumNous/new-api/relay/constant"
+	kitconvert "github.com/QuantumNous/new-api/relaykit/relayconvert"
 	"github.com/QuantumNous/new-api/setting/model_setting"
 	"github.com/QuantumNous/new-api/types"
 
@@ -177,7 +178,8 @@ type RelayInfo struct {
 	// 若为空，调用 GetFinalRequestRelayFormat 会回退到 RequestConversionChain 的最后一项或 RelayFormat。
 	FinalRequestRelayFormat types.RelayFormat
 
-	StreamStatus *StreamStatus
+	StreamStatus       *StreamStatus
+	ChatToGeminiStream *kitconvert.ResponseStreamState
 	// Unique, non-empty Google Search queries reported by the current upstream attempt.
 	GeminiSearchQueryCount int
 	// DeepSeek tools are charged by the upstream channel, independent of model mappings.
@@ -195,6 +197,7 @@ type RelayInfo struct {
 }
 
 func (info *RelayInfo) InitChannelMeta(c *gin.Context) {
+	info.ChatToGeminiStream = nil
 	info.GeminiSearchQueryCount = 0
 	info.DeepSeekToolCalls = nil
 	info.DeepSeekToolCallIDs = nil
