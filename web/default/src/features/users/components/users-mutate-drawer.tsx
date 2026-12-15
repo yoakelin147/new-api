@@ -117,7 +117,9 @@ export function UsersMutateDrawer({
     defaultValues: USER_FORM_DEFAULT_VALUES,
   })
 
-  const isCustomer = form.watch('role') === USER_ROLE.USER
+  const role = form.watch('role')
+  const isAgent = role === USER_ROLE.AGENT
+  const canAssignSales = role === USER_ROLE.USER || isAgent
   const userQuery = useQuery({
     queryKey: ['user', currentRow?.id],
     queryFn: async () => {
@@ -146,12 +148,14 @@ export function UsersMutateDrawer({
         }
       }
     },
-    enabled: open && isCustomer,
+    enabled: open && canAssignSales,
   })
   const salesOptions = (salesQuery.data ?? []).map((sales) => ({
     value: String(sales.id),
     label: `${sales.username}${sales.display_name && sales.display_name !== sales.username ? ` · ${sales.display_name}` : ''} (#${sales.id})${sales.status === 2 ? ` · ${t('Disabled')}` : ''}`,
   }))
+  const isResellerCustomer = isUpdate && !!userQuery.data?.agent_id
+  const inheritedSales = userQuery.data?.inherited_sales_user_ids ?? []
   const userNotReady =
     isUpdate && (!userQuery.data || userQuery.isFetching || userQuery.isError)
 
@@ -173,6 +177,9 @@ export function UsersMutateDrawer({
   const roleOptions = [
     { value: String(USER_ROLE.USER), label: t('Common User') },
     { value: String(USER_ROLE.SALES), label: t('Sales') },
+    ...(!currentRow
+      ? [{ value: String(USER_ROLE.AGENT), label: t('Reseller') }]
+      : []),
     ...(operatorRole === USER_ROLE.ROOT
       ? [{ value: String(USER_ROLE.ADMIN), label: t('Admin') }]
       : []),
@@ -185,7 +192,7 @@ export function UsersMutateDrawer({
   const onSubmit = async (data: UserFormValues) => {
     if (
       userNotReady ||
-      (isCustomer && (salesQuery.isPending || salesQuery.isError))
+      (canAssignSales && (salesQuery.isPending || salesQuery.isError))
     )
       return
     if (!isUpdate) {
@@ -246,11 +253,9 @@ export function UsersMutateDrawer({
     <>
       <Sheet
         open={open}
-        onOpenChange={(v) => {
-          onOpenChange(v)
-          if (!v) {
-            form.reset()
-          }
+        onOpenChange={onOpenChange}
+        onOpenChangeComplete={(isOpen) => {
+          if (!isOpen) form.reset()
         }}
       >
         <SheetContent
@@ -349,18 +354,46 @@ export function UsersMutateDrawer({
                   />
                 )}
 
-                {isCustomer && (
+                {canAssignSales && (
                   <FormField
                     control={form.control}
                     name='sales_user_ids'
                     render={({ field }) => (
                       <FormItem>
+                        {isResellerCustomer && (
+                          <div className='grid gap-1 text-sm'>
+                            <span className='font-medium'>
+                              {t('Sales inherited from reseller')}
+                            </span>
+                            <span className='text-muted-foreground wrap-break-word'>
+                              {inheritedSales
+                                .map(
+                                  (id) =>
+                                    salesOptions.find(
+                                      (option) => option.value === String(id)
+                                    )?.label ?? `#${id}`
+                                )
+                                .join(', ') || '—'}
+                            </span>
+                          </div>
+                        )}
                         <FormLabel>
-                          {t('Assigned sales users')} ({t('Optional')})
+                          {isResellerCustomer
+                            ? t('Additional sales users')
+                            : t('Assigned sales users')}{' '}
+                          ({t('Optional')})
                         </FormLabel>
                         <FormControl>
                           <MultiSelect
-                            options={salesOptions}
+                            options={salesOptions.filter(
+                              (option) =>
+                                !inheritedSales.includes(
+                                  Number(option.value)
+                                ) ||
+                                (field.value ?? []).includes(
+                                  Number(option.value)
+                                )
+                            )}
                             selected={(field.value ?? []).map(String)}
                             onChange={(values) =>
                               field.onChange(values.map(Number))
@@ -380,11 +413,17 @@ export function UsersMutateDrawer({
                             maxVisibleChips={4}
                           />
                         </FormControl>
-                        <FormDescription>
-                          {t(
-                            'Select multiple sales users. Each can view this customer’s usage logs and cost statistics. Leave empty for no assignment.'
-                          )}
-                        </FormDescription>
+                        {!isResellerCustomer && (
+                          <FormDescription>
+                            {isAgent
+                              ? t(
+                                  'Sales can view this reseller’s own usage logs and the logs and bills of their customers.'
+                                )
+                              : t(
+                                  'Select multiple sales users. Each can view this customer’s usage logs and cost statistics. Leave empty for no assignment.'
+                                )}
+                          </FormDescription>
+                        )}
                         {salesQuery.isError && (
                           <div
                             role='alert'
@@ -449,46 +488,52 @@ export function UsersMutateDrawer({
                   />
                 )}
 
-                <FormField
-                  control={form.control}
-                  name='password'
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>{t('Password')}</FormLabel>
-                      <FormControl>
-                        <Input
-                          {...field}
-                          type='password'
-                          placeholder={
-                            isUpdate
-                              ? t('Leave empty to keep unchanged')
-                              : t('Enter password (min 8 characters)')
-                          }
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
+                {!isUpdate && (
+                  <FormField
+                    control={form.control}
+                    name='password'
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>{t('Password')}</FormLabel>
+                        <FormControl>
+                          <Input
+                            {...field}
+                            type='password'
+                            autoComplete='new-password'
+                            placeholder={t('Enter password (min 8 characters)')}
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                )}
               </SideDrawerSection>
 
-              {/* Group & Quota Settings (Update only) */}
-              {isUpdate && (
+              {(isUpdate || isAgent) && (
                 <SideDrawerSection>
-                  <h3 className='text-sm font-medium'>{t('Group & Quota')}</h3>
+                  {isUpdate && (
+                    <h3 className='text-sm font-medium'>
+                      {t('Group & Quota')}
+                    </h3>
+                  )}
 
                   <FormField
                     control={form.control}
                     name='group'
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>{t('Group')}</FormLabel>
+                        <FormLabel>
+                          {t(isAgent ? 'Default group' : 'Group')}
+                        </FormLabel>
                         <Select
                           items={[
-                            ...groups.map((group) => ({
-                              value: group,
-                              label: group,
-                            })),
+                            ...groups
+                              .filter((group) => !isAgent || group !== 'auto')
+                              .map((group) => ({
+                                value: group,
+                                label: group,
+                              })),
                           ]}
                           onValueChange={field.onChange}
                           value={field.value}
@@ -500,11 +545,13 @@ export function UsersMutateDrawer({
                           </FormControl>
                           <SelectContent alignItemWithTrigger={false}>
                             <SelectGroup>
-                              {groups.map((group) => (
-                                <SelectItem key={group} value={group}>
-                                  {group}
-                                </SelectItem>
-                              ))}
+                              {groups
+                                .filter((group) => !isAgent || group !== 'auto')
+                                .map((group) => (
+                                  <SelectItem key={group} value={group}>
+                                    {group}
+                                  </SelectItem>
+                                ))}
                             </SelectGroup>
                           </SelectContent>
                         </Select>
@@ -513,44 +560,48 @@ export function UsersMutateDrawer({
                     )}
                   />
 
-                  <FormField
-                    control={form.control}
-                    name='quota_dollars'
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>
-                          {t('Remaining Quota ({{currency}})', {
-                            currency: currencyLabel,
-                          })}
-                        </FormLabel>
-                        <div className='flex gap-2'>
-                          <FormControl>
-                            <Input
-                              value={
-                                tokensOnly
-                                  ? String(field.value || 0)
-                                  : (field.value || 0).toFixed(6)
-                              }
-                              readOnly
-                              className='flex-1'
-                            />
-                          </FormControl>
-                          <Button
-                            type='button'
-                            variant='outline'
-                            onClick={() => setQuotaDialogOpen(true)}
-                          >
-                            <Pencil className='mr-1 h-4 w-4' />
-                            {t('Adjust Quota')}
-                          </Button>
-                        </div>
-                        <FormDescription>
-                          {formatQuota(parseQuotaFromDollars(field.value || 0))}
-                        </FormDescription>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
+                  {isUpdate && (
+                    <FormField
+                      control={form.control}
+                      name='quota_dollars'
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>
+                            {t('Remaining Quota ({{currency}})', {
+                              currency: currencyLabel,
+                            })}
+                          </FormLabel>
+                          <div className='flex gap-2'>
+                            <FormControl>
+                              <Input
+                                value={
+                                  tokensOnly
+                                    ? String(field.value || 0)
+                                    : (field.value || 0).toFixed(6)
+                                }
+                                readOnly
+                                className='flex-1'
+                              />
+                            </FormControl>
+                            <Button
+                              type='button'
+                              variant='outline'
+                              onClick={() => setQuotaDialogOpen(true)}
+                            >
+                              <Pencil className='mr-1 h-4 w-4' />
+                              {t('Adjust Quota')}
+                            </Button>
+                          </div>
+                          <FormDescription>
+                            {formatQuota(
+                              parseQuotaFromDollars(field.value || 0)
+                            )}
+                          </FormDescription>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  )}
 
                   <FormField
                     control={form.control}
@@ -616,7 +667,7 @@ export function UsersMutateDrawer({
               disabled={
                 isSubmitting ||
                 userNotReady ||
-                (isCustomer && (salesQuery.isPending || salesQuery.isError))
+                (canAssignSales && (salesQuery.isPending || salesQuery.isError))
               }
             >
               {isSubmitting ? t('Saving...') : t('Save changes')}

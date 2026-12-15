@@ -60,6 +60,7 @@ import {
   getFirstResponseTimeColor,
   getResponseTimeColor,
   renderAuditContent,
+  auditLoginMethod,
 } from '../../lib/format'
 import {
   getLogTypeConfig,
@@ -532,7 +533,6 @@ export function DetailsDialog(props: DetailsDialogProps) {
   const overviewRef = useRef<HTMLDivElement>(null)
   const { t } = useTranslation()
   const { copiedText, copyToClipboard } = useCopyToClipboard({ notify: false })
-  const details = props.log.content ?? ''
   const other = parseLogOther(props.log.other)
   const typeConfig = getLogTypeConfig(props.log.type)
 
@@ -609,7 +609,11 @@ export function DetailsDialog(props: DetailsDialogProps) {
 
   // Localized operation text rendered from the language-independent op
   // descriptor (shared by audit type=3 and login type=7).
-  const operationText = renderAuditContent(other, t)
+  const operationText =
+    props.log.type === 3 || props.log.type === 7
+      ? renderAuditContent(other, t, props.log.content)
+      : null
+  const details = operationText ?? props.log.content ?? ''
   const auditRoute = isManage && props.isAdmin ? other?.audit_info : undefined
   // Channel update records which fields changed (stable field tokens); render
   // them with their localized labels for admins.
@@ -631,7 +635,7 @@ export function DetailsDialog(props: DetailsDialogProps) {
     ? ([
         other?.login_method && {
           label: t('Login Method'),
-          value: String(other.login_method),
+          value: auditLoginMethod(other.login_method, t),
         },
         props.log.ip && {
           label: t('IP Address'),
@@ -916,6 +920,41 @@ export function DetailsDialog(props: DetailsDialogProps) {
           </DetailSection>
         )}
 
+        {(other?.original_quota != null ||
+          other?.agent_billing?.original_quota != null) && (
+          <DetailRow
+            label={t('Original Price')}
+            value={formatLogQuota(
+              other.original_quota ??
+                (other.agent_billing?.original_quota ?? 0) -
+                  (other.agent_billing?.reserved_original_quota ?? 0)
+            )}
+          />
+        )}
+        {props.isAdmin && other?.agent_billing && (
+          <DetailSection label={t('Platform reconciliation')}>
+            <DetailRow
+              label={t('Reseller ID')}
+              value={String(other.agent_billing.agent_id)}
+            />
+            <DetailRow
+              label={t('Customer rate')}
+              value={formatRatio(other.agent_billing.customer_ratio)}
+            />
+            <DetailRow
+              label={t('Reseller cost rate')}
+              value={formatRatio(other.agent_billing.cost_ratio)}
+            />
+            <DetailRow
+              label={t('Reseller charge')}
+              value={
+                other.agent_billing.pending
+                  ? t('Pending settlement')
+                  : formatLogQuota(other.agent_billing.cost_quota)
+              }
+            />
+          </DetailSection>
+        )}
         {/* Refund details (type=6) */}
         {isRefund && other && (other.task_id || other.reason) && (
           <DetailSection label={t('Refund Details')}>

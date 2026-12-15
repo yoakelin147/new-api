@@ -23,6 +23,7 @@ import dayjs from '@/lib/dayjs'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import {
   Popover,
   PopoverContent,
@@ -34,10 +35,15 @@ interface CompactDateTimeRangePickerProps {
   end?: Date
   onChange: (range: { start?: Date; end?: Date }) => void
   className?: string
+  showSeconds?: boolean
 }
 
-function toInputValue(date?: Date): string {
-  return date ? dayjs(date).format('YYYY-MM-DDTHH:mm') : ''
+function toInputValue(date: Date | undefined, showSeconds: boolean): string {
+  return date
+    ? dayjs(date).format(
+        showSeconds ? 'YYYY-MM-DDTHH:mm:ss' : 'YYYY-MM-DDTHH:mm'
+      )
+    : ''
 }
 
 function fromInputValue(value: string): Date | undefined {
@@ -51,36 +57,38 @@ export function CompactDateTimeRangePicker({
   end,
   onChange,
   className,
+  showSeconds = false,
 }: CompactDateTimeRangePickerProps) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
-  const [draftStart, setDraftStart] = useState(toInputValue(start))
-  const [draftEnd, setDraftEnd] = useState(toInputValue(end))
+  const [draftStart, setDraftStart] = useState('')
+  const [draftEnd, setDraftEnd] = useState('')
+  const selectedStart = fromInputValue(draftStart)
+  const selectedEnd = fromInputValue(draftEnd)
+  const invalidRange =
+    (!!draftStart && (!selectedStart || selectedStart.getTime() < 1000)) ||
+    (!!draftEnd && (!selectedEnd || selectedEnd.getTime() < 1000)) ||
+    (!!selectedStart && !!selectedEnd && selectedStart > selectedEnd)
 
   const label = useMemo(() => {
     if (!start && !end) return t('Date Range')
-    // The popover's <input type="datetime-local"> only supports minute
-    // precision, so seconds are always 00 (manual pick) or 59 (preset
-    // end-of-day). Hide them in the trigger label to keep the button
-    // width compact while still showing the meaningful timestamp.
-    const startText = start ? dayjs(start).format('YYYY-MM-DD HH:mm') : '-'
-    const endText = end ? dayjs(end).format('YYYY-MM-DD HH:mm') : '-'
+    const format = showSeconds ? 'YYYY-MM-DD HH:mm:ss' : 'YYYY-MM-DD HH:mm'
+    const startText = start ? dayjs(start).format(format) : '-'
+    const endText = end ? dayjs(end).format(format) : '-'
     return `${startText} ~ ${endText}`
-  }, [end, start, t])
+  }, [start, end, showSeconds, t])
 
   const handleOpenChange = (nextOpen: boolean) => {
     if (nextOpen) {
-      setDraftStart(toInputValue(start))
-      setDraftEnd(toInputValue(end))
+      setDraftStart(toInputValue(start, showSeconds))
+      setDraftEnd(toInputValue(end, showSeconds))
     }
     setOpen(nextOpen)
   }
 
   const applyDraft = () => {
-    onChange({
-      start: fromInputValue(draftStart),
-      end: fromInputValue(draftEnd),
-    })
+    if (invalidRange) return
+    onChange({ start: selectedStart, end: selectedEnd })
     setOpen(false)
   }
 
@@ -109,8 +117,6 @@ export function CompactDateTimeRangePicker({
       },
     }
     const range = presets[kind]
-    setDraftStart(toInputValue(range.start))
-    setDraftEnd(toInputValue(range.end))
     onChange(range)
     setOpen(false)
   }
@@ -122,6 +128,7 @@ export function CompactDateTimeRangePicker({
           <Button
             type='button'
             variant='outline'
+            title={label}
             className={cn(
               'w-full justify-start gap-2 px-2.5 text-sm leading-5 font-normal tabular-nums',
               !start && !end && 'text-muted-foreground',
@@ -135,35 +142,40 @@ export function CompactDateTimeRangePicker({
       </PopoverTrigger>
       <PopoverContent
         align='start'
+        aria-label={t('Date Range')}
         className='w-[min(520px,calc(100vw-2rem))] p-3'
       >
         <div className='space-y-3'>
           <div className='grid gap-2 sm:grid-cols-[1fr_auto_1fr] sm:items-end'>
-            <div className='space-y-1.5'>
-              <div className='text-muted-foreground text-xs'>
+            <Label className='grid min-w-0 gap-1.5'>
+              <span className='text-muted-foreground text-xs'>
                 {t('Start Time')}
-              </div>
+              </span>
               <Input
                 type='datetime-local'
+                step={showSeconds ? 1 : 60}
+                aria-invalid={invalidRange}
                 value={draftStart}
                 onChange={(e) => setDraftStart(e.target.value)}
                 className='h-8 text-sm leading-5 tabular-nums'
               />
-            </div>
+            </Label>
             <span className='text-muted-foreground hidden pb-2 text-xs sm:block'>
               ~
             </span>
-            <div className='space-y-1.5'>
-              <div className='text-muted-foreground text-xs'>
+            <Label className='grid min-w-0 gap-1.5'>
+              <span className='text-muted-foreground text-xs'>
                 {t('End Time')}
-              </div>
+              </span>
               <Input
                 type='datetime-local'
+                step={showSeconds ? 1 : 60}
+                aria-invalid={invalidRange}
                 value={draftEnd}
                 onChange={(e) => setDraftEnd(e.target.value)}
                 className='h-8 text-sm leading-5 tabular-nums'
               />
-            </div>
+            </Label>
           </div>
 
           <div className='flex flex-wrap gap-1.5'>
@@ -210,12 +222,25 @@ export function CompactDateTimeRangePicker({
               className='h-7 flex-1 px-2 text-xs'
               onClick={() => applyPreset('month')}
             >
-              {t('This month')}
+              {t('This Month Range')}
             </Button>
           </div>
 
+          {invalidRange && (
+            <p role='alert' className='text-destructive text-xs'>
+              {t(
+                'Enter a valid time range. The start must not be later than the end.'
+              )}
+            </p>
+          )}
           <div className='flex justify-end'>
-            <Button size='sm' className='h-8' onClick={applyDraft}>
+            <Button
+              type='button'
+              size='sm'
+              className='h-8'
+              disabled={invalidRange}
+              onClick={applyDraft}
+            >
               {t('Confirm')}
             </Button>
           </div>

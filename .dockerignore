@@ -7,6 +7,11 @@ Makefile
 docs
 .eslintcache
 .gocache
+/data/
+/logs/
+/.env
+/.env.*
+!/.env.example
 /web/node_modules
 /web/default/node_modules
 /web/default/dist

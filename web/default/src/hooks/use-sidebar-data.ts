@@ -19,6 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
 import {
   Activity,
   Box,
+  Building2,
   CircleDollarSign,
   CreditCard,
   FileText,
@@ -136,6 +137,9 @@ export function useSidebarData(): SidebarData {
             url: '/profile',
             icon: User,
           },
+          ...(userRole === ROLE.AGENT
+            ? [{ title: t('My Organization'), url: '/agents', icon: Building2 }]
+            : []),
         ],
       },
       {
@@ -167,6 +171,7 @@ export function useSidebarData(): SidebarData {
             url: '/users',
             icon: Users,
           },
+          { title: t('Resellers'), url: '/agents', icon: Building2 },
           {
             title: t('Redemption Codes'),
             url: '/redemption-codes',

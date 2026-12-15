@@ -45,6 +45,7 @@ type textQuotaSummary struct {
 	CacheCreationRatio5m     float64
 	CacheCreationRatio1h     float64
 	Quota                    int
+	UnroundedQuota           decimal.Decimal
 	IsClaudeUsageSemantic    bool
 	UsageSemantic            string
 	GeminiSearch             ToolCallItem
@@ -268,6 +269,7 @@ func calculateTextQuotaSummary(ctx *gin.Context, relayInfo *relaycommon.RelayInf
 	ratio := dModelRatio.Mul(dGroupRatio)
 	summary.ToolCallSurchargeQuota = calculateTextToolCallSurcharge(ctx, relayInfo, &summary)
 	if summary.TotalTokens == 0 && summary.GeminiSearch.CallCount > 0 {
+		summary.UnroundedQuota = summary.ToolCallSurchargeQuota
 		quota, clamp := common.QuotaFromDecimalChecked(summary.ToolCallSurchargeQuota)
 		summary.Quota = quota
 		noteQuotaClamp(relayInfo, clamp)
@@ -342,6 +344,7 @@ func calculateTextQuotaSummary(ctx *gin.Context, relayInfo *relaycommon.RelayInf
 		if !ratio.IsZero() && quotaCalculateDecimal.LessThanOrEqual(decimal.Zero) {
 			quotaCalculateDecimal = decimal.NewFromInt(1)
 		}
+		summary.UnroundedQuota = quotaCalculateDecimal
 		quota, clamp := common.QuotaFromDecimalChecked(quotaCalculateDecimal)
 		summary.Quota = quota
 		noteQuotaClamp(relayInfo, clamp)
@@ -354,6 +357,7 @@ func calculateTextQuotaSummary(ctx *gin.Context, relayInfo *relaycommon.RelayInf
 				quotaCalculateDecimal = quotaCalculateDecimal.Mul(decimal.NewFromFloat(otherRatio))
 			}
 		}
+		summary.UnroundedQuota = quotaCalculateDecimal
 		quota, clamp := common.QuotaFromDecimalChecked(quotaCalculateDecimal)
 		summary.Quota = quota
 		noteQuotaClamp(relayInfo, clamp)
@@ -456,6 +460,11 @@ func PostTextConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, us
 			tieredBillingApplied = true
 			tieredResult = tieredRes
 			summary.Quota = composeTieredTextQuota(relayInfo, summary, tieredQuota, tieredRes)
+			if tieredRes != nil {
+				summary.UnroundedQuota = decimal.NewFromFloat(tieredRes.ActualQuotaBeforeGroup).Mul(decimal.NewFromFloat(summary.GroupRatio)).Add(summary.ToolCallSurchargeQuota)
+			} else {
+				summary.UnroundedQuota = decimal.NewFromInt(int64(tieredQuota)).Add(summary.ToolCallSurchargeQuota)
+			}
 		}
 	}
 
@@ -475,19 +484,31 @@ func PostTextConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, us
 		extraContent = append(extraContent, fmt.Sprintf("Image Generation Call 花费 %s", decimal.NewFromFloat(summary.ImageGenerationCallPrice).Mul(decimal.NewFromFloat(summary.GroupRatio)).Mul(decimal.NewFromFloat(common.QuotaPerUnit)).String()))
 	}
 
+	if relayInfo.AgentPrice != nil {
+		setAgentUnroundedCost(relayInfo, summary.Quota, summary.UnroundedQuota)
+	}
 	billableGeminiSearch := summary.GeminiSearch.CallCount > 0 && summary.Quota > 0
 	if summary.TotalTokens == 0 && !billableGeminiSearch && relayInfo.RelayFormat != types.RelayFormatDeepSeekTools && (relayInfo.DeepSeekToolUsage == nil || summary.ToolCallSurchargeQuota.IsZero()) {
 		if !billingWaived {
 			extraContent = append(extraContent, "上游没有返回计费信息，无法扣费（可能是上游超时）")
 		}
 		logger.LogError(ctx, fmt.Sprintf("total tokens is 0, cannot consume quota, userId %d, channelId %d, tokenId %d, model %s， pre-consumed quota %d", relayInfo.UserId, relayInfo.ChannelId, relayInfo.TokenId, summary.ModelName, relayInfo.FinalPreConsumedQuota))
-	} else {
+	} else if relayInfo.AgentPrice == nil && !relayInfo.AgentWallet {
 		model.UpdateUserUsedQuotaAndRequestCount(relayInfo.UserId, summary.Quota)
 		model.UpdateChannelUsedQuota(relayInfo.ChannelId, summary.Quota)
 	}
 
 	if err := SettleBilling(ctx, relayInfo, summary.Quota); err != nil {
 		logger.LogError(ctx, "error settling billing: "+err.Error())
+	}
+	summary.Quota = captureAgentSettlement(ctx, relayInfo, summary.Quota)
+	if relayInfo.AgentOwnCharge != nil {
+		model.UpdateUserUsedQuotaAndRequestCount(relayInfo.UserId, summary.Quota)
+		model.UpdateChannelUsedQuota(relayInfo.ChannelId, summary.Quota)
+	}
+	if relayInfo.AgentSettlement != nil {
+		model.UpdateUserUsedQuotaAndRequestCount(relayInfo.UserId, summary.Quota)
+		model.UpdateChannelUsedQuota(relayInfo.ChannelId, relayInfo.AgentSettlement.CostQuota)
 	}
 
 	logModel := summary.ModelName

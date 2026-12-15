@@ -6,6 +6,7 @@ import {
   getCellStyle,
   getColumnWidth,
   getCostExportRows,
+  getCostExportTable,
 } from './export-data'
 
 test('exports video settlement data without counting a task twice', () => {
@@ -83,4 +84,31 @@ test('counts use integer styles and prices retain decimals when columns move', (
     4
   )
   assert.equal(getCellStyle(0, countIndex, '补全 Token'), 1)
+})
+
+test('customer bill never exports wholesale fields even when a row has them', () => {
+  const row = {
+    date: '20261211',
+    type: 2,
+    model_name: 'model',
+    group_ratio: 1.2,
+    quota: 100,
+    original_quota: 80,
+    agent_id: 7,
+    agent_cost_ratio: 0.6,
+    agent_cost_quota: 50,
+  } as CostStatisticsRow
+  const [customerHeaders, customer] = getCostExportTable([row], false)
+  assert.equal(customerHeaders.length, customer.length)
+  assert.equal(customer[customerHeaders.indexOf('分组倍率')], 1.2)
+  assert.equal(customerHeaders.includes('合同金额 ($)'), false)
+  assert.equal(customer[customerHeaders.indexOf('原价 ($)')], 80 / 500000)
+  assert.equal(customer[customerHeaders.indexOf('原价口径')], '快照')
+  const [resellerHeaders, reseller] = getCostExportTable([row], true)
+  assert.equal(resellerHeaders.includes('代理商 ID'), false)
+  assert.equal(resellerHeaders.length, reseller.length)
+  assert.equal(reseller[resellerHeaders.indexOf('合同倍率')], 0.6)
+  const [adminHeaders, admin] = getCostExportTable([row], true, true)
+  assert.equal(admin[adminHeaders.indexOf('合同倍率')], 0.6)
+  assert.equal(admin[adminHeaders.indexOf('代理商 ID')], 7)
 })

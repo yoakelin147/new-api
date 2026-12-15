@@ -66,15 +66,15 @@ func TestManagedUserRelationLifecycleAllowsSharedCustomer(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, int64(1), total)
 	require.Equal(t, []ManagedCustomerSummary{{
-		Id: 11, Username: "customer-b", DisplayName: "", Status: common.UserStatusEnabled,
+		Id: 11, Username: "customer-b", DisplayName: "", Role: common.RoleCommonUser, Status: common.UserStatusEnabled,
 	}}, available)
 
 	available, total, err = SearchAvailableManagedCustomers(2, "", 0, 100)
 	require.NoError(t, err)
 	require.Equal(t, int64(2), total)
 	require.Equal(t, []ManagedCustomerSummary{
-		{Id: 11, Username: "customer-b", DisplayName: "", Status: common.UserStatusEnabled},
-		{Id: 10, Username: "customer-a", DisplayName: "", Status: common.UserStatusEnabled},
+		{Id: 11, Username: "customer-b", DisplayName: "", Role: common.RoleCommonUser, Status: common.UserStatusEnabled},
+		{Id: 10, Username: "customer-a", DisplayName: "", Role: common.RoleCommonUser, Status: common.UserStatusEnabled},
 	}, available)
 
 	require.NoError(t, AssignManagedCustomers(2, []int{10}, 20))
@@ -139,15 +139,15 @@ func TestListManagedCustomersPage(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, int64(3), total)
 	require.Equal(t, []ManagedCustomerSummary{
-		{Id: 12, Username: "customer-c", Status: common.UserStatusEnabled},
-		{Id: 11, Username: "customer-b", Status: common.UserStatusEnabled},
+		{Id: 12, Username: "customer-c", Role: common.RoleCommonUser, Status: common.UserStatusEnabled},
+		{Id: 11, Username: "customer-b", Role: common.RoleCommonUser, Status: common.UserStatusEnabled},
 	}, firstPage)
 
 	secondPage, total, err := ListManagedCustomersPage(1, 2, 2)
 	require.NoError(t, err)
 	require.Equal(t, int64(3), total)
 	require.Equal(t, []ManagedCustomerSummary{
-		{Id: 10, Username: "customer-a", Status: common.UserStatusEnabled},
+		{Id: 10, Username: "customer-a", Role: common.RoleCommonUser, Status: common.UserStatusEnabled},
 	}, secondPage)
 }
 

@@ -113,6 +113,20 @@ export async function getManagedLogUsers(): Promise<
   return res.data
 }
 
+export async function getManagedLogSubjects(): Promise<
+  ApiResponse<ManagedLogUser[]>
+> {
+  const res = await api.get('/api/user/managed?scope=logs')
+  return res.data
+}
+
+export async function getAgentCustomerLogUsers(): Promise<
+  ApiResponse<ManagedLogUser[]>
+> {
+  const res = await api.get('/api/log/agent-customers')
+  return res.data
+}
+
 export async function getUserInfo(
   userId: number
 ): Promise<{ success: boolean; message?: string; data?: UserInfo }> {

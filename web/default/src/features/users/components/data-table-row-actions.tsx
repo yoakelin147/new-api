@@ -27,6 +27,7 @@ import {
   ArrowUp,
   ArrowDown,
   KeyRound,
+  LockKeyhole,
   ShieldAlert,
   Link2,
   CreditCard,
@@ -34,6 +35,7 @@ import {
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { useAuthStore } from '@/stores/auth-store'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -64,6 +66,7 @@ interface DataTableRowActionsProps {
 export function DataTableRowActions({ row }: DataTableRowActionsProps) {
   const { t } = useTranslation()
   const user = row.original
+  const operator = useAuthStore((state) => state.auth.user)
   const { setOpen, setCurrentRow, triggerRefresh } = useUsers()
   const [resetPasskeyOpen, setResetPasskeyOpen] = useState(false)
   const [resetTwoFAOpen, setResetTwoFAOpen] = useState(false)
@@ -235,6 +238,22 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
 
           <DropdownMenuSeparator />
 
+          {operator &&
+            operator.id !== user.id &&
+            operator.role > user.role &&
+            !isRoot && (
+              <DropdownMenuItem
+                onClick={() => {
+                  setCurrentRow(user)
+                  setOpen('reset-password')
+                }}
+              >
+                {t('Reset password')}
+                <DropdownMenuShortcut>
+                  <LockKeyhole size={16} />
+                </DropdownMenuShortcut>
+              </DropdownMenuItem>
+            )}
           <DropdownMenuItem
             onSelect={(event) => {
               event.preventDefault()

@@ -32,13 +32,14 @@ export async function getCostStatistics(params: {
   subject?: CostStatisticsSubject
   exportAll?: boolean
 }): Promise<CostStatisticsResponse> {
-  const isManaged =
-    !params.isAdmin && params.subject !== undefined && params.subject !== 'self'
-  const endpoint = params.isAdmin
-    ? '/api/cost_statistics/'
-    : isManaged
-      ? '/api/cost_statistics/managed'
-      : '/api/cost_statistics/self'
+  let endpoint = '/api/cost_statistics/self'
+  if (params.isAdmin) {
+    endpoint = '/api/cost_statistics/'
+  } else if (params.subject === 'reconciliation') {
+    endpoint = '/api/agents/reconciliation'
+  } else if (params.subject && params.subject !== 'self') {
+    endpoint = '/api/cost_statistics/managed'
+  }
   const query = buildQueryParams({
     p: params.page,
     page_size: params.pageSize,
@@ -58,9 +59,13 @@ export async function getCostStatistics(params: {
     group: params.filters.group?.trim(),
     username: params.isAdmin ? params.filters.username?.trim() : undefined,
     channel: params.isAdmin ? params.filters.channel?.trim() : undefined,
+    agent_id:
+      params.isAdmin && params.filters.agent_id
+        ? Number(params.filters.agent_id)
+        : undefined,
     user_id:
       params.subject?.startsWith('customer:') === true
-        ? Number(params.subject.slice('customer:'.length))
+        ? params.subject.slice('customer:'.length)
         : undefined,
     export: params.exportAll ? 'true' : undefined,
   })

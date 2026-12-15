@@ -37,6 +37,7 @@ import {
 } from '../constants'
 import type { User } from '../types'
 import { DataTableBulkActions } from './data-table-bulk-actions'
+import { ResellerFilter } from './reseller-filter'
 import { useUsersColumns } from './users-columns'
 import { useUsers } from './users-provider'
 
@@ -69,19 +70,30 @@ export function UsersTable() {
       { columnId: 'status', searchKey: 'status', type: 'array' },
       { columnId: 'role', searchKey: 'role', type: 'array' },
       { columnId: 'group', searchKey: 'group', type: 'string' },
+      {
+        columnId: 'agent_id',
+        searchKey: 'agent_id',
+        type: 'string',
+        deserialize: (value) => (value ? String(value) : ''),
+        serialize: (value) => Number(value),
+      },
     ],
   })
-  const statusFilter =
+  const [statusFilter = ''] =
     (columnFilters.find((filter) => filter.id === 'status')?.value as
       | string[]
       | undefined) ?? []
-  const roleFilter =
+  const [roleFilter = ''] =
     (columnFilters.find((filter) => filter.id === 'role')?.value as
       | string[]
       | undefined) ?? []
   const groupFilter =
     (columnFilters.find((filter) => filter.id === 'group')?.value as string) ??
     ''
+
+  const agentFilter = String(
+    columnFilters.find((filter) => filter.id === 'agent_id')?.value ?? ''
+  )
 
   // Fetch data with React Query
   const { data, isLoading, isFetching } = useQuery({
@@ -93,12 +105,15 @@ export function UsersTable() {
       statusFilter,
       roleFilter,
       groupFilter,
+      agentFilter,
       refreshTrigger,
     ],
     queryFn: async () => {
       const hasFilter = globalFilter?.trim()
       const hasColumnFilter =
-        statusFilter.length > 0 || roleFilter.length > 0 || Boolean(groupFilter)
+        statusFilter.length > 0 ||
+        roleFilter.length > 0 ||
+        Boolean(groupFilter || agentFilter)
       const params = {
         p: pagination.pageIndex + 1,
         page_size: pagination.pageSize,
@@ -109,9 +124,10 @@ export function UsersTable() {
           ? await searchUsers({
               ...params,
               keyword: globalFilter,
-              status: statusFilter[0] ?? '',
-              role: roleFilter[0] ?? '',
+              status: statusFilter,
+              role: roleFilter,
               group: groupFilter,
+              agent_id: agentFilter,
             })
           : await getUsers(params)
 
@@ -175,6 +191,19 @@ export function UsersTable() {
       applyHeaderSize
       toolbarProps={{
         searchPlaceholder: t('Filter by username, name or email...'),
+        additionalSearch: (
+          <ResellerFilter
+            value={agentFilter}
+            owner={users.find((user) => String(user.agent_id) === agentFilter)}
+            onChange={(value) => {
+              table.resetRowSelection()
+              onColumnFiltersChange((current) => {
+                const rest = current.filter((entry) => entry.id !== 'agent_id')
+                return value ? [...rest, { id: 'agent_id', value }] : rest
+              })
+            }}
+          />
+        ),
         filters: [
           {
             columnId: 'status',

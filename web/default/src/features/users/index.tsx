@@ -18,6 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { useTranslation } from 'react-i18next'
 import { SectionPageLayout } from '@/components/layout'
+import { ManagedAccountDrawer } from './components/managed-account-drawer'
 import { UserGroupChannelDialog } from './components/user-group-channel-dialog'
 import { UsersDeleteDialog } from './components/users-delete-dialog'
 import { UsersMutateDrawer } from './components/users-mutate-drawer'
@@ -44,9 +45,17 @@ function UsersContent() {
       <UsersMutateDrawer
         open={open === 'create' || open === 'update'}
         onOpenChange={(isOpen) => !isOpen && setOpen(null)}
-        currentRow={open === 'update' ? currentRow || undefined : undefined}
+        currentRow={currentRow ?? undefined}
       />
       <UsersDeleteDialog />
+      {open === 'reset-password' && currentRow && (
+        <ManagedAccountDrawer
+          key={currentRow.id}
+          mode='admin'
+          account={currentRow}
+          onClose={() => setOpen(null)}
+        />
+      )}
       {open === 'group-channels' && currentRow && (
         <UserGroupChannelDialog
           key={currentRow.id}

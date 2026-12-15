@@ -200,6 +200,13 @@ func addProfitStatisticsLog(rowsByKey map[profitStatisticsKey]*profitStatisticsA
 	}
 	customerAmount := sign * float64(log.Quota) / common.QuotaPerUnit
 	customerRatio := other.GroupRatio
+	if agent := other.AgentBilling; agent != nil {
+		if agent.Pending {
+			return
+		}
+		customerAmount = float64(agent.CostQuota) / common.QuotaPerUnit
+		customerRatio = agent.CostRatio
+	}
 	missingRatio := false
 	if customerRatio <= 0 {
 		customerRatio = 1

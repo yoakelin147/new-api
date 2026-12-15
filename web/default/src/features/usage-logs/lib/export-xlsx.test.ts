@@ -16,8 +16,11 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import zh from '@/i18n/locales/zh.json'
+import i18next from 'i18next'
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
+import { usageLogSchema } from '../data/schema'
 import { buildUsageLogsXlsx } from './export-xlsx.ts'
 
 describe('usage log XLSX export', () => {
@@ -64,5 +67,26 @@ describe('usage log XLSX export', () => {
     assert.match(rawArchive, /upstream-visible/)
     assert.match(rawArchive, /¥0\.0035/)
     assert.doesNotMatch(rawArchive, /must-not-export|admin_info|192\.0\.2\.1/)
+  })
+
+  test('exports the Chinese audit description instead of the action code', async () => {
+    await i18next.init({ lng: 'zh', resources: { zh }, nsSeparator: false })
+    const action = 'agent.customer_pricing_updated'
+    const content = buildUsageLogsXlsx(
+      [
+        usageLogSchema.parse({
+          id: 1,
+          user_id: 7,
+          created_at: 1_700_000_000,
+          type: 3,
+          content: action,
+          other: JSON.stringify({ op: { action } }),
+        }),
+      ],
+      String
+    )
+    const rawArchive = new TextDecoder().decode(content)
+    assert.ok(rawArchive.includes('更新客户定价'))
+    assert.ok(!rawArchive.includes(action))
   })
 })

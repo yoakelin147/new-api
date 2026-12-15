@@ -16,10 +16,14 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { quotaUnitsToDollars } from '@/lib/format'
+import { getCurrencyDisplay } from '@/lib/currency'
 import type { CostStatisticsRow } from '../types'
 
 export type XlsxCell = string | number | null
+
+export function costBillQuotaUsd(units: number): number {
+  return units / getCurrencyDisplay().config.quotaPerUnit
+}
 
 export const COST_EXPORT_HEADERS = [
   '日期',
@@ -47,6 +51,7 @@ export const COST_EXPORT_HEADERS = [
   '分组倍率',
   '费用 ($)',
   '原价 ($)',
+  '原价口径',
   '视频计费阶段',
   '视频分辨率',
   '参考视频',
@@ -55,6 +60,39 @@ export const COST_EXPORT_HEADERS = [
   '视频结算任务数',
   '视频单价 ($/1M)',
 ] as const
+
+const RECONCILIATION_EXPORT_HEADERS = [
+  '合同倍率',
+  '合同金额 ($)',
+  '代理商结算状态',
+]
+
+export function getCostExportTable(
+  rows: CostStatisticsRow[],
+  includeReconciliation: boolean,
+  showAgentId = false
+): XlsxCell[][] {
+  const headers: string[] = Array.from(COST_EXPORT_HEADERS)
+  if (includeReconciliation && showAgentId) headers.push('代理商 ID')
+  if (includeReconciliation) headers.push(...RECONCILIATION_EXPORT_HEADERS)
+  const values = getCostExportRows(rows)
+  if (!includeReconciliation) return [headers, ...values]
+  return [
+    headers,
+    ...values.map((cells, index) => {
+      const row = rows[index]
+      return [
+        ...cells,
+        ...(showAgentId ? [row.agent_id ?? null] : []),
+        row.agent_cost_ratio ?? null,
+        row.agent_cost_quota == null
+          ? null
+          : costBillQuotaUsd(row.agent_cost_quota),
+        row.agent_pending ? '待结算' : row.agent_own ? '代理商自用' : '',
+      ]
+    }),
+  ]
+}
 
 function formatExportDateValue(date: string) {
   if (/^\d{6}$/.test(date)) {
@@ -81,10 +119,11 @@ function nullablePositiveNumber(value: number | null | undefined) {
 }
 
 function getCostUsd(row: CostStatisticsRow) {
-  return quotaUnitsToDollars(row.quota || 0)
+  return costBillQuotaUsd(row.quota || 0)
 }
 
 function getOriginalCostUsd(row: CostStatisticsRow) {
+  if (row.original_quota != null) return costBillQuotaUsd(row.original_quota)
   const cost = getCostUsd(row)
   if (!row.group_ratio) return cost
   return cost / row.group_ratio
@@ -123,9 +162,10 @@ export function getCostExportRows(rows: CostStatisticsRow[]): XlsxCell[][] {
       row.cache_write_1h_tokens || 0,
       nullableNumber(row.cache_write_1h_unit_price),
       nullablePositiveNumber(row.model_price),
-      nullableNumber(row.group_ratio),
+      Number.isFinite(row.group_ratio) ? row.group_ratio : null,
       getCostUsd(row),
       getOriginalCostUsd(row),
+      row.original_estimated || row.original_quota == null ? '估算' : '快照',
       isVideo
         ? phaseLabels[row.billing_phase || ''] || row.billing_phase || ''
         : '',
@@ -168,6 +208,7 @@ export function getCellStyle(
   const header = String(headers[columnIndex] || '')
   if (
     header === '请求数' ||
+    header === '代理商 ID' ||
     header === '视频结算任务数' ||
     header.endsWith('Token') ||
     header === '输入 Token（不含缓存）'

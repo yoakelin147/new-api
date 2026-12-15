@@ -77,7 +77,7 @@ func sweepTimedOutTasks(ctx context.Context) {
 			continue
 		}
 		timedOutCount++
-		if !isLegacy && task.Quota != 0 {
+		if !isLegacy && (task.Quota != 0 || task.AgentBillingPending) {
 			RefundTaskQuota(ctx, task, reason)
 		}
 	}
@@ -94,6 +94,7 @@ func TaskPollingLoop() {
 		common.SysLog("任务进度轮询开始")
 		ctx := context.TODO()
 		sweepTimedOutTasks(ctx)
+		retryAgentTaskSettlements(ctx)
 		allTasks := model.GetAllUnFinishSyncTasks(constant.TaskQueryLimit)
 		platformTask := make(map[constant.TaskPlatform][]*model.Task)
 		for _, t := range allTasks {
@@ -256,8 +257,10 @@ func updateSunoTasks(ctx context.Context, channelId int, taskIds []string, taskM
 			logger.LogWarn(ctx, fmt.Sprintf("Task %s CAS lost or no-op update, skip billing", task.TaskID))
 			continue
 		}
-		if isFailure && previousStatus != model.TaskStatusFailure && task.Quota != 0 {
+		if isFailure && previousStatus != model.TaskStatusFailure && (task.Quota != 0 || task.AgentBillingPending) {
 			RefundTaskQuota(ctx, task, task.FailReason)
+		} else if task.Status == model.TaskStatusSuccess && task.AgentBillingPending {
+			RecalculateTaskQuota(ctx, task, task.Quota, "任务完成，按预扣额度结算")
 		}
 	}
 	return nil
@@ -489,6 +492,9 @@ func updateVideoSingleTask(ctx context.Context, adaptor TaskPollingAdaptor, ch *
 			// No URL from adaptor — construct proxy URL using public task ID
 			task.PrivateData.ResultURL = taskcommon.BuildProxyURL(task.TaskID)
 		}
+		if bc := task.PrivateData.BillingContext; bc != nil && bc.AgentBilling != nil {
+			bc.AgentResultTokens = taskResult.TotalTokens
+		}
 		shouldSettle = true
 	case model.TaskStatusFailure:
 		logger.LogJson(ctx, fmt.Sprintf("Task %s failed", taskId), task)
@@ -500,7 +506,7 @@ func updateVideoSingleTask(ctx context.Context, adaptor TaskPollingAdaptor, ch *
 		task.FailReason = taskResult.Reason
 		logger.LogInfo(ctx, fmt.Sprintf("Task %s failed: %s", task.TaskID, task.FailReason))
 		taskResult.Progress = taskcommon.ProgressComplete
-		if quota != 0 {
+		if quota != 0 || task.AgentBillingPending {
 			shouldRefund = true
 		}
 	default:
@@ -604,6 +610,13 @@ func truncateBase64(s string) string {
 //  2. taskResult.TotalTokens > 0 → 按 token 重算
 //  3. 都不满足 → 保持预扣额度不变
 func settleTaskBillingOnComplete(ctx context.Context, adaptor TaskPollingAdaptor, task *model.Task, taskResult *relaycommon.TaskInfo) {
+	if task.AgentBillingPending {
+		defer func() {
+			if task.AgentBillingPending {
+				RecalculateTaskQuota(ctx, task, task.Quota, "任务完成，按预扣额度结算")
+			}
+		}()
+	}
 	if bc := task.PrivateData.BillingContext; bc != nil && bc.VideoTokenBilling != nil {
 		settleVideoTokenTask(ctx, task)
 		return

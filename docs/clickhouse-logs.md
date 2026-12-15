@@ -6,29 +6,16 @@
 
 ## 本地 Compose 启动
 
-现有 Compose 默认 PostgreSQL 配置保持不变。ClickHouse 是可选的 `clickhouse` profile，未启用时不会启动该容器。
+默认 `docker-compose.yml` 保留 PostgreSQL 主库，默认启动 ClickHouse 并配置 `CLICKHOUSE_DSN`；数据仍存于同一 Compose 项目的 ClickHouse 数据卷，无需启用 profile 或设置 `.env`。
 
-账号密码直接填写在 `docker-compose.yml` 的 `clickhouse.environment` 中，当前默认值为：
-
-```yaml
-CLICKHOUSE_USER: newapi
-CLICKHOUSE_PASSWORD: "12345678"
-CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
-```
-
-无需额外设置 `.env`。启用时，在 `new-api.environment` 中注释 `CLICKHOUSE_DSN=` 空值行，取消下面这行的注释：
-
-```yaml
-- CLICKHOUSE_DSN=clickhouse://newapi:12345678@clickhouse:9000/logs
-- CLICKHOUSE_NODE_ID=0
-```
-
-修改账号密码时，同时修改连接地址中的对应值；密码包含 URL 特殊字符时，需要在 DSN 中进行 URL 编码。Compose 内置密码仅供本地测试。健康检查读取的是本服务上方配置的账号密码，不需要外部环境变量。
+新安装请在默认服务使用的源码分支构建。若默认服务已经运行，只想让现有镜像读取新版 YAML 中的 ClickHouse 配置，在原来的 Compose 项目目录执行：
 
 ```sh
-docker compose --profile clickhouse up -d --wait clickhouse
-docker compose up -d --build new-api
+docker compose -f docker-compose.yml up -d --wait clickhouse
+docker compose -f docker-compose.yml up -d --no-build --pull never --no-deps new-api
 ```
+
+第二条会重建应用容器（有短暂重启），不重建应用镜像、不重建数据库容器、不删除数据卷。旧镜像必须支持 `CLICKHOUSE_DSN`。在代理商功能分支不能对默认服务使用 `--build`，否则会将当前分支源码打入默认镜像。默认内置账号密码仅供本地测试；修改密码时需同时修改 ClickHouse 服务与应用的 DSN，密码中的 URL 特殊字符要在 DSN 中编码。
 
 也可以连接已有 ClickHouse，直接配置 `CLICKHOUSE_DSN`，无需启动本地 ClickHouse 容器。
 支持 `clickhouse://host:9000/database` 和 HTTP(S) 连接；用户名和密码按示例放入 URL。
@@ -85,7 +72,7 @@ ClickHouse 写入使用原有 `id` 字段生成整数 ID，限制在 JavaScript 
 | 已配置 `LOG_SQL_DSN` | 该配置对应的原日志库的 `logs` 表 |
 | SQLite，未配置 `LOG_SQL_DSN` | 原 SQLite 数据库的 `logs` 表 |
 
-现有 Compose 默认使用 PostgreSQL，因此只需启用上面的 ClickHouse 连接，故障时就会自动写回现有 `postgres` 服务的 `logs` 表。使用现有 MySQL 配置时同理。
+默认 Compose 使用 PostgreSQL 并配置 ClickHouse，写入故障时会自动使用 `postgres` 服务的 `logs` 表。使用现有 MySQL 配置时同理。
 
 运行行为：
 
@@ -165,7 +152,7 @@ Controller 应通过 `NewLogReadState(c.Request.Context())` 为一次请求创�
 go test ./model ./service
 go build ./...
 docker compose config --quiet
-docker compose --profile clickhouse config --quiet
+docker compose -f docker-compose.agent.yml config --quiet
 ```
 
 真实 ClickHouse 测试在目标服务上创建独立的 `new_api_test_*` 数据库并在结束时删除这些测试数据库：

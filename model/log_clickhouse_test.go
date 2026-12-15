@@ -101,7 +101,7 @@ func TestClickHouseModelParity(t *testing.T) {
 	}
 	read := func() map[string]any {
 		m := map[string]any{}
-		all, total, err := GetAllLogs(0, now-100, now, "", "", "", 0, 10, 0, "", "", "", "")
+		all, total, err := GetAllLogs(0, 0, now-100, now, "", "", "", 0, 10, 0, "", "", "", "")
 		require.NoError(t, err)
 		m["all"], m["total"] = all, total
 		self, _, err := GetUserLogs(10, 0, now-100, now, "", "", 0, 10, "", "", "")
@@ -110,7 +110,7 @@ func TestClickHouseModelParity(t *testing.T) {
 		managed, _, err := GetManagedUserLogs([]int{10}, 0, now-100, now, "", "", 0, 10, "", "", "")
 		require.NoError(t, err)
 		m["managed"] = managed
-		stat, err := SumUsedQuota(0, now-100, now, "", "", "", 0, "", "")
+		stat, err := SumUsedQuota(0, 0, now-100, now, "", "", "", 0, "", "")
 		require.NoError(t, err)
 		m["stat"] = stat
 		cost, n, sum, err := GetCostStatistics(CostStatisticsQuery{IsAdmin: true, StartTimestamp: now - 100, EndTimestamp: now}, 0, 20)

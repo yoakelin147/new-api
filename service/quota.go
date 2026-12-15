@@ -48,13 +48,17 @@ func hasCustomModelRatio(modelName string, currentRatio float64) bool {
 }
 
 func calculateAudioQuota(info QuotaInfo, surcharge decimal.Decimal) (int, *common.QuotaClamp) {
+	return common.QuotaFromDecimalChecked(audioQuotaDecimal(info, surcharge))
+}
+
+func audioQuotaDecimal(info QuotaInfo, surcharge decimal.Decimal) decimal.Decimal {
 	if info.UsePrice {
 		modelPrice := decimal.NewFromFloat(info.ModelPrice)
 		quotaPerUnit := decimal.NewFromFloat(common.QuotaPerUnit)
 		groupRatio := decimal.NewFromFloat(info.GroupRatio)
 
 		quota := modelPrice.Mul(quotaPerUnit).Mul(groupRatio)
-		return common.QuotaFromDecimalChecked(quota.Add(surcharge))
+		return quota.Add(surcharge)
 	}
 
 	completionRatio := decimal.NewFromFloat(ratio_setting.GetCompletionRatio(info.ModelName))
@@ -83,7 +87,7 @@ func calculateAudioQuota(info QuotaInfo, surcharge decimal.Decimal) (int, *commo
 		quota = decimal.NewFromInt(1)
 	}
 
-	return common.QuotaFromDecimalChecked(quota.Add(surcharge))
+	return quota.Add(surcharge)
 }
 
 func PreWssConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, usage *dto.RealtimeUsage) error {
@@ -330,15 +334,23 @@ func PostAudioConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, u
 	}
 	surcharge := geminiSearchQuota(search, groupRatio)
 	var quota int
+	var unrounded decimal.Decimal
 	if totalTokens == 0 && search.CallCount > 0 {
+		unrounded = surcharge
 		var clamp *common.QuotaClamp
 		quota, clamp = common.QuotaFromDecimalChecked(surcharge)
 		noteQuotaClamp(relayInfo, clamp)
 	} else if tieredOk {
 		quota = composeTieredTextQuota(relayInfo, textQuotaSummary{ToolCallSurchargeQuota: surcharge}, tieredQuota, tieredResult)
+		if tieredResult != nil {
+			unrounded = decimal.NewFromFloat(tieredResult.ActualQuotaBeforeGroup).Mul(decimal.NewFromFloat(groupRatio)).Add(surcharge)
+		} else {
+			unrounded = decimal.NewFromInt(int64(tieredQuota)).Add(surcharge)
+		}
 	} else {
 		var clamp *common.QuotaClamp
-		quota, clamp = calculateAudioQuota(quotaInfo, surcharge)
+		unrounded = audioQuotaDecimal(quotaInfo, surcharge)
+		quota, clamp = common.QuotaFromDecimalChecked(unrounded)
 		noteQuotaClamp(relayInfo, clamp)
 	}
 	var logContent string
@@ -357,13 +369,23 @@ func PostAudioConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, u
 		logContent += "（可能是上游超时）"
 		logger.LogError(ctx, fmt.Sprintf("total tokens is 0, cannot consume quota, userId %d, channelId %d, "+
 			"tokenId %d, model %s， pre-consumed quota %d", relayInfo.UserId, relayInfo.ChannelId, relayInfo.TokenId, relayInfo.OriginModelName, relayInfo.FinalPreConsumedQuota))
-	} else {
+	} else if relayInfo.AgentPrice == nil && !relayInfo.AgentWallet {
 		model.UpdateUserUsedQuotaAndRequestCount(relayInfo.UserId, quota)
 		model.UpdateChannelUsedQuota(relayInfo.ChannelId, quota)
 	}
 
+	setAgentUnroundedCost(relayInfo, quota, unrounded)
 	if err := SettleBilling(ctx, relayInfo, quota); err != nil {
 		logger.LogError(ctx, "error settling billing: "+err.Error())
+	}
+	quota = captureAgentSettlement(ctx, relayInfo, quota)
+	if relayInfo.AgentOwnCharge != nil {
+		model.UpdateUserUsedQuotaAndRequestCount(relayInfo.UserId, quota)
+		model.UpdateChannelUsedQuota(relayInfo.ChannelId, quota)
+	}
+	if relayInfo.AgentSettlement != nil {
+		model.UpdateUserUsedQuotaAndRequestCount(relayInfo.UserId, quota)
+		model.UpdateChannelUsedQuota(relayInfo.ChannelId, relayInfo.AgentSettlement.CostQuota)
 	}
 
 	logModel := relayInfo.OriginModelName
@@ -433,6 +455,10 @@ func PostConsumeQuota(relayInfo *relaycommon.RelayInfo, quota int, preConsumedQu
 				return err
 			}
 			relayInfo.SubscriptionPostDelta += delta
+		}
+	} else if relayInfo.AgentWallet {
+		if err := model.AdjustAgentWallet(relayInfo.UserId, -quota); err != nil {
+			return err
 		}
 	} else {
 		// Wallet

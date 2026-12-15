@@ -233,6 +233,14 @@ func SalesOrAdminAuth() func(c *gin.Context) {
 	}
 }
 
+func AgentOrSalesAuth() gin.HandlerFunc {
+	return func(c *gin.Context) { authHelper(c, common.RoleSalesUser, common.RoleSalesUser, common.RoleAgentUser) }
+}
+
+func AgentAuth() gin.HandlerFunc {
+	return func(c *gin.Context) { authHelper(c, common.RoleAgentUser, common.RoleAgentUser) }
+}
+
 func RootAuth() func(c *gin.Context) {
 	return func(c *gin.Context) {
 		authHelper(c, common.RoleRootUser, common.RoleRootUser)
@@ -447,7 +455,23 @@ func TokenAuth() func(c *gin.Context) {
 		userGroup := userCache.Group
 		tokenGroup := token.Group
 		groupChain, chainErr := token.GetGroupChain()
-		if chainErr == nil {
+		if userCache.AgentId > 0 {
+			prices, defaultGroup, priceErr := model.LoadAgentCustomerPrices(userCache.Id, userCache.AgentId)
+			if priceErr != nil {
+				abortWithOpenAiMessage(c, http.StatusForbidden, "代理商或客户已停用，或定价未配置")
+				return
+			}
+			userGroup = defaultGroup
+			common.SetContextKey(c, constant.ContextKeyUserGroup, defaultGroup)
+			if chainErr == nil {
+				chainErr = service.ValidateAgentTokenGroups(prices, userGroup, tokenGroup, groupChain)
+			}
+			if len(groupChain) == 0 && tokenGroup != "" {
+				userGroup = tokenGroup
+				tokenGroup = ""
+			}
+			common.SetContextKey(c, constant.ContextKeyAgentPrices, prices)
+		} else if chainErr == nil {
 			chainErr = service.ValidateTokenGroupChain(userGroup, tokenGroup, groupChain)
 		}
 		if chainErr != nil {
@@ -516,4 +540,44 @@ func SetupContextForToken(c *gin.Context, token *model.Token, parts ...string) e
 		}
 	}
 	return nil
+}
+
+// NotAgentWallet prevents independent balance grants and purchases from bypassing allocation.
+func NotAgentWallet() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		user, err := model.GetUserCache(c.GetInt("id"))
+		if err != nil {
+			common.ApiError(c, err)
+			c.Abort()
+			return
+		}
+		if user.AgentId > 0 || user.Role == common.RoleAgentUser {
+			common.ApiError(c, errors.New("代理商钱包需通过平台充值或代理商划拨"))
+			c.Abort()
+			return
+		}
+		c.Next()
+	}
+}
+
+func LoadPlaygroundAgentPolicy() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		user, err := model.GetUserCache(c.GetInt("id"))
+		if err != nil {
+			abortWithOpenAiMessage(c, http.StatusInternalServerError, "读取用户配置失败")
+			return
+		}
+		user.WriteContext(c)
+		if user.AgentId > 0 {
+			prices, defaultGroup, err := model.LoadAgentCustomerPrices(user.Id, user.AgentId)
+			if err != nil {
+				abortWithOpenAiMessage(c, http.StatusForbidden, "代理商客户未授权")
+				return
+			}
+			common.SetContextKey(c, constant.ContextKeyAgentPrices, prices)
+			common.SetContextKey(c, constant.ContextKeyUserGroup, defaultGroup)
+			common.SetContextKey(c, constant.ContextKeyUsingGroup, defaultGroup)
+		}
+		c.Next()
+	}
 }

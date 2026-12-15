@@ -19,6 +19,7 @@ import (
 	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/setting"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
+	"github.com/QuantumNous/new-api/setting/ratio_setting"
 
 	"github.com/QuantumNous/new-api/constant"
 
@@ -274,6 +275,10 @@ func Register(c *gin.Context) {
 }
 
 func GetAllUsers(c *gin.Context) {
+	if c.Query("agent_id") != "" {
+		SearchUsers(c)
+		return
+	}
 	pageInfo := common.GetPageQuery(c)
 	users, total, err := model.GetAllUsers(pageInfo)
 	if err != nil {
@@ -281,11 +286,7 @@ func GetAllUsers(c *gin.Context) {
 		return
 	}
 
-	pageInfo.SetTotal(int(total))
-	pageInfo.SetItems(users)
-
-	common.ApiSuccess(c, pageInfo)
-	return
+	respondAdminUsers(c, pageInfo, users, total)
 }
 
 func SearchUsers(c *gin.Context) {
@@ -303,17 +304,57 @@ func SearchUsers(c *gin.Context) {
 			status = &parsed
 		}
 	}
+	agentID := 0
+	if raw := c.Query("agent_id"); raw != "" {
+		id, err := strconv.Atoi(raw)
+		if err != nil || id <= 0 {
+			common.ApiErrorI18n(c, i18n.MsgInvalidParams)
+			return
+		}
+		agentID = id
+	}
 	pageInfo := common.GetPageQuery(c)
-	users, total, err := model.SearchUsers(keyword, group, role, status, pageInfo.GetStartIdx(), pageInfo.GetPageSize())
+	users, total, err := model.SearchUsers(keyword, group, role, status, agentID, pageInfo.GetStartIdx(), pageInfo.GetPageSize())
 	if err != nil {
 		common.ApiError(c, err)
 		return
 	}
 
+	respondAdminUsers(c, pageInfo, users, total)
+}
+
+// Keep reseller identities on the administrator list only, with one lookup per page.
+func respondAdminUsers(c *gin.Context, pageInfo *common.PageInfo, users []*model.User, total int64) {
+	type row struct {
+		*model.User
+		AgentUsername string `json:"agent_username,omitempty"`
+		AgentName     string `json:"agent_name,omitempty"`
+	}
+	ids := make([]int, 0, len(users))
+	for _, user := range users {
+		if user.AgentId > 0 {
+			ids = append(ids, user.AgentId)
+		}
+	}
+	owners := make(map[int]model.User)
+	if len(ids) != 0 {
+		var agents []model.User
+		if err := model.DB.WithContext(c.Request.Context()).Select("id", "username", "display_name").Where("id IN ? AND role = ?", ids, common.RoleAgentUser).Find(&agents).Error; err != nil {
+			common.ApiError(c, err)
+			return
+		}
+		for _, agent := range agents {
+			owners[agent.Id] = agent
+		}
+	}
+	rows := make([]row, 0, len(users))
+	for _, user := range users {
+		owner := owners[user.AgentId]
+		rows = append(rows, row{User: user, AgentUsername: owner.Username, AgentName: owner.DisplayName})
+	}
 	pageInfo.SetTotal(int(total))
-	pageInfo.SetItems(users)
+	pageInfo.SetItems(rows)
 	common.ApiSuccess(c, pageInfo)
-	return
 }
 
 func canManageTargetRole(myRole int, targetRole int) bool {
@@ -341,13 +382,22 @@ func GetUser(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
+	var inheritedSales []int
+	if user.Role == common.RoleCommonUser && user.AgentId > 0 {
+		inheritedSales, err = model.GetCustomerSalesUserIds(user.AgentId)
+		if err != nil {
+			common.ApiError(c, err)
+			return
+		}
+	}
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"message": "",
 		"data": struct {
 			*model.User
-			SalesUserIds []int `json:"sales_user_ids"`
-		}{user, salesUserIds},
+			SalesUserIds          []int `json:"sales_user_ids"`
+			InheritedSalesUserIDs []int `json:"inherited_sales_user_ids,omitempty"`
+		}{User: user, SalesUserIds: salesUserIds, InheritedSalesUserIDs: inheritedSales},
 	})
 	return
 }
@@ -456,6 +506,7 @@ func GetSelf(c *gin.Context) {
 		"username":          user.Username,
 		"display_name":      user.DisplayName,
 		"role":              user.Role,
+		"agent_id":          user.AgentId,
 		"status":            user.Status,
 		"email":             user.Email,
 		"github_id":         user.GitHubId,
@@ -490,7 +541,7 @@ func GetSelf(c *gin.Context) {
 // 计算用户权限的辅助函数
 func calculateUserPermissions(userRole int) map[string]interface{} {
 	permissions := map[string]interface{}{}
-	permissions["managed_user_logs"] = userRole == common.RoleSalesUser
+	permissions["managed_user_logs"] = userRole == common.RoleSalesUser || userRole == common.RoleAgentUser
 	permissions["all_user_logs"] = userRole >= common.RoleAdminUser
 
 	// 根据用户角色计算权限
@@ -590,6 +641,17 @@ func GetUserModels(c *gin.Context) {
 		return
 	}
 	groups := service.GetUserUsableGroups(user.Group)
+	if user.AgentId > 0 {
+		prices, _, err := model.LoadAgentCustomerPrices(user.Id, user.AgentId)
+		if err != nil {
+			common.ApiError(c, err)
+			return
+		}
+		groups = make(map[string]string, len(prices))
+		for group := range prices {
+			groups[group] = ""
+		}
+	}
 	requestedGroup := strings.TrimSpace(c.Query("group"))
 	if requestedGroup != "" {
 		if _, ok := groups[requestedGroup]; !ok {
@@ -952,7 +1014,7 @@ func CreateUser(c *gin.Context) {
 	if user.Role == common.RoleGuestUser {
 		user.Role = common.RoleCommonUser
 	}
-	if user.Role != common.RoleCommonUser && user.Role != common.RoleSalesUser && user.Role != common.RoleAdminUser {
+	if user.Role != common.RoleCommonUser && user.Role != common.RoleSalesUser && user.Role != common.RoleAgentUser && user.Role != common.RoleAdminUser {
 		common.ApiErrorI18n(c, i18n.MsgInvalidParams)
 		return
 	}
@@ -977,6 +1039,31 @@ func CreateUser(c *gin.Context) {
 		DisplayName: user.DisplayName,
 		Email:       user.Email,
 		Role:        user.Role, // 保持管理员设置的角色
+	}
+	if cleanUser.Role == common.RoleAgentUser {
+		// Snapshot only the groups available to the default account, not internal groups.
+		cleanUser.Group = strings.TrimSpace(user.Group)
+		if cleanUser.Group == "" {
+			cleanUser.Group = "default"
+		}
+		platformRates := ratio_setting.GetGroupRatioCopy()
+		assignedRate, ok := platformRates[cleanUser.Group]
+		if !ok || cleanUser.Group == "auto" || len(cleanUser.Group) > 64 || !(assignedRate >= 0 && assignedRate <= model.MaxAgentRatio) {
+			common.ApiError(c, model.ErrAgentPricing)
+			return
+		}
+		policies := map[string]model.AgentGroupPolicy{cleanUser.Group: {Cost: assignedRate}}
+		for group := range service.GetUserUsableGroups("default") {
+			if rate, ok := platformRates[group]; ok && group != "auto" && group != "" && len(group) <= 64 && rate >= 0 && rate <= model.MaxAgentRatio {
+				policies[group] = model.AgentGroupPolicy{Cost: rate}
+			}
+		}
+		pricing, err := common.Marshal(policies)
+		if err != nil {
+			common.ApiError(c, err)
+			return
+		}
+		cleanUser.AgentPricing = string(pricing)
 	}
 	if err := model.DB.Transaction(func(tx *gorm.DB) error {
 		if err := cleanUser.InsertWithTx(tx, 0); err != nil {
@@ -1087,6 +1174,19 @@ func ManageUser(c *gin.Context) {
 		user.Role = common.RoleCommonUser
 		roleChanged = true
 	case "add_quota":
+		if user.AgentId > 0 {
+			common.ApiError(c, errors.New("代理商客户额度必须由所属代理商划拨"))
+			return
+		}
+		if user.Role == common.RoleAgentUser {
+			if err := model.UpdateAgentWallet(user.Id, c.GetInt("id"), req.Value, req.Mode); err != nil {
+				common.ApiError(c, err)
+				return
+			}
+			recordManageAuditFor(c, user.Id, "agent.wallet_adjusted", map[string]any{"mode": req.Mode, "amount": req.Value})
+			common.ApiSuccess(c, nil)
+			return
+		}
 		switch req.Mode {
 		case "add":
 			if req.Value <= 0 {

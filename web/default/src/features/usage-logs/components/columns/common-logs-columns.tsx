@@ -122,7 +122,7 @@ function buildTypeDetailSegments(
   // Audit (type=3) and login (type=7) logs: render localized content from the
   // structured op descriptor instead of the raw (English-fallback) content.
   if (log.type === 3 || log.type === 7) {
-    const text = renderAuditContent(other, t)
+    const text = renderAuditContent(other, t, log.content)
     return text ? [{ text }] : []
   }
 

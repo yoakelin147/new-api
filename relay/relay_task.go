@@ -207,6 +207,21 @@ func RelayTaskSubmit(c *gin.Context, info *relaycommon.RelayInfo) (*TaskSubmitRe
 		}
 	}
 
+	// Preserve an unrounded base to settle both task rates without scaling rounded retail.
+	var agentBase float64
+	if info.AgentPrice != nil {
+		switch {
+		case videoConfigured && info.PriceData.VideoTokenBilling.ExpressionSnapshot != nil:
+			agentBase = info.PriceData.VideoTokenBilling.ExpressionSnapshot.EstimatedQuotaBeforeGroup
+		case videoConfigured:
+			agentBase = float64(info.PriceData.VideoTokenBilling.EstimatedTokens) / 1_000_000 * info.PriceData.VideoTokenBilling.UnitPrice * common.QuotaPerUnit
+		case priceData.UsePrice:
+			agentBase = priceData.ModelPrice * common.QuotaPerUnit
+		default:
+			agentBase = priceData.ModelRatio / 2 * common.QuotaPerUnit
+		}
+	}
+
 	// 6. 将 OtherRatios 应用到基础额度（饱和转换，防止溢出成负数）
 	if !videoConfigured && !common.StringsContains(constant.TaskPricePatches, modelName) {
 		quotaWithRatios := float64(info.PriceData.Quota)
@@ -220,8 +235,20 @@ func RelayTaskSubmit(c *gin.Context, info *relaycommon.RelayInfo) (*TaskSubmitRe
 		noteTaskQuotaClamp(info, clamp)
 	}
 
+	if price := info.AgentPrice; price != nil && !videoConfigured {
+		retailBase := agentBase
+		if !common.StringsContains(constant.TaskPricePatches, modelName) {
+			for _, ratio := range info.PriceData.OtherRatios {
+				retailBase *= ratio
+			}
+		}
+		retail, clamp := common.QuotaFromFloatChecked(retailBase * price.CustomerRatio)
+		info.PriceData.Quota = max(0, retail)
+		noteTaskQuotaClamp(info, clamp)
+	}
+
 	// 7. 预扣费（仅首次 — 重试时 info.Billing 已存在，跳过）
-	if info.Billing == nil && !info.PriceData.FreeModel {
+	if info.Billing == nil && (!info.PriceData.FreeModel || info.AgentPrice != nil || info.AgentWallet) {
 		info.ForcePreConsume = true
 		if apiErr := service.PreConsumeBilling(c, info.PriceData.Quota, info); apiErr != nil {
 			return nil, service.TaskErrorFromAPIError(apiErr)
@@ -267,13 +294,41 @@ func RelayTaskSubmit(c *gin.Context, info *relaycommon.RelayInfo) (*TaskSubmitRe
 
 	// 11. 提交后计费调整：让适配器根据上游实际返回调整 OtherRatios
 	finalQuota := info.PriceData.Quota
+	adjusted := false
 	if adjustedRatios := adaptor.AdjustBillingOnSubmit(info, taskData); !videoConfigured && len(adjustedRatios) > 0 {
 		// 基于调整后的 ratios 重新计算 quota
 		finalQuota = recalcQuotaFromRatios(info, adjustedRatios)
 		info.PriceData.OtherRatios = adjustedRatios
 		info.PriceData.Quota = finalQuota
+		adjusted = true
 	}
 
+	if price := info.AgentPrice; price != nil {
+		if !videoConfigured && (adjusted || !common.StringsContains(constant.TaskPricePatches, modelName)) {
+			for _, ratio := range info.PriceData.OtherRatios {
+				if ratio > 0 {
+					agentBase *= ratio
+				}
+			}
+		}
+		var retail, cost int
+		var retailClamp, costClamp *common.QuotaClamp
+		if videoConfigured {
+			retail, retailClamp = common.QuotaRoundChecked(agentBase * price.CustomerRatio)
+			cost, costClamp = common.QuotaRoundChecked(agentBase * price.CostRatio)
+		} else {
+			retail, retailClamp = common.QuotaFromFloatChecked(agentBase * price.CustomerRatio)
+			cost, costClamp = common.QuotaFromFloatChecked(agentBase * price.CostRatio)
+		}
+		finalQuota = max(0, retail)
+		info.PriceData.Quota = finalQuota
+		info.AgentCostForCharge = common.GetPointer(max(0, cost))
+		original, originalClamp := common.QuotaRoundChecked(agentBase)
+		info.AgentOriginalForCharge = common.GetPointer(max(0, original))
+		noteTaskQuotaClamp(info, originalClamp)
+		noteTaskQuotaClamp(info, retailClamp)
+		noteTaskQuotaClamp(info, costClamp)
+	}
 	return &TaskSubmitResult{
 		UpstreamTaskID: upstreamTaskID,
 		TaskData:       taskData,

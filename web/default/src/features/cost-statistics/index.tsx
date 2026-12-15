@@ -79,12 +79,16 @@ import { DataFreshnessIndicator } from '@/components/data-freshness-indicator'
 import { StaticDataTable } from '@/components/data-table/static/static-data-table'
 import { Main } from '@/components/layout'
 import { SearchableSubjectSelect } from '@/components/searchable-subject-select'
-import { getManagedLogUsers } from '@/features/usage-logs/api'
+import {
+  getAgentCustomerLogUsers,
+  getManagedLogUsers,
+} from '@/features/usage-logs/api'
 import { ModelBadge } from '@/features/usage-logs/components/model-badge'
+import { managedCustomerOption } from '@/features/usage-logs/lib/utils'
 import { getCostStatistics } from './api'
 import {
-  COST_EXPORT_HEADERS,
-  getCostExportRows,
+  costBillQuotaUsd,
+  getCostExportTable,
   getColumnWidth,
   getCellStyle,
   type XlsxCell,
@@ -154,6 +158,8 @@ type CostStatisticsColumnId =
   | 'requests'
   | 'duration'
   | 'groupRatio'
+  | 'original'
+  | 'agentCost'
   | 'cost'
 
 type CostStatisticsColumnVisibility = Record<CostStatisticsColumnId, boolean>
@@ -176,6 +182,8 @@ const DEFAULT_COLUMN_VISIBILITY: CostStatisticsColumnVisibility = {
   requests: true,
   duration: false,
   groupRatio: true,
+  original: true,
+  agentCost: true,
   cost: true,
 }
 
@@ -190,6 +198,7 @@ const COLUMN_TOGGLE_OPTIONS: Array<{
   { id: 'requests', label: 'Requests' },
   { id: 'duration', label: 'Duration' },
   { id: 'groupRatio', label: 'Group Ratio' },
+  { id: 'original', label: 'Original Price' },
   { id: 'cost', label: 'Cost' },
 ]
 
@@ -214,8 +223,8 @@ function getLogTypeLabel(t: (key: string) => string, type: number) {
 }
 
 function formatGroupRatio(value: number) {
-  if (!value) return '-'
-  return `${value.toFixed(2)}x`
+  if (!Number.isFinite(value)) return '-'
+  return `${new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 8 }).format(value)}x`
 }
 
 function formatDuration(seconds: number) {
@@ -402,10 +411,39 @@ function getCostExportInfoRows(
       (data.granularity ?? filters.granularity) === 'month' ? '按月' : '按日',
     ],
     ['记录数', String(data.total)],
+    ['原价合计 ($)', costBillQuotaUsd(data.summary.original_quota ?? 0)],
+    [
+      '原价口径',
+      data.summary.original_estimated ? '含历史估算' : '请求原价快照',
+    ],
+    ...((filters.agent_id || subjectLabel) &&
+    (data.summary.agent_cost_quota != null ||
+      data.summary.agent_own_quota != null)
+      ? [
+          [
+            '客户用量合同金额 ($)',
+            costBillQuotaUsd(data.summary.agent_cost_quota ?? 0),
+          ],
+          [
+            '代理商自用 ($)',
+            costBillQuotaUsd(data.summary.agent_own_quota ?? 0),
+          ],
+          [
+            '合同对账合计 ($)',
+            costBillQuotaUsd(
+              (data.summary.agent_cost_quota ?? 0) +
+                (data.summary.agent_own_quota ?? 0)
+            ),
+          ],
+        ]
+      : []),
     [''],
     ['字段与计算口径'],
     ['费用 ($)', '实际扣费金额（最终价格），退款记录按负数统计'],
-    ['原价 ($)', '费用 ÷ 分组倍率（即未享分组折扣前的金额）'],
+    [
+      '原价 ($)',
+      '模型定价按同一用量、分组倍率 1× 计算；无原价快照的历史记录按当时分组倍率反推并标记为估算。客户账单含预扣及差额；平台对账按任务完成结算时间统计。',
+    ],
     ['分组倍率', '分组折扣倍率，小于 1 表示折扣'],
     ['缓存 Token', '缓存读取 + 缓存写入（通用/5m）+ 缓存写入1h'],
     [
@@ -523,12 +561,11 @@ function buildXlsxContent(
   rows: CostStatisticsRow[],
   data: CostStatisticsData,
   filters: CostStatisticsFilters,
+  includeReconciliation: boolean,
+  isAdmin: boolean,
   subjectLabel?: string
 ) {
-  const sheetRows: XlsxCell[][] = [
-    Array.from(COST_EXPORT_HEADERS),
-    ...getCostExportRows(rows),
-  ]
+  const sheetRows = getCostExportTable(rows, includeReconciliation, isAdmin)
   const infoRows = getCostExportInfoRows(data, filters, subjectLabel)
   return createZip([
     {
@@ -750,15 +787,15 @@ function createZip(files: ZipFile[]) {
   )
 }
 
-function buildExportFilename() {
+function buildExportFilename(prefix: string) {
   const date = new Date()
   const pad = (value: number) => String(value).padStart(2, '0')
-  return `cost_aggregate_${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}_${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}.xlsx`
+  return `${prefix}_${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}_${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}.xlsx`
 }
 
-function loadStoredExportRecords(): ExportRecord[] {
+function loadStoredExportRecords(key: string): ExportRecord[] {
   try {
-    const raw = window.localStorage.getItem(EXPORT_RECORDS_STORAGE_KEY)
+    const raw = window.localStorage.getItem(key)
     if (!raw) return []
     const parsed = JSON.parse(raw)
     return Array.isArray(parsed) ? parsed.slice(0, 20) : []
@@ -767,11 +804,8 @@ function loadStoredExportRecords(): ExportRecord[] {
   }
 }
 
-function storeExportRecords(records: ExportRecord[]) {
-  window.localStorage.setItem(
-    EXPORT_RECORDS_STORAGE_KEY,
-    JSON.stringify(records.slice(0, 20))
-  )
+function storeExportRecords(key: string, records: ExportRecord[]) {
+  window.localStorage.setItem(key, JSON.stringify(records.slice(0, 20)))
 }
 
 function SummaryBadge(props: {
@@ -1151,6 +1185,7 @@ function CostStatisticsTable(props: {
   loading: boolean
   columnVisibility: CostStatisticsColumnVisibility
   showUserColumn: boolean
+  showAgentCost: boolean
 }) {
   const { t } = useTranslation()
   const columns = useMemo(
@@ -1302,6 +1337,56 @@ function CostStatisticsTable(props: {
           ),
         },
         {
+          id: 'original',
+          header: (
+            <HeaderLabel align='right'>{t('Original Price')}</HeaderLabel>
+          ),
+          className: 'w-[160px] text-right',
+          cellClassName: 'text-right',
+          cell: (row: CostStatisticsRow) => (
+            <span
+              className='font-mono tabular-nums'
+              title={
+                row.original_estimated
+                  ? t('Estimated from historical charge')
+                  : undefined
+              }
+            >
+              {row.original_estimated ? '≈ ' : ''}
+              {formatLogQuota(row.original_quota ?? 0)}
+            </span>
+          ),
+        },
+        {
+          id: 'agentCost',
+          header: (
+            <HeaderLabel align='right'>
+              {t('Contract rate / amount')}
+            </HeaderLabel>
+          ),
+          className: 'w-[190px] text-right',
+          cellClassName: 'text-right',
+          cell: (row: CostStatisticsRow) =>
+            row.agent_own ? (
+              t('Reseller own usage')
+            ) : row.agent_cost_ratio == null &&
+              row.agent_cost_quota == null &&
+              !row.agent_pending ? (
+              '—'
+            ) : (
+              <div className='grid justify-items-end gap-1'>
+                <Badge variant='outline' className='font-mono'>
+                  {formatGroupRatio(row.agent_cost_ratio ?? 0)}
+                </Badge>
+                <span className='text-muted-foreground text-xs'>
+                  {row.agent_pending
+                    ? t('Pending settlement')
+                    : formatLogQuota(row.agent_cost_quota ?? 0)}
+                </span>
+              </div>
+            ),
+        },
+        {
           id: 'cost',
           header: <HeaderLabel align='right'>{t('Deduction')}</HeaderLabel>,
           className: 'w-[160px] text-right',
@@ -1316,9 +1401,11 @@ function CostStatisticsTable(props: {
           ),
         },
       ].filter(
-        (column) => props.columnVisibility[column.id as CostStatisticsColumnId]
+        (column) =>
+          props.columnVisibility[column.id as CostStatisticsColumnId] &&
+          (column.id !== 'agentCost' || props.showAgentCost)
       ),
-    [props.columnVisibility, props.showUserColumn, t]
+    [props.columnVisibility, props.showUserColumn, props.showAgentCost, t]
   )
 
   if (props.loading) {
@@ -1366,41 +1453,80 @@ function CostStatisticsTable(props: {
   )
 }
 
-export function CostStatistics() {
+type CostViewOptions = {
+  initialSubject?: CostStatisticsSubject
+  agentId?: number
+}
+
+export function CostStatistics({
+  initialSubject,
+  agentId,
+}: CostViewOptions = {}) {
+  const user = useAuthStore((state) => state.auth.user)
+  return (
+    <CostStatisticsView
+      key={`${user?.id ?? 0}:${user?.role ?? 0}:${initialSubject ?? ''}:${agentId ?? ''}`}
+      initialSubject={initialSubject}
+      agentId={agentId}
+    />
+  )
+}
+
+function CostStatisticsView({ initialSubject, agentId }: CostViewOptions) {
   const { t } = useTranslation()
   const isAdmin = useIsAdmin()
-  const userRole = useAuthStore((state) => state.auth.user?.role)
-  const isSales = userRole === ROLE.SALES
+  const user = useAuthStore((state) => state.auth.user)
+  const userRole = user?.role
+  const exportKey = `${EXPORT_RECORDS_STORAGE_KEY}:${user?.id ?? 0}:${userRole ?? 0}${initialSubject ? `:${initialSubject}` : ''}`
+  const canViewCustomerBills =
+    userRole === ROLE.SALES || userRole === ROLE.AGENT
   const [page, setPage] = useState(1)
   const [searchVersion, setSearchVersion] = useState(0)
-  const [expanded, setExpanded] = useState(false)
-  const [draftFilters, setDraftFilters] = useState(defaultFilters)
-  const [filters, setFilters] = useState(defaultFilters)
+  const [expanded, setExpanded] = useState(isAdmin && agentId != null)
+  const [draftFilters, setDraftFilters] = useState<CostStatisticsFilters>(
+    () => ({
+      ...defaultFilters(),
+      agent_id: isAdmin && agentId ? String(agentId) : undefined,
+    })
+  )
+  const [filters, setFilters] = useState(draftFilters)
   const [exporting, setExporting] = useState(false)
   const [columnVisibility, setColumnVisibility] =
     useState<CostStatisticsColumnVisibility>(DEFAULT_COLUMN_VISIBILITY)
-  const [exportRecords, setExportRecords] = useState<ExportRecord[]>(
-    loadStoredExportRecords
+  const [exportRecords, setExportRecords] = useState<ExportRecord[]>(() =>
+    loadStoredExportRecords(exportKey)
   )
-  const [subject, setSubject] = useState<CostStatisticsSubject>('self')
+  const [subject, setSubject] = useState<CostStatisticsSubject>(
+    isAdmin
+      ? 'all'
+      : userRole === ROLE.AGENT
+        ? (initialSubject ?? 'self')
+        : 'self'
+  )
 
   const managedUsersQuery = useQuery({
-    queryKey: ['managed-log-users'],
-    queryFn: getManagedLogUsers,
-    enabled: isSales,
+    queryKey: ['managed-log-users', user?.id, userRole],
+    queryFn: isAdmin ? getAgentCustomerLogUsers : getManagedLogUsers,
+    enabled: isAdmin || canViewCustomerBills,
     refetchOnReconnect: false,
     refetchOnWindowFocus: false,
   })
 
   const updateExportRecords = (records: ExportRecord[]) => {
     setExportRecords(records)
-    storeExportRecords(records)
+    try {
+      storeExportRecords(exportKey, records)
+    } catch {
+      /* optional local retention */
+    }
   }
 
   const { data, isLoading, isFetching, isPlaceholderData, dataUpdatedAt } =
     useQuery({
       queryKey: [
         'cost-statistics',
+        user?.id,
+        userRole,
         isAdmin,
         subject,
         page,
@@ -1434,19 +1560,27 @@ export function CostStatistics() {
 
   const stats = data || DEFAULT_DATA
   const loadingContent = isLoading || isPlaceholderData
+  const showReconciliation =
+    (isAdmin && !!filters.agent_id) || subject === 'reconciliation'
   const draftRange = getFilterRange(draftFilters)
   const managedUsers = managedUsersQuery.data?.data ?? []
-  const subjectOptions = [
-    { value: 'self', label: t('My data') },
-    { value: 'managed', label: t('All assigned customers') },
-    ...managedUsers.map((user) => ({
-      value: `customer:${user.id}`,
-      label: user.display_name
-        ? `${user.username} (${user.display_name})`
-        : user.username,
-      keywords: `${user.username} ${user.display_name ?? ''} ${user.id}`,
-    })),
-  ]
+  const subjectOptions = isAdmin
+    ? [
+        { value: 'all', label: t('All users') },
+        ...managedUsers.map(managedCustomerOption),
+      ]
+    : [
+        ...(initialSubject ? [] : [{ value: 'self', label: t('My data') }]),
+        ...(initialSubject === 'reconciliation'
+          ? []
+          : [{ value: 'managed', label: t('All assigned customers') }]),
+        ...(userRole === ROLE.AGENT && initialSubject !== 'managed'
+          ? [{ value: 'reconciliation', label: t('Platform reconciliation') }]
+          : []),
+        ...(initialSubject === 'reconciliation' ? [] : managedUsers).map(
+          managedCustomerOption
+        ),
+      ]
 
   const applyFilters = () => {
     setPage(1)
@@ -1459,7 +1593,8 @@ export function CostStatistics() {
     setPage(1)
     setDraftFilters(next)
     setFilters(next)
-    if (isSales) setSubject('self')
+    if (isAdmin || canViewCustomerBills)
+      setSubject(isAdmin ? 'all' : (initialSubject ?? 'self'))
     setSearchVersion((value) => value + 1)
   }
 
@@ -1498,6 +1633,7 @@ export function CostStatistics() {
     setExporting(true)
     try {
       let rows = stats.items
+      let exportData = stats
       if (stats.total > stats.items.length) {
         const result = await getCostStatistics({
           isAdmin,
@@ -1514,32 +1650,46 @@ export function CostStatistics() {
           return
         }
         rows = result.data?.items || []
+        if (result.data) exportData = result.data
       }
       if (rows.length === 0) {
         toast.warning(t('No data to export'))
         return
       }
 
-      const filename = buildExportFilename()
-      const selectedSubjectLabel = isSales
+      const reconcile =
+        showReconciliation ||
+        (isAdmin && rows.some((row) => row.agent_id != null))
+      let prefix = 'cost_aggregate'
+      if (reconcile) prefix = 'platform_reconciliation'
+      else if (subject.startsWith('customer:')) prefix = 'customer_bill'
+      else if (subject === 'managed') prefix = 'customer_bills'
+      const filename = buildExportFilename(prefix)
+      const selectedSubjectLabel = canViewCustomerBills
         ? subjectOptions.find((option) => option.value === subject)?.label
         : undefined
       const content = buildXlsxContent(
         rows,
-        stats,
+        exportData,
         filters,
+        reconcile,
+        isAdmin,
         selectedSubjectLabel
       )
       downloadBinaryFile(filename, content, XLSX_MIME)
-      const record: ExportRecord = {
-        id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
-        filename,
-        createdAt: Date.now(),
-        size: content.length,
-        rowCount: rows.length,
-        content: bytesToBase64(content),
+      if (!reconcile) {
+        updateExportRecords([
+          {
+            id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+            filename,
+            createdAt: Date.now(),
+            size: content.length,
+            rowCount: rows.length,
+            content: bytesToBase64(content),
+          },
+          ...exportRecords,
+        ])
       }
-      updateExportRecords([record, ...exportRecords])
       toast.success(t('Export completed'))
     } finally {
       setExporting(false)
@@ -1551,16 +1701,32 @@ export function CostStatistics() {
     'All Types'
 
   return (
-    <Main className='bg-muted/30 p-3 sm:p-4'>
-      <div className='bg-card flex min-h-0 flex-1 flex-col rounded-3xl border p-4 shadow-xs sm:p-6'>
+    <Main
+      className={cn(
+        'bg-muted/30 p-3 sm:p-4',
+        initialSubject && 'overflow-y-auto'
+      )}
+    >
+      <div
+        className={cn(
+          'bg-card flex flex-1 flex-col rounded-3xl border p-4 shadow-xs sm:p-6',
+          initialSubject ? 'min-h-min' : 'min-h-0'
+        )}
+      >
         <h1 className='text-2xl font-bold tracking-tight'>
-          {t('Cost Statistics')}
+          {t(
+            initialSubject === 'reconciliation'
+              ? 'Platform reconciliation'
+              : initialSubject === 'managed'
+                ? 'Customer bills'
+                : 'Cost Statistics'
+          )}
         </h1>
 
         <div className='mt-5 rounded-2xl border p-3'>
           <div className='flex flex-col gap-3'>
             <div className='flex flex-col gap-2 lg:flex-row'>
-              {isSales && (
+              {(canViewCustomerBills || isAdmin) && (
                 <SearchableSubjectSelect
                   value={subject}
                   options={subjectOptions}
@@ -1665,6 +1831,20 @@ export function CostStatistics() {
                   className='h-9 rounded-full'
                 />
                 {isAdmin && (
+                  <Input
+                    aria-label={t('Reseller ID')}
+                    placeholder={t('Reseller ID')}
+                    value={draftFilters.agent_id ?? ''}
+                    onChange={(event) =>
+                      updateDraft(
+                        'agent_id',
+                        event.target.value.replace(/[^0-9]/g, '')
+                      )
+                    }
+                    className='h-9 rounded-full'
+                  />
+                )}
+                {isAdmin && (
                   <>
                     <Input
                       placeholder={t('Username')}
@@ -1691,10 +1871,36 @@ export function CostStatistics() {
               <div className='flex min-w-0 flex-col gap-2'>
                 <div className='flex flex-wrap items-center gap-2'>
                   <SummaryBadge
-                    label={t('Deduction')}
-                    value={formatLogQuota(stats.summary.quota)}
+                    label={t('Original Price')}
+                    value={`${stats.summary.original_estimated ? '≈ ' : ''}${formatLogQuota(stats.summary.original_quota ?? 0)}`}
                     loading={loadingContent}
                   />
+                  <SummaryBadge
+                    label={t(
+                      showReconciliation ? 'Customer deduction' : 'Deduction'
+                    )}
+                    value={formatLogQuota(
+                      stats.summary.quota - (stats.summary.agent_own_quota ?? 0)
+                    )}
+                    loading={loadingContent}
+                  />
+                  {showReconciliation && (
+                    <SummaryBadge
+                      label={t('Platform reconciliation total')}
+                      value={formatLogQuota(
+                        (stats.summary.agent_cost_quota ?? 0) +
+                          (stats.summary.agent_own_quota ?? 0)
+                      )}
+                      loading={loadingContent}
+                    />
+                  )}
+                  {stats.summary.agent_own_quota != null && (
+                    <SummaryBadge
+                      label={t('Reseller own usage')}
+                      value={formatLogQuota(stats.summary.agent_own_quota)}
+                      loading={loadingContent}
+                    />
+                  )}
                   <SummaryBadge
                     label={t('Requests')}
                     value={formatNumber(stats.summary.request_count)}
@@ -1751,16 +1957,25 @@ export function CostStatistics() {
           </div>
         </div>
 
-        <div className='mt-4 min-h-0 flex-1 overflow-auto rounded-2xl border'>
+        <div
+          className={cn(
+            'mt-4 min-w-0 flex-1 overflow-auto rounded-2xl border',
+            initialSubject ? 'min-h-24 [contain:size]' : 'min-h-0'
+          )}
+        >
           <CostStatisticsTable
             data={stats.items}
             loading={loadingContent}
             columnVisibility={columnVisibility}
-            showUserColumn={isSales && subject !== 'self'}
+            showUserColumn={
+              (canViewCustomerBills && subject !== 'self') ||
+              (isAdmin && !!filters.agent_id)
+            }
+            showAgentCost={isAdmin || subject === 'reconciliation'}
           />
         </div>
 
-        <div className='mt-3'>
+        <div className='mt-3 shrink-0'>
           <PaginationControls
             page={page}
             pageSize={stats.page_size || DEFAULT_PAGE_SIZE}

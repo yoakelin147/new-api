@@ -55,7 +55,7 @@ func TestClickHouseScanExportAndDeleteBeyondOneBatch(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, rows, count)
 	require.Equal(t, count, total)
-	require.Equal(t, CostStatisticsSummary{Quota: count, RequestCount: count, PromptTokens: count * 3, CompletionTokens: count * 4, TotalTokens: count * 7}, sum)
+	require.Equal(t, CostStatisticsSummary{OriginalQuota: count, OriginalEstimated: true, Quota: count, RequestCount: count, PromptTokens: count * 3, CompletionTokens: count * 4, TotalTokens: count * 7}, sum)
 	profits, total, psum, err := GetProfitStatistics(ProfitStatisticsQuery{StartTimestamp: now - 1, EndTimestamp: now + 1, ExportAll: true}, 0, 0)
 	require.NoError(t, err)
 	require.Len(t, profits, count)

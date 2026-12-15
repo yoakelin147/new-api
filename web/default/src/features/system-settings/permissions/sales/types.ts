@@ -25,6 +25,7 @@ export interface SalesUser {
 }
 
 export interface ManagedCustomer {
+  role?: number
   id: number
   username: string
   display_name: string

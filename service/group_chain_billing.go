@@ -12,7 +12,7 @@ func PrepareGroupChainReservation(c *gin.Context, info *relaycommon.RelayInfo, q
 	if quota < 0 {
 		return types.NewErrorWithStatusCode(fmt.Errorf("invalid group-chain reservation quota"), types.ErrorCodeModelPriceError, http.StatusBadRequest, types.ErrOptionWithSkipRetry())
 	}
-	if len(GetTokenGroupChain(c)) == 0 || info.PriceData.FreeModel {
+	if (len(GetTokenGroupChain(c)) == 0 && info.AgentPrice == nil && !info.AgentWallet) || info.PriceData.FreeModel {
 		return nil
 	}
 	if info.Billing == nil {

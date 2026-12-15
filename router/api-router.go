@@ -76,7 +76,7 @@ func SetApiRouter(router *gin.Engine) {
 
 		userRoute := apiRouter.Group("/user")
 		{
-			userRoute.GET("/managed", middleware.SalesAuth(), controller.GetManagedUsers)
+			userRoute.GET("/managed", middleware.AgentOrSalesAuth(), controller.GetManagedUsers)
 			userRoute.POST("/register", middleware.CriticalRateLimit(), anonymousRequestBodyLimit, middleware.TurnstileCheck(), controller.Register)
 			userRoute.POST("/login", middleware.CriticalRateLimit(), anonymousRequestBodyLimit, middleware.TurnstileCheck(), controller.Login)
 			userRoute.POST("/login/2fa", middleware.CriticalRateLimit(), anonymousRequestBodyLimit, controller.Verify2FALogin)
@@ -106,17 +106,17 @@ func SetApiRouter(router *gin.Engine) {
 				selfRoute.GET("/aff", controller.GetAffCode)
 				selfRoute.GET("/topup/info", controller.GetTopUpInfo)
 				selfRoute.GET("/topup/self", controller.GetUserTopUps)
-				selfRoute.POST("/topup", middleware.CriticalRateLimit(), controller.TopUp)
-				selfRoute.POST("/pay", middleware.CriticalRateLimit(), controller.RequestEpay)
+				selfRoute.POST("/topup", middleware.NotAgentWallet(), middleware.CriticalRateLimit(), controller.TopUp)
+				selfRoute.POST("/pay", middleware.NotAgentWallet(), middleware.CriticalRateLimit(), controller.RequestEpay)
 				selfRoute.POST("/amount", controller.RequestAmount)
-				selfRoute.POST("/stripe/pay", middleware.CriticalRateLimit(), controller.RequestStripePay)
+				selfRoute.POST("/stripe/pay", middleware.NotAgentWallet(), middleware.CriticalRateLimit(), controller.RequestStripePay)
 				selfRoute.POST("/stripe/amount", controller.RequestStripeAmount)
-				selfRoute.POST("/creem/pay", middleware.CriticalRateLimit(), controller.RequestCreemPay)
+				selfRoute.POST("/creem/pay", middleware.NotAgentWallet(), middleware.CriticalRateLimit(), controller.RequestCreemPay)
 				selfRoute.POST("/waffo/amount", controller.RequestWaffoAmount)
-				selfRoute.POST("/waffo/pay", middleware.CriticalRateLimit(), controller.RequestWaffoPay)
+				selfRoute.POST("/waffo/pay", middleware.NotAgentWallet(), middleware.CriticalRateLimit(), controller.RequestWaffoPay)
 				selfRoute.POST("/waffo-pancake/amount", controller.RequestWaffoPancakeAmount)
-				selfRoute.POST("/waffo-pancake/pay", middleware.CriticalRateLimit(), controller.RequestWaffoPancakePay)
-				selfRoute.POST("/aff_transfer", middleware.UserCriticalRateLimit("aff-transfer"), controller.TransferAffQuota)
+				selfRoute.POST("/waffo-pancake/pay", middleware.NotAgentWallet(), middleware.CriticalRateLimit(), controller.RequestWaffoPancakePay)
+				selfRoute.POST("/aff_transfer", middleware.NotAgentWallet(), middleware.UserCriticalRateLimit("aff-transfer"), controller.TransferAffQuota)
 				selfRoute.PUT("/setting", controller.UpdateUserSetting)
 
 				// 2FA routes
@@ -128,7 +128,7 @@ func SetApiRouter(router *gin.Engine) {
 
 				// Check-in routes
 				selfRoute.GET("/checkin", controller.GetCheckinStatus)
-				selfRoute.POST("/checkin", middleware.TurnstileCheck(), controller.DoCheckin)
+				selfRoute.POST("/checkin", middleware.NotAgentWallet(), middleware.TurnstileCheck(), controller.DoCheckin)
 
 				// Custom OAuth bindings
 				selfRoute.GET("/oauth/bindings", controller.GetUserOAuthBindings)
@@ -153,6 +153,7 @@ func SetApiRouter(router *gin.Engine) {
 				adminRoute.PUT("/", controller.UpdateUser)
 				adminRoute.DELETE("/:id", controller.DeleteUser)
 				adminRoute.DELETE("/:id/reset_passkey", controller.AdminResetPasskey)
+				adminRoute.POST("/:id/reset_password", anonymousRequestBodyLimit, middleware.UserCriticalRateLimit("admin-password-reset"), controller.AdminResetUserPassword)
 
 				// Admin 2FA routes
 				adminRoute.GET("/2fa/stats", controller.Admin2FAStats)
@@ -171,6 +172,25 @@ func SetApiRouter(router *gin.Engine) {
 			salesRoute.POST("/:id/customers/remove", controller.RemoveSalesCustomers)
 		}
 
+		agents := apiRouter.Group("/agents", middleware.AgentAuth())
+		agents.GET("/profile", controller.AgentProfile)
+		agents.POST("/user-groups", middleware.CriticalRateLimit(), controller.AgentSaveUserGroup)
+		agents.PUT("/user-groups/:key", middleware.CriticalRateLimit(), controller.AgentSaveUserGroup)
+		agents.DELETE("/user-groups/:key", middleware.CriticalRateLimit(), controller.AgentDeleteUserGroup)
+		agents.GET("/customers", controller.AgentCustomers)
+		agents.POST("/customers", middleware.CriticalRateLimit(), controller.AgentCreateCustomer)
+		agents.POST("/customers/batch-group", anonymousRequestBodyLimit, middleware.UserCriticalRateLimit("agent-batch-group"), controller.AgentMoveCustomers)
+		agents.PATCH("/customers/:id", controller.AgentUpdateCustomer)
+		agents.PATCH("/customers/:id/account", anonymousRequestBodyLimit, middleware.UserCriticalRateLimit("agent-customer-account"), controller.AgentEditCustomerAccount)
+		agents.POST("/customers/:id/quota", middleware.CriticalRateLimit(), controller.AgentTransferQuota)
+		agents.GET("/transfers", controller.AgentTransfers)
+		agents.GET("/reconciliation", controller.GetAgentReconciliation)
+		adminAgents := apiRouter.Group("/admin/agents", middleware.AdminAuth())
+		adminAgents.GET("/", controller.AdminAgents)
+		adminAgents.GET("/transfers", controller.AdminAgentTransfers)
+		adminAgents.GET("/:id/pricing", controller.AdminAgentPricing)
+		adminAgents.PUT("/:id/pricing", controller.AdminSetAgentPricing)
+
 		// Subscription billing (plans, purchase, admin management)
 		subscriptionRoute := apiRouter.Group("/subscription")
 		subscriptionRoute.Use(middleware.UserAuth())
@@ -178,11 +198,11 @@ func SetApiRouter(router *gin.Engine) {
 			subscriptionRoute.GET("/plans", controller.GetSubscriptionPlans)
 			subscriptionRoute.GET("/self", controller.GetSubscriptionSelf)
 			subscriptionRoute.PUT("/self/preference", controller.UpdateSubscriptionPreference)
-			subscriptionRoute.POST("/balance/pay", middleware.CriticalRateLimit(), controller.SubscriptionRequestBalancePay)
-			subscriptionRoute.POST("/epay/pay", middleware.CriticalRateLimit(), controller.SubscriptionRequestEpay)
-			subscriptionRoute.POST("/stripe/pay", middleware.CriticalRateLimit(), controller.SubscriptionRequestStripePay)
-			subscriptionRoute.POST("/creem/pay", middleware.CriticalRateLimit(), controller.SubscriptionRequestCreemPay)
-			subscriptionRoute.POST("/waffo-pancake/pay", middleware.CriticalRateLimit(), controller.SubscriptionRequestWaffoPancakePay)
+			subscriptionRoute.POST("/balance/pay", middleware.NotAgentWallet(), middleware.CriticalRateLimit(), controller.SubscriptionRequestBalancePay)
+			subscriptionRoute.POST("/epay/pay", middleware.NotAgentWallet(), middleware.CriticalRateLimit(), controller.SubscriptionRequestEpay)
+			subscriptionRoute.POST("/stripe/pay", middleware.NotAgentWallet(), middleware.CriticalRateLimit(), controller.SubscriptionRequestStripePay)
+			subscriptionRoute.POST("/creem/pay", middleware.NotAgentWallet(), middleware.CriticalRateLimit(), controller.SubscriptionRequestCreemPay)
+			subscriptionRoute.POST("/waffo-pancake/pay", middleware.NotAgentWallet(), middleware.CriticalRateLimit(), controller.SubscriptionRequestWaffoPancakePay)
 		}
 		subscriptionAdminRoute := apiRouter.Group("/subscription/admin")
 		subscriptionAdminRoute.Use(middleware.AdminAuth())
@@ -326,7 +346,7 @@ func SetApiRouter(router *gin.Engine) {
 			costStatisticsRoute.GET("/token", middleware.DisableCache(), middleware.CustomerBillAudit(), middleware.PersonalAccessTokenAuth(), middleware.CostStatisticsAPIRateLimit(), controller.GetTokenCostStatistics)
 			costStatisticsRoute.GET("/", middleware.AdminAuth(), controller.GetCostStatistics)
 			costStatisticsRoute.GET("/self", middleware.UserAuth(), controller.GetSelfCostStatistics)
-			costStatisticsRoute.GET("/managed", middleware.SalesAuth(), controller.GetManagedCostStatistics)
+			costStatisticsRoute.GET("/managed", middleware.AgentOrSalesAuth(), controller.GetManagedCostStatistics)
 		}
 
 		profitStatisticsRoute := apiRouter.Group("/profit_statistics")
@@ -352,14 +372,15 @@ func SetApiRouter(router *gin.Engine) {
 		logRoute := apiRouter.Group("/log")
 		logRoute.GET("/", middleware.AdminAuth(), controller.GetAllLogs)
 		logRoute.GET("/export", middleware.AdminAuth(), controller.ExportAllLogs)
+		logRoute.GET("/agent-customers", middleware.AdminAuth(), controller.GetAgentCustomerSubjects)
 		logRoute.DELETE("/", middleware.AdminAuth(), controller.DeleteHistoryLogs)
 		logRoute.GET("/stat", middleware.AdminAuth(), controller.GetLogsStat)
 		logRoute.GET("/self/stat", middleware.UserAuth(), controller.GetLogsSelfStat)
 		logRoute.GET("/channel_affinity_usage_cache", middleware.AdminAuth(), controller.GetChannelAffinityUsageCacheStats)
 		logRoute.GET("/search", middleware.AdminAuth(), controller.SearchAllLogs)
 		logRoute.GET("/self", middleware.UserAuth(), controller.GetUserLogs)
-		logRoute.GET("/managed", middleware.SalesAuth(), controller.GetManagedUserLogs)
-		logRoute.GET("/managed/stat", middleware.SalesAuth(), controller.GetManagedLogsStat)
+		logRoute.GET("/managed", middleware.AgentOrSalesAuth(), controller.GetManagedUserLogs)
+		logRoute.GET("/managed/stat", middleware.AgentOrSalesAuth(), controller.GetManagedLogsStat)
 		logRoute.GET("/self/search", middleware.UserAuth(), middleware.SearchRateLimit(), controller.SearchUserLogs)
 
 		dataRoute := apiRouter.Group("/data")

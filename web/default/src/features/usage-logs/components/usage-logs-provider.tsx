@@ -41,7 +41,13 @@ const UsageLogsContext = createContext<UsageLogsContextValue | undefined>(
   undefined
 )
 
-export function UsageLogsProvider({ children }: { children: ReactNode }) {
+export function UsageLogsProvider({
+  children,
+  organization,
+}: {
+  children: ReactNode
+  organization?: boolean
+}) {
   const userRole = useAuthStore((state) => state.auth.user?.role)
   const [selectedUserId, setSelectedUserId] = useState<number | null>(null)
   const [userInfoDialogOpen, setUserInfoDialogOpen] = useState(false)
@@ -50,7 +56,11 @@ export function UsageLogsProvider({ children }: { children: ReactNode }) {
   const [affinityDialogOpen, setAffinityDialogOpen] = useState(false)
   const [sensitiveVisible, setSensitiveVisible] = useState(true)
   const [logSubject, setLogSubject] = useState<LogSubject>(
-    userRole !== undefined && userRole >= ROLE.ADMIN ? 'all' : 'self'
+    userRole !== undefined && userRole >= ROLE.ADMIN
+      ? 'all'
+      : organization && userRole === ROLE.AGENT
+        ? 'managed'
+        : 'self'
   )
 
   return (

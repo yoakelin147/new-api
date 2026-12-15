@@ -49,6 +49,7 @@ const streamStatusSearchSchema = z
   .catch(undefined)
 
 const usageLogsSearchSchema = z.object({
+  organization: z.boolean().optional(),
   page: z.number().optional().catch(1),
   pageSize: z.number().optional().catch(undefined),
   type: logTypeSearchSchema.optional(),

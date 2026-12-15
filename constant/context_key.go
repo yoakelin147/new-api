@@ -45,6 +45,8 @@ const (
 	ContextKeyAutoGroupRetryIndex ContextKey = "auto_group_retry_index"
 
 	/* user related keys */
+	ContextKeyAgentPrices ContextKey = "agent_prices"
+	ContextKeyAgentWallet ContextKey = "agent_wallet"
 	ContextKeyUserId      ContextKey = "id"
 	ContextKeyUserSetting ContextKey = "user_setting"
 	ContextKeyUserQuota   ContextKey = "user_quota"

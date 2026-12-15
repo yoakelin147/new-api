@@ -39,7 +39,7 @@ func (w *auditResponseWriter) WriteString(s string) (int, error) {
 
 // auditRouteActions 将「METHOD + 路由模板」映射为语言无关的操作标识 action。
 // 这些是未被 handler 手动埋点的写操作，由中间件兜底记录；前端依据 action 用 i18n 本地化展示。
-// 未命中的写操作回退为 action="generic"，前端展示 "METHOD route"。
+// 未命中的写操作回退为 action="generic"；路由信息保留给管理员。
 var auditRouteActions = map[string]string{
 	// 用户管理
 	"POST /api/user/topup/complete":                    "user.topup_complete",
@@ -60,6 +60,11 @@ var auditRouteActions = map[string]string{
 	"DELETE /api/performance/disk_cache": "performance.clear_disk_cache",
 	"POST /api/performance/gc":           "performance.gc",
 	"DELETE /api/performance/logs":       "performance.clear_logs",
+
+	// 销售绑定
+	"POST /api/sales/:id/customers":                "sales.customers_assigned",
+	"DELETE /api/sales/:id/customers/:customer_id": "sales.customers_removed",
+	"POST /api/sales/:id/customers/remove":         "sales.customers_removed",
 
 	// 兑换码
 	"PUT /api/redemption/":           "redemption.update",

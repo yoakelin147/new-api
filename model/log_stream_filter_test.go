@@ -54,12 +54,12 @@ func TestGetAllLogsFiltersStreamErrors(t *testing.T) {
 	}
 	require.NoError(t, LOG_DB.Create(&logs).Error)
 
-	results, total, err := GetAllLogs(LogTypeUnknown, 0, 0, "", "", "", 0, 20, 0, "", "", "", StreamStatusFilterError)
+	results, total, err := GetAllLogs(0, LogTypeUnknown, 0, 0, "", "", "", 0, 20, 0, "", "", "", StreamStatusFilterError)
 	require.NoError(t, err)
 	require.Equal(t, int64(2), total)
 	require.Len(t, results, 2)
 
-	results, total, err = GetAllLogs(LogTypeUnknown, 0, 0, "", "", "", 0, 20, 0, "", "", "", StreamStatusFilterClientGone)
+	results, total, err = GetAllLogs(0, LogTypeUnknown, 0, 0, "", "", "", 0, 20, 0, "", "", "", StreamStatusFilterClientGone)
 	require.NoError(t, err)
 	require.Equal(t, int64(1), total)
 	require.Len(t, results, 1)
@@ -85,7 +85,7 @@ func TestSumUsedQuotaFiltersStreamErrors(t *testing.T) {
 	}
 	require.NoError(t, LOG_DB.Create(&logs).Error)
 
-	stat, err := SumUsedQuota(LogTypeUnknown, 0, 0, "", "", "", 0, "", StreamStatusFilterError)
+	stat, err := SumUsedQuota(0, LogTypeUnknown, 0, 0, "", "", "", 0, "", StreamStatusFilterError)
 	require.NoError(t, err)
 	require.Equal(t, 120, stat.Quota)
 	require.Equal(t, 1, stat.Rpm)

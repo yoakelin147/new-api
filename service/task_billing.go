@@ -62,6 +62,7 @@ func LogTaskConsumption(c *gin.Context, info *relaycommon.RelayInfo) {
 		other["upstream_model_name"] = info.UpstreamModelName
 	}
 	attachQuotaSaturation(c, info, other)
+	captureAgentSettlement(c, info, info.PriceData.Quota)
 	model.RecordConsumeLog(c, info.UserId, model.RecordConsumeLogParams{
 		ChannelId: info.ChannelId,
 		ModelName: info.OriginModelName,
@@ -73,7 +74,9 @@ func LogTaskConsumption(c *gin.Context, info *relaycommon.RelayInfo) {
 		Other:     other,
 	})
 	model.UpdateUserUsedQuotaAndRequestCount(info.UserId, info.PriceData.Quota)
-	model.UpdateChannelUsedQuota(info.ChannelId, info.PriceData.Quota)
+	if info.AgentSettlement == nil {
+		model.UpdateChannelUsedQuota(info.ChannelId, info.PriceData.Quota)
+	}
 }
 
 // ---------------------------------------------------------------------------
@@ -98,6 +101,9 @@ func taskIsSubscription(task *model.Task) bool {
 
 // taskAdjustFunding 调整任务的资金来源（钱包或订阅），delta > 0 表示扣费，delta < 0 表示退还。
 func taskAdjustFunding(task *model.Task, delta int) error {
+	if bc := task.PrivateData.BillingContext; bc != nil && bc.AgentWallet {
+		return model.AdjustAgentWallet(task.UserId, -delta)
+	}
 	if taskIsSubscription(task) {
 		return model.PostConsumeUserSubscriptionDelta(task.PrivateData.SubscriptionId, int64(delta))
 	}
@@ -188,6 +194,10 @@ func taskModelName(task *model.Task) string {
 func RefundTaskQuota(ctx context.Context, task *model.Task, reason string) {
 	ctx = taskLogContext(ctx, task)
 	quota := task.Quota
+	if task.PrivateData.BillingContext != nil && task.PrivateData.BillingContext.AgentBilling != nil {
+		settleAgentTaskWallet(ctx, task, 0, reason, nil)
+		return
+	}
 	if quota == 0 {
 		return
 	}
@@ -234,6 +244,9 @@ func RefundTaskQuota(ctx context.Context, task *model.Task, reason string) {
 // clamps 可选：若计算 actualQuota 时发生额度饱和，将其记入日志 admin_info（仅管理员可见）。
 func RecalculateTaskQuota(ctx context.Context, task *model.Task, actualQuota int, reason string, clamps ...*common.QuotaClamp) bool {
 	ctx = taskLogContext(ctx, task)
+	if task.PrivateData.BillingContext != nil && task.PrivateData.BillingContext.AgentBilling != nil {
+		return settleAgentTaskWallet(ctx, task, actualQuota, reason, clamps)
+	}
 	if actualQuota < 0 || (actualQuota == 0 && (task.PrivateData.BillingContext == nil || task.PrivateData.BillingContext.VideoTokenBilling == nil)) {
 		return false
 	}
@@ -321,10 +334,15 @@ func RecalculateTaskQuotaByTokens(ctx context.Context, task *model.Task, totalTo
 	}
 
 	modelName := taskModelName(task)
+	bc := task.PrivateData.BillingContext
 
 	// 获取模型价格和倍率
 	modelRatio, hasRatioSetting, _ := ratio_setting.GetModelRatio(modelName)
 	// 只有配置了倍率(非固定价格)时才按 token 重新计费
+	if bc != nil && bc.AgentBilling != nil {
+		modelRatio = bc.ModelRatio
+		hasRatioSetting = true
+	}
 	if !hasRatioSetting || modelRatio <= 0 {
 		return
 	}
@@ -351,6 +369,11 @@ func RecalculateTaskQuotaByTokens(ctx context.Context, task *model.Task, totalTo
 		finalGroupRatio = groupRatio
 	}
 
+	if bc := task.PrivateData.BillingContext; bc != nil && bc.AgentBilling != nil {
+		finalGroupRatio = bc.AgentBilling.CustomerRatio
+		modelRatio = bc.ModelRatio
+	}
+
 	// 计算 OtherRatios 乘积（视频折扣、时长等）
 	otherMultiplier := 1.0
 	if bc := task.PrivateData.BillingContext; bc != nil {
@@ -362,7 +385,14 @@ func RecalculateTaskQuotaByTokens(ctx context.Context, task *model.Task, totalTo
 	}
 
 	// 计算实际应扣费额度: totalTokens * modelRatio * groupRatio * otherMultiplier（饱和转换，防止溢出成负数）
-	actualQuota, clamp := common.QuotaFromFloatChecked(float64(totalTokens) * modelRatio * finalGroupRatio * otherMultiplier)
+	baseQuota := float64(totalTokens) * modelRatio * otherMultiplier
+	actualQuota, clamp := common.QuotaFromFloatChecked(baseQuota * finalGroupRatio)
+	if bc := task.PrivateData.BillingContext; bc != nil && bc.AgentBilling != nil {
+		cost, costClamp := common.QuotaFromFloatChecked(baseQuota * bc.AgentBilling.CostRatio)
+		original, originalClamp := common.QuotaRoundChecked(baseQuota)
+		RecalculateTaskQuota(context.WithValue(ctx, agentTaskAmountsKey{}, agentTaskAmounts{cost: cost, original: original}), task, actualQuota, "任务 Token 差额结算", clamp, costClamp, originalClamp)
+		return
+	}
 
 	reason := fmt.Sprintf("token重算：tokens=%d, modelRatio=%.2f, groupRatio=%.2f, otherMultiplier=%.4f", totalTokens, modelRatio, finalGroupRatio, otherMultiplier)
 	RecalculateTaskQuota(ctx, task, actualQuota, reason, clamp)

@@ -3,6 +3,7 @@ package controller
 import (
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -27,12 +28,17 @@ func GetCostStatistics(c *gin.Context) {
 	handleCostStatistics(c, true)
 }
 
+func GetAgentReconciliation(c *gin.Context) {
+	c.Set("agent_reconciliation", true)
+	handleCostStatistics(c, false)
+}
+
 func GetSelfCostStatistics(c *gin.Context) {
 	handleCostStatistics(c, false)
 }
 
 func GetManagedCostStatistics(c *gin.Context) {
-	userIds, ok := getManagedLogUserIds(c)
+	userIds, ok := getManagedCustomerIDs(c)
 	if !ok {
 		return
 	}
@@ -55,6 +61,11 @@ func handleCostStatisticsWithQuery(c *gin.Context, isAdmin bool, userIds []int) 
 	if err != nil {
 		common.ApiError(c, err)
 		return
+	}
+	if !isAdmin {
+		for _, row := range data.Items {
+			row.AgentID = 0
+		}
 	}
 	c.JSON(http.StatusOK, gin.H{"success": true, "message": "", "data": data})
 }
@@ -112,6 +123,43 @@ func queryCostStatistics(c *gin.Context, isAdmin bool, userIds []int) (*costStat
 		Granularity:    granularity,
 	}
 
+	if isAdmin && c.Query("agent_id") != "" {
+		query.AgentID, err = strconv.Atoi(c.Query("agent_id"))
+		if err != nil || query.AgentID <= 0 {
+			return nil, errors.New("代理商 ID 无效")
+		}
+		if _, err := model.AgentGroupPolicies(query.AgentID); err != nil {
+			return nil, err
+		}
+		ids, err := model.AgentCustomerScope(query.AgentID, 0)
+		if err != nil {
+			return nil, err
+		}
+		query.UserIds = append(ids, query.AgentID)
+	}
+	if isAdmin && c.Query("user_id") != "" {
+		id, parseErr := strconv.Atoi(c.Query("user_id"))
+		if parseErr != nil || id <= 0 {
+			return nil, errInvalidManagedUserId
+		}
+		if query.AgentID == 0 || slices.Contains(query.UserIds, id) {
+			query.UserIds = []int{id}
+		} else {
+			query.UserIds = []int{}
+		}
+	}
+	if c.GetInt("role") == common.RoleAgentUser {
+		query.HideTokenAudit = true
+		if c.GetBool("agent_reconciliation") {
+			query.AgentID = c.GetInt("id")
+			query.AgentReconciliation = true
+			ids, err := model.AgentCustomerScope(query.AgentID, 0)
+			if err != nil {
+				return nil, err
+			}
+			query.UserIds = append(ids, query.AgentID)
+		}
+	}
 	query.ExportAll = exportAll
 	startIdx := pageInfo.GetStartIdx()
 	pageSize := pageInfo.GetPageSize()

@@ -44,7 +44,7 @@ const ROOT_VIEW_KEY = '__root'
  */
 export function useSidebarView(): ResolvedSidebarView {
   const { t } = useTranslation()
-  const pathname = useLocation({ select: (l) => l.pathname })
+  const location = useLocation()
   const userRole = useAuthStore((s) => s.auth.user?.role)
   const rootSidebarData = useSidebarData()
   const configFilteredRoot = useSidebarConfig(rootSidebarData.navGroups)
@@ -56,7 +56,11 @@ export function useSidebarView(): ResolvedSidebarView {
     )
   }, [configFilteredRoot, userRole])
 
-  const view = resolveSidebarView(pathname)
+  const view = resolveSidebarView(
+    location.pathname,
+    userRole === ROLE.AGENT &&
+      new URLSearchParams(location.searchStr).get('organization') === 'true'
+  )
 
   if (view) {
     return {

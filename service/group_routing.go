@@ -9,6 +9,7 @@ import (
 	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/setting/ratio_setting"
+	"github.com/QuantumNous/new-api/types"
 	"github.com/gin-gonic/gin"
 )
 
@@ -133,4 +134,27 @@ func (p *RetryParam) MaxRetries() int {
 
 func (p *RetryParam) groupMaxRetries(group string) int {
 	return common.RetryTimes + len(GetUserGroupPreferredChannelIDs(p.Ctx, group))
+}
+
+func ValidateAgentTokenGroups(prices map[string]types.AgentPrice, userGroup, tokenGroup string, chain []string) error {
+	if len(chain) == 0 {
+		if tokenGroup != "" {
+			userGroup = tokenGroup
+		}
+		if _, ok := prices[userGroup]; !ok {
+			return model.ErrAgentPricing
+		}
+		return nil
+	}
+	if tokenGroup != "" || len(chain) > MaxTokenGroupChain {
+		return model.ErrAgentPricing
+	}
+	seen := make(map[string]bool, len(chain))
+	for _, group := range chain {
+		if _, ok := prices[group]; !ok || seen[group] {
+			return model.ErrAgentPricing
+		}
+		seen[group] = true
+	}
+	return nil
 }

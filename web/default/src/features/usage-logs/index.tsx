@@ -162,8 +162,9 @@ function UsageLogsContent() {
 }
 
 export function UsageLogs() {
+  const organization = route.useSearch().organization
   return (
-    <UsageLogsProvider>
+    <UsageLogsProvider key={String(organization)} organization={organization}>
       <UsageLogsContent />
     </UsageLogsProvider>
   )

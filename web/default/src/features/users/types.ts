@@ -26,7 +26,7 @@ import { z } from 'zod'
 export const userStatusSchema = z.number()
 export type UserStatus = z.infer<typeof userStatusSchema>
 
-/** User role: 1 = common user, 5 = sales, 10 = admin, 100 = root */
+/** User role: 1 = common user, 5 = sales, 6 = reseller, 10 = admin, 100 = root */
 export const userRoleSchema = z.number()
 export type UserRole = z.infer<typeof userRoleSchema>
 
@@ -34,6 +34,9 @@ export const userSchema = z.object({
   id: z.number(),
   username: z.string(),
   display_name: z.string(),
+  agent_id: z.number().optional(),
+  agent_username: z.string().optional(),
+  agent_name: z.string().optional(),
   password: z.string().optional(),
   github_id: z.string().optional(),
   oidc_id: z.string().optional(),
@@ -58,6 +61,7 @@ export const userSchema = z.object({
   DeletedAt: z.any().nullable().optional(),
   remark: z.string().optional(),
   sales_user_ids: z.array(z.number().int().positive()).optional(),
+  inherited_sales_user_ids: z.array(z.number().int().positive()).optional(),
 })
 export type User = z.infer<typeof userSchema>
 
@@ -91,6 +95,7 @@ export interface GetUsersResponse {
 }
 
 export interface SearchUsersParams {
+  agent_id?: string
   keyword?: string
   group?: string
   role?: string
@@ -132,4 +137,9 @@ export interface ManageUserQuotaPayload {
 // Dialog Types
 // ============================================================================
 
-export type UsersDialogType = 'create' | 'update' | 'delete' | 'group-channels'
+export type UsersDialogType =
+  | 'create'
+  | 'update'
+  | 'delete'
+  | 'group-channels'
+  | 'reset-password'

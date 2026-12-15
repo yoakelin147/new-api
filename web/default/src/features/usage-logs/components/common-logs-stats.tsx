@@ -79,12 +79,17 @@ export function CommonLogsStats() {
       })
 
       const result = isAdmin
-        ? await getLogStats(params)
+        ? await getLogStats({
+            ...params,
+            user_id: logSubject.startsWith('customer:')
+              ? Number(logSubject.slice('customer:'.length))
+              : undefined,
+          })
         : logSubject === 'managed' || logSubject.startsWith('customer:')
           ? await getManagedLogStats({
               ...params,
               user_id: logSubject.startsWith('customer:')
-                ? Number(logSubject.slice('customer:'.length))
+                ? logSubject.slice('customer:'.length)
                 : undefined,
             })
           : await getUserLogStats(params)

@@ -43,24 +43,25 @@ const (
 )
 
 type Task struct {
-	ID         int64                 `json:"id" gorm:"primary_key;AUTO_INCREMENT"`
-	CreatedAt  int64                 `json:"created_at" gorm:"index"`
-	UpdatedAt  int64                 `json:"updated_at"`
-	TaskID     string                `json:"task_id" gorm:"type:varchar(191);index"` // 第三方id，不一定有/ song id\ Task id
-	Platform   constant.TaskPlatform `json:"platform" gorm:"type:varchar(30);index"` // 平台
-	UserId     int                   `json:"user_id" gorm:"index"`
-	Group      string                `json:"group" gorm:"type:varchar(50)"` // 修正计费用
-	ChannelId  int                   `json:"channel_id" gorm:"index"`
-	Quota      int                   `json:"quota"`
-	Action     string                `json:"action" gorm:"type:varchar(40);index"` // 任务类型, song, lyrics, description-mode
-	Status     TaskStatus            `json:"status" gorm:"type:varchar(20);index"` // 任务状态
-	FailReason string                `json:"fail_reason"`
-	SubmitTime int64                 `json:"submit_time" gorm:"index"`
-	StartTime  int64                 `json:"start_time" gorm:"index"`
-	FinishTime int64                 `json:"finish_time" gorm:"index"`
-	Progress   string                `json:"progress" gorm:"type:varchar(20);index"`
-	Properties Properties            `json:"properties" gorm:"type:json"`
-	Username   string                `json:"username,omitempty" gorm:"-"`
+	ID                  int64                 `json:"id" gorm:"primary_key;AUTO_INCREMENT"`
+	CreatedAt           int64                 `json:"created_at" gorm:"index"`
+	UpdatedAt           int64                 `json:"updated_at"`
+	TaskID              string                `json:"task_id" gorm:"type:varchar(191);index"` // 第三方id，不一定有/ song id\ Task id
+	Platform            constant.TaskPlatform `json:"platform" gorm:"type:varchar(30);index"` // 平台
+	UserId              int                   `json:"user_id" gorm:"index"`
+	Group               string                `json:"group" gorm:"type:varchar(50)"` // 修正计费用
+	ChannelId           int                   `json:"channel_id" gorm:"index"`
+	AgentBillingPending bool                  `json:"-" gorm:"not null;default:false;index:idx_task_agent_pending,priority:1"`
+	Quota               int                   `json:"quota"`
+	Action              string                `json:"action" gorm:"type:varchar(40);index"`                                         // 任务类型, song, lyrics, description-mode
+	Status              TaskStatus            `json:"status" gorm:"type:varchar(20);index;index:idx_task_agent_pending,priority:2"` // 任务状态
+	FailReason          string                `json:"fail_reason"`
+	SubmitTime          int64                 `json:"submit_time" gorm:"index"`
+	StartTime           int64                 `json:"start_time" gorm:"index"`
+	FinishTime          int64                 `json:"finish_time" gorm:"index"`
+	Progress            string                `json:"progress" gorm:"type:varchar(20);index"`
+	Properties          Properties            `json:"properties" gorm:"type:json"`
+	Username            string                `json:"username,omitempty" gorm:"-"`
 	// 禁止返回给用户，内部可能包含key等隐私信息
 	PrivateData TaskPrivateData `json:"-" gorm:"column:private_data;type:json"`
 	Data        json.RawMessage `json:"data" gorm:"type:json"`
@@ -116,6 +117,9 @@ type TaskPrivateData struct {
 
 // TaskBillingContext 记录任务提交时的计费参数，以便轮询阶段可以重新计算额度。
 type TaskBillingContext struct {
+	AgentResultTokens int                      `json:"agent_result_tokens,omitempty"`
+	AgentWallet       bool                     `json:"agent_wallet,omitempty"`
+	AgentBilling      *types.AgentLogBilling   `json:"agent_billing,omitempty"`
 	VideoTokenBilling *types.VideoTokenBilling `json:"video_token_billing,omitempty"`
 	ModelPrice        float64                  `json:"model_price,omitempty"`       // 模型单价
 	GroupRatio        float64                  `json:"group_ratio,omitempty"`       // 分组倍率
@@ -427,7 +431,12 @@ func (Task *Task) Update() error {
 // falls back to INSERT ON CONFLICT when the WHERE-guarded UPDATE matches
 // zero rows, which silently bypasses the CAS guard.
 func (t *Task) UpdateWithStatus(fromStatus TaskStatus) (bool, error) {
-	result := DB.Model(t).Where("status = ?", fromStatus).Select("*").Updates(t)
+	query := DB.Model(t).Where("status = ?", fromStatus).Select("*")
+	if t.AgentBillingPending {
+		// A stale polling update must not restore a hold already settled by another node.
+		query = query.Where("agent_billing_pending = ?", true)
+	}
+	result := query.Updates(t)
 	if result.Error != nil {
 		return false, result.Error
 	}

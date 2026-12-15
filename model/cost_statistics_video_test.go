@@ -28,7 +28,7 @@ func TestCostStatisticsVideoPhasesDoNotDoubleCountTasks(t *testing.T) {
 		rows, total, summary, err := GetCostStatistics(CostStatisticsQuery{UserId: 7, Granularity: granularity, ExportAll: true}, 0, 1)
 		require.NoError(t, err)
 		require.Equal(t, 2, total)
-		require.Equal(t, CostStatisticsSummary{Quota: 250, RequestCount: 2, CompletionTokens: 110638, TotalTokens: 110638}, summary)
+		require.Equal(t, CostStatisticsSummary{OriginalQuota: 500, OriginalEstimated: true, Quota: 250, RequestCount: 2, CompletionTokens: 110638, TotalTokens: 110638}, summary)
 		for _, row := range rows {
 			encoded, err := common.Marshal(row)
 			require.NoError(t, err)
@@ -66,7 +66,7 @@ func TestCostStatisticsSeparatesVideoSpecificationsAndRefunds(t *testing.T) {
 	rows, total, summary, err := GetCostStatistics(CostStatisticsQuery{UserId: 7, Granularity: "month"}, 0, 100)
 	require.NoError(t, err)
 	require.Equal(t, 3, total)
-	require.Equal(t, CostStatisticsSummary{Quota: -30, CompletionTokens: 300, TotalTokens: 300}, summary)
+	require.Equal(t, CostStatisticsSummary{OriginalQuota: -30, OriginalEstimated: true, Quota: -30, CompletionTokens: 300, TotalTokens: 300}, summary)
 	for _, row := range rows {
 		require.Zero(t, row.RequestCount)
 		require.Equal(t, -10, row.Quota)

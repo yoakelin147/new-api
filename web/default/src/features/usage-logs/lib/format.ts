@@ -16,6 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { getRoleLabelKey } from '@/lib/roles'
 import type { StatusBadgeProps } from '@/components/status-badge'
 import {
   BILLING_PRICING_VARS,
@@ -342,6 +343,8 @@ const AUDIT_TEMPLATES: Record<string, string> = {
   'user.passkey_delete': 'Deleted a passkey',
   'user.topup_complete': 'Completed top-up order for the user',
   'user.reset_passkey': 'Reset the user passkey',
+  'user.password_reset': 'Administrator reset the user password',
+  'agent.customer_password_reset': 'Reseller reset the customer password',
   'user.oauth_unbind': 'Removed an OAuth binding for the user',
   // System settings
   'option.update': 'Updated system setting {{key}}',
@@ -404,22 +407,92 @@ const AUDIT_TEMPLATES: Record<string, string> = {
   'subscription.bind': 'Bound a subscription',
   // Logs
   'log.clear': 'Cleared historical logs',
-  // Generic middleware fallback
-  generic: '{{method}} {{route}}',
+  // Reseller, sales and billing
+  'agent.customer_created': 'Created a reseller customer',
+  'agent.customer_updated': 'Updated reseller customer information',
+  'agent.customer_pricing_updated': 'Updated reseller customer pricing',
+  'agent.customer_group_changed': 'Changed the customer’s user group',
+  'agent.customers_group_changed':
+    'Changed the user group for {{count}} reseller customers',
+  'agent.user_group_saved': 'Saved a reseller user group',
+  'agent.user_group_deleted': 'Deleted a reseller user group',
+  'agent.pricing_updated': 'Updated reseller contract rates',
+  'agent.wallet_adjusted': 'Adjusted reseller balance',
+  'sales.customers_assigned': 'Assigned accounts to sales',
+  'sales.customers_removed': 'Removed sales assignments',
+  'cost_statistics.query': 'Queried cost statistics',
+  generic: 'Management operation',
 }
 
-/**
- * Render the localized content of an audit/login log from its structured
- * `other.op` descriptor. Returns null when the log has no recognized action,
- * letting callers fall back to the raw `content` field.
- */
+type AuditTranslator = (key: string, opts?: Record<string, unknown>) => string
+
+const AUDIT_PARAMETER_LABELS: Record<string, string> = {
+  disable: 'Disable',
+  enable: 'Enable',
+  delete: 'Delete',
+  promote: 'Promote',
+  demote: 'Demote',
+  disable_key: 'Disable key',
+  enable_key: 'Enable key',
+  disable_all_keys: 'Disable all keys',
+  enable_all_keys: 'Enable all keys',
+  delete_key: 'Delete key',
+  delete_disabled_keys: 'Delete disabled keys',
+}
+
+const LOGIN_METHODS: Record<string, string> = {
+  password: 'Password',
+  '2fa': 'Two-Factor Authentication',
+  passkey: 'Passkey',
+  wechat: 'WeChat',
+  telegram: 'Telegram',
+  unknown: 'Unknown',
+}
+
+export function auditLoginMethod(method: string, t: AuditTranslator): string {
+  return Object.hasOwn(LOGIN_METHODS, method)
+    ? t(LOGIN_METHODS[method])
+    : method
+}
+
+// Old records sometimes store only a bare action code in content. Keep prose intact.
 export function renderAuditContent(
   other: LogOtherData | null | undefined,
-  t: (key: string, opts?: Record<string, unknown>) => string
+  t: AuditTranslator,
+  legacyContent?: string
 ): string | null {
-  const op = other?.op
-  if (!op?.action) return null
-  const template = AUDIT_TEMPLATES[op.action]
-  if (!template) return null
-  return t(template, (op.params ?? {}) as Record<string, unknown>)
+  const action = other?.op?.action || legacyContent?.trim() || ''
+  const params = { ...other?.op?.params }
+  if (action === 'agent.user_group_saved') {
+    if (params.create === true) return t('Create user group')
+    if (params.create === false) return t('Updated reseller user group')
+  }
+  if (action === 'agent.wallet_adjusted') {
+    if (params.mode === 'add') return t('Increased reseller quota')
+    if (params.mode === 'subtract') return t('Decreased reseller quota')
+  }
+  if (
+    (action === 'user.manage' || action === 'channel.multi_key_manage') &&
+    typeof params.action === 'string'
+  ) {
+    params.action = Object.hasOwn(AUDIT_PARAMETER_LABELS, params.action)
+      ? t(AUDIT_PARAMETER_LABELS[params.action])
+      : t('Management operation')
+  }
+  if (action === 'login' && typeof params.method === 'string')
+    params.method = auditLoginMethod(params.method, t)
+  if (action === 'user.create' && typeof params.role === 'number')
+    params.role = t(getRoleLabelKey(params.role))
+  if (params.id == null) {
+    if (action === 'user.update') return t('Updated user {{username}}', params)
+    if (action === 'user.delete') return t('Deleted user {{username}}', params)
+    if (action === 'user.manage')
+      return t('Performed {{action}} on user {{username}}', params)
+  }
+  if (Object.hasOwn(AUDIT_TEMPLATES, action))
+    return t(AUDIT_TEMPLATES[action], params)
+  return other?.op?.action ||
+    /^[a-z_][a-z0-9_]*(\.[a-z_][a-z0-9_]*)+$/.test(action)
+    ? t('Management operation')
+    : null
 }

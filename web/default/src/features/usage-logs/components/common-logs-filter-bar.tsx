@@ -41,8 +41,13 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip'
+import { CompactDateTimeRangePicker } from '@/components/compact-date-time-range-picker'
 import { SearchableSubjectSelect } from '@/components/searchable-subject-select'
-import { exportAllLogs, getManagedLogUsers } from '../api'
+import {
+  exportAllLogs,
+  getAgentCustomerLogUsers,
+  getManagedLogSubjects,
+} from '../api'
 import {
   LOG_TYPE_ALL_VALUE,
   LOG_TYPE_FILTERS,
@@ -50,10 +55,13 @@ import {
 } from '../constants'
 import { buildUsageLogsXlsx, downloadUsageLogsXlsx } from '../lib/export-xlsx'
 import { buildSearchParams } from '../lib/filter'
-import { buildApiParams, getDefaultTimeRange } from '../lib/utils'
+import {
+  buildApiParams,
+  getDefaultTimeRange,
+  managedCustomerOption,
+} from '../lib/utils'
 import type { CommonLogFilters, StreamStatusFilter } from '../types'
 import { CommonLogsStats } from './common-logs-stats'
-import { CompactDateTimeRangePicker } from './compact-date-time-range-picker'
 import {
   LogsFilterField,
   LogsFilterInput,
@@ -98,14 +106,15 @@ export function CommonLogsFilterBar<TData>(
   const queryClient = useQueryClient()
   const searchParams = route.useSearch()
   const isAdmin = useIsAdmin()
-  const userRole = useAuthStore((state) => state.auth.user?.role)
-  const isSales = userRole === ROLE.SALES
+  const user = useAuthStore((state) => state.auth.user)
+  const userRole = user?.role
+  const canViewCustomerLogs = userRole === ROLE.SALES || userRole === ROLE.AGENT
   const { sensitiveVisible, setSensitiveVisible, logSubject, setLogSubject } =
     useUsageLogsContext()
   const managedUsersQuery = useQuery({
-    queryKey: ['managed-log-users'],
-    queryFn: getManagedLogUsers,
-    enabled: isSales,
+    queryKey: ['managed-log-subjects', user?.id, userRole],
+    queryFn: isAdmin ? getAgentCustomerLogUsers : getManagedLogSubjects,
+    enabled: isAdmin || canViewCustomerLogs,
     refetchOnReconnect: false,
     refetchOnWindowFocus: false,
   })
@@ -216,8 +225,8 @@ export function CommonLogsFilterBar<TData>(
   const handleExport = useCallback(async () => {
     setExporting(true)
     try {
-      const result = await exportAllLogs(
-        buildApiParams({
+      const result = await exportAllLogs({
+        ...buildApiParams({
           page: 1,
           pageSize: 1,
           searchParams,
@@ -226,8 +235,11 @@ export function CommonLogsFilterBar<TData>(
             logSubject === 'self'
               ? useAuthStore.getState().auth.user?.username
               : undefined,
-        })
-      )
+        }),
+        user_id: logSubject.startsWith('customer:')
+          ? Number(logSubject.slice('customer:'.length))
+          : undefined,
+      })
       const logs = result.data || []
       if (!result.success) {
         toast.error(result.message || t('Failed to export logs'))
@@ -291,64 +303,35 @@ export function CommonLogsFilterBar<TData>(
   const streamStatusLabel =
     streamStatusItems.find((status) => status.value === streamStatus)?.label ??
     t('All Stream Statuses')
-  const managedUsers = managedUsersQuery.data?.data ?? []
-  const subjectItems = isAdmin
-    ? [
-        { value: 'all', label: t('All users') },
-        { value: 'self', label: t('My logs') },
-      ]
-    : [
-        { value: 'self', label: t('My logs') },
-        { value: 'managed', label: t('All assigned customers') },
-        ...managedUsers.map((user) => ({
-          value: `customer:${user.id}`,
-          label: user.display_name
-            ? `${user.username} (${user.display_name})`
-            : user.username,
-          keywords: `${user.username} ${user.display_name ?? ''} ${user.id}`,
-        })),
-      ]
-  const subjectLabel =
-    subjectItems.find((item) => item.value === logSubject)?.label ??
-    t('View subject')
+  const subjectItems = [
+    ...(isAdmin ? [{ value: 'all', label: t('All users') }] : []),
+    { value: 'self', label: t('My logs') },
+    ...(!isAdmin
+      ? [
+          {
+            value: 'managed',
+            label:
+              userRole === ROLE.SALES
+                ? t('All assigned accounts')
+                : t('All assigned customers'),
+          },
+        ]
+      : []),
+    ...(managedUsersQuery.data?.data ?? []).map(managedCustomerOption),
+  ]
   const handleSubjectChange = (value: string) => {
     setLogSubject(value as typeof logSubject)
     props.table.setPageIndex(0)
-    queryClient.invalidateQueries({ queryKey: ['logs'] })
-    queryClient.invalidateQueries({ queryKey: ['usage-logs-stats'] })
   }
-  const subjectFilter = (isAdmin || isSales) && (
+  const subjectFilter = (isAdmin || canViewCustomerLogs) && (
     <LogsFilterField>
-      {isSales ? (
-        <SearchableSubjectSelect
-          value={logSubject}
-          options={subjectItems}
-          onValueChange={handleSubjectChange}
-          ariaLabel={t('View subject')}
-          className='h-9 w-full justify-between px-3 font-normal'
-        />
-      ) : (
-        <Select
-          items={subjectItems}
-          value={logSubject}
-          onValueChange={(value) =>
-            value !== null && handleSubjectChange(value)
-          }
-        >
-          <SelectTrigger aria-label={t('View subject')}>
-            <SelectValue>{subjectLabel}</SelectValue>
-          </SelectTrigger>
-          <SelectContent alignItemWithTrigger={false}>
-            <SelectGroup>
-              {subjectItems.map((item) => (
-                <SelectItem key={item.value} value={item.value}>
-                  {item.label}
-                </SelectItem>
-              ))}
-            </SelectGroup>
-          </SelectContent>
-        </Select>
-      )}
+      <SearchableSubjectSelect
+        value={logSubject}
+        options={subjectItems}
+        onValueChange={handleSubjectChange}
+        ariaLabel={t('View subject')}
+        className='h-9 w-full justify-between px-3 font-normal'
+      />
     </LogsFilterField>
   )
 

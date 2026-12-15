@@ -16,9 +16,11 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { t } from 'i18next'
 import { formatTimestampToDate } from '@/lib/format'
 import type { UsageLog } from '../data/schema'
 import type { LogOtherData } from '../types'
+import { renderAuditContent } from './format'
 
 type XlsxCell = string | number | null
 type QuotaFormatter = (quota: number) => string
@@ -115,7 +117,9 @@ function getRows(logs: UsageLog[], formatQuota: QuotaFormatter): XlsxCell[][] {
       getBillingMode(other),
       other?.matched_tier || '',
       getStreamStatus(log, other),
-      log.content,
+      (log.type === 3 || log.type === 7
+        ? renderAuditContent(other, t, log.content)
+        : null) ?? log.content,
     ]
   })
 }

@@ -12,7 +12,23 @@ import (
 
 const usageLogExportBatchSize = 10_000
 
+func adminLogSubject(c *gin.Context) (int, bool) {
+	if raw := c.Query("user_id"); raw != "" {
+		id, err := strconv.Atoi(raw)
+		if err != nil || id <= 0 {
+			common.ApiError(c, errInvalidManagedUserId)
+			return 0, false
+		}
+		return id, true
+	}
+	return 0, true
+}
+
 func GetAllLogs(c *gin.Context) {
+	userID, ok := adminLogSubject(c)
+	if !ok {
+		return
+	}
 	readState := model.NewLogReadState(c.Request.Context())
 	pageInfo := common.GetPageQuery(c)
 	logType, _ := strconv.Atoi(c.Query("type"))
@@ -26,7 +42,7 @@ func GetAllLogs(c *gin.Context) {
 	requestId := c.Query("request_id")
 	upstreamRequestId := c.Query("upstream_request_id")
 	streamStatus := c.Query("stream_status")
-	logs, total, err := model.GetAllLogs(logType, startTimestamp, endTimestamp, modelName, username, tokenName, pageInfo.GetStartIdx(), pageInfo.GetPageSize(), channel, group, requestId, upstreamRequestId, streamStatus, readState)
+	logs, total, err := model.GetAllLogs(userID, logType, startTimestamp, endTimestamp, modelName, username, tokenName, pageInfo.GetStartIdx(), pageInfo.GetPageSize(), channel, group, requestId, upstreamRequestId, streamStatus, readState)
 	if err != nil {
 		common.ApiError(c, err)
 		return
@@ -39,6 +55,10 @@ func GetAllLogs(c *gin.Context) {
 }
 
 func ExportAllLogs(c *gin.Context) {
+	userID, ok := adminLogSubject(c)
+	if !ok {
+		return
+	}
 	readState := model.NewLogReadState(c.Request.Context())
 	logType, _ := strconv.Atoi(c.Query("type"))
 	startTimestamp, _ := strconv.ParseInt(c.Query("start_timestamp"), 10, 64)
@@ -47,7 +67,7 @@ func ExportAllLogs(c *gin.Context) {
 	var logs []*model.Log
 	for offset := 0; ; offset += usageLogExportBatchSize {
 		batch, total, err := model.GetAllLogs(
-			logType,
+			userID, logType,
 			startTimestamp,
 			endTimestamp,
 			c.Query("model_name"),
@@ -88,6 +108,9 @@ func GetUserLogs(c *gin.Context) {
 	requestId := c.Query("request_id")
 	upstreamRequestId := c.Query("upstream_request_id")
 	logs, total, err := model.GetUserLogs(userId, logType, startTimestamp, endTimestamp, modelName, tokenName, pageInfo.GetStartIdx(), pageInfo.GetPageSize(), group, requestId, upstreamRequestId, readState)
+	if role := c.GetInt("role"); role == common.RoleAgentUser || role == common.RoleSalesUser {
+		hideManagedLogIDs(logs)
+	}
 	if err != nil {
 		common.ApiError(c, err)
 		return
@@ -127,6 +150,7 @@ func GetManagedUserLogs(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
+	hideManagedLogIDs(logs)
 	pageInfo.SetTotal(int(total))
 	pageInfo.SetItems(logs)
 	c.Header("X-Log-Source", readState.Source())
@@ -134,28 +158,44 @@ func GetManagedUserLogs(c *gin.Context) {
 }
 
 func getManagedLogUserIds(c *gin.Context) ([]int, bool) {
+	return getManagedSubjectIDs(c, model.ManagedLogSubjectIDs)
+}
+
+func getManagedCustomerIDs(c *gin.Context) ([]int, bool) {
+	return getManagedSubjectIDs(c, func(managerID, requestedID int) ([]int, error) {
+		if requestedID == 0 {
+			return model.GetManagedCustomerIds(managerID)
+		}
+		allowed, err := model.CanAccessManagedCustomer(managerID, requestedID)
+		if err != nil || !allowed {
+			return nil, err
+		}
+		return []int{requestedID}, nil
+	})
+}
+
+func getManagedSubjectIDs(c *gin.Context, resolve func(int, int) ([]int, error)) ([]int, bool) {
+	if c.GetInt("role") == common.RoleAgentUser {
+		return agentReportingIDs(c)
+	}
 	managerUserId := c.GetInt("id")
+	var requestedUserId int
 	requestedUserIdText := c.Query("user_id")
 	if requestedUserIdText != "" {
-		requestedUserId, err := strconv.Atoi(requestedUserIdText)
+		var err error
+		requestedUserId, err = managedAccountID(c, requestedUserIdText)
 		if err != nil || requestedUserId <= 0 {
 			common.ApiError(c, errInvalidManagedUserId)
 			return nil, false
 		}
-		allowed, err := model.CanAccessManagedCustomer(managerUserId, requestedUserId)
-		if err != nil {
-			common.ApiError(c, err)
-			return nil, false
-		}
-		if !allowed {
-			c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "无权查看该客户数据"})
-			return nil, false
-		}
-		return []int{requestedUserId}, true
 	}
-	userIds, err := model.GetManagedCustomerIds(managerUserId)
+	userIds, err := resolve(managerUserId, requestedUserId)
 	if err != nil {
 		common.ApiError(c, err)
+		return nil, false
+	}
+	if requestedUserId > 0 && len(userIds) == 0 {
+		c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "无权查看该客户数据"})
 		return nil, false
 	}
 	return userIds, true
@@ -214,6 +254,10 @@ func GetLogByKey(c *gin.Context) {
 }
 
 func GetLogsStat(c *gin.Context) {
+	userID, ok := adminLogSubject(c)
+	if !ok {
+		return
+	}
 	readState := model.NewLogReadState(c.Request.Context())
 	logType, _ := strconv.Atoi(c.Query("type"))
 	startTimestamp, _ := strconv.ParseInt(c.Query("start_timestamp"), 10, 64)
@@ -223,7 +267,7 @@ func GetLogsStat(c *gin.Context) {
 	modelName := c.Query("model_name")
 	channel, _ := strconv.Atoi(c.Query("channel"))
 	group := c.Query("group")
-	stat, err := model.SumUsedQuota(logType, startTimestamp, endTimestamp, modelName, username, tokenName, channel, group, c.Query("stream_status"), readState)
+	stat, err := model.SumUsedQuota(userID, logType, startTimestamp, endTimestamp, modelName, username, tokenName, channel, group, c.Query("stream_status"), readState)
 	if err != nil {
 		common.ApiError(c, err)
 		return
@@ -252,7 +296,7 @@ func GetLogsSelfStat(c *gin.Context) {
 	modelName := c.Query("model_name")
 	channel, _ := strconv.Atoi(c.Query("channel"))
 	group := c.Query("group")
-	quotaNum, err := model.SumUsedQuota(logType, startTimestamp, endTimestamp, modelName, username, tokenName, channel, group, "", readState)
+	quotaNum, err := model.SumUsedQuota(0, logType, startTimestamp, endTimestamp, modelName, username, tokenName, channel, group, "", readState)
 	if err != nil {
 		common.ApiError(c, err)
 		return

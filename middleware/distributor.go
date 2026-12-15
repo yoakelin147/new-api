@@ -109,7 +109,12 @@ func Distribute() func(c *gin.Context) {
 						return
 					}
 					if playgroundRequest.Group != "" {
-						if !service.GroupInUserUsableGroups(usingGroup, playgroundRequest.Group) && playgroundRequest.Group != usingGroup {
+						if prices, managed := common.GetContextKeyType[map[string]types.AgentPrice](c, constant.ContextKeyAgentPrices); managed {
+							if _, ok := prices[playgroundRequest.Group]; !ok {
+								abortWithOpenAiMessage(c, http.StatusForbidden, "该分组未经代理商授权")
+								return
+							}
+						} else if !service.GroupInUserUsableGroups(usingGroup, playgroundRequest.Group) && playgroundRequest.Group != usingGroup {
 							abortWithOpenAiMessage(c, http.StatusForbidden, i18n.T(c, i18n.MsgDistributorGroupAccessDenied))
 							return
 						}

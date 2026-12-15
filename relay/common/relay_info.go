@@ -157,7 +157,13 @@ type RelayInfo struct {
 	UseRuntimeHeadersOverride             bool
 	ParamOverrideAudit                    []string
 
-	PriceData types.PriceData
+	PriceData              types.PriceData
+	AgentPrice             *types.AgentPrice
+	AgentWallet            bool
+	AgentOwnCharge         *int
+	AgentSettlement        *types.AgentLogBilling
+	AgentCostForCharge     *int
+	AgentOriginalForCharge *int
 
 	// QuotaClamp is set (non-nil) when a quota conversion saturated at the
 	// int32 bound (or NaN fallback) while computing this request's charge.
@@ -479,6 +485,7 @@ func genBaseRelayInfo(c *gin.Context, request dto.Request) *RelayInfo {
 		RequestId:      reqId,
 		NginxRequestId: common.GetContextKeyString(c, common.NginxRequestIdKey),
 		UserId:         common.GetContextKeyInt(c, constant.ContextKeyUserId),
+		AgentWallet:    common.GetContextKeyBool(c, constant.ContextKeyAgentWallet),
 		UsingGroup:     common.GetContextKeyString(c, constant.ContextKeyUsingGroup),
 		UserGroup:      common.GetContextKeyString(c, constant.ContextKeyUserGroup),
 		UserQuota:      common.GetContextKeyInt(c, constant.ContextKeyUserQuota),

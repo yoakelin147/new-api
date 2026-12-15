@@ -3,11 +3,13 @@ package model
 import (
 	"encoding/base64"
 	"errors"
+	"math"
 	"sort"
 	"time"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/pkg/billingexpr"
+	"github.com/QuantumNous/new-api/types"
 )
 
 type CostStatisticsQuery struct {
@@ -15,74 +17,92 @@ type CostStatisticsQuery struct {
 	UserId    int
 	// UserIds scopes a non-admin query to an explicit set of users. Nil keeps
 	// the legacy single-user behavior; an empty non-nil slice matches no logs.
-	UserIds        []int
-	IsAdmin        bool
-	LogType        int
-	StartTimestamp int64
-	EndTimestamp   int64
-	Username       string
-	TokenName      string
-	ModelName      string
-	ChannelId      int
-	Group          string
-	Granularity    string
+	UserIds             []int
+	IsAdmin             bool
+	AgentReconciliation bool
+	HideTokenAudit      bool
+	AgentID             int
+	LogType             int
+	StartTimestamp      int64
+	EndTimestamp        int64
+	Username            string
+	TokenName           string
+	ModelName           string
+	ChannelId           int
+	Group               string
+	Granularity         string
 	// ExportAll disables result pagination for the authenticated export path.
 	// Summary aggregation is unchanged; only the returned rows are unpaged.
 	ExportAll bool
 }
 
 type CostStatisticsSummary struct {
-	Quota            int `json:"quota"`
-	RequestCount     int `json:"request_count"`
-	PromptTokens     int `json:"prompt_tokens"`
-	CompletionTokens int `json:"completion_tokens"`
-	TotalTokens      int `json:"total_tokens"`
+	OriginalQuota     float64 `json:"original_quota"`
+	OriginalEstimated bool    `json:"original_estimated,omitempty"`
+	AgentOwnQuota     *int    `json:"agent_own_quota,omitempty"`
+	AgentCostQuota    *int    `json:"agent_cost_quota,omitempty"`
+	Quota             int     `json:"quota"`
+	RequestCount      int     `json:"request_count"`
+	PromptTokens      int     `json:"prompt_tokens"`
+	CompletionTokens  int     `json:"completion_tokens"`
+	TotalTokens       int     `json:"total_tokens"`
 }
 
 type CostStatisticsRow struct {
-	Date                 string  `json:"date"`
-	Type                 int     `json:"type"`
-	TokenId              int     `json:"token_id"`
-	TokenName            string  `json:"token_name"`
-	TokenKeyMasked       string  `json:"token_key_masked"`
-	ModelName            string  `json:"model_name"`
-	Group                string  `json:"group"`
-	Username             string  `json:"username"`
-	ChannelId            int     `json:"channel_id"`
-	ChannelName          string  `json:"channel_name"`
-	PromptTokens         int     `json:"prompt_tokens"`
-	InputTokens          int     `json:"input_tokens"`
-	CompletionTokens     int     `json:"completion_tokens"`
-	TotalTokens          int     `json:"total_tokens"`
-	RequestCount         int     `json:"request_count"`
-	Quota                int     `json:"quota"`
-	GroupRatio           float64 `json:"group_ratio"`
-	ModelRatio           float64 `json:"model_ratio"`
-	CompletionRatio      float64 `json:"completion_ratio"`
-	CacheTokens          int     `json:"cache_tokens"`
-	CacheRatio           float64 `json:"cache_ratio"`
-	CacheWrite5m         int     `json:"cache_write_5m_tokens"`
-	CacheWrite5mRate     float64 `json:"cache_write_5m_ratio"`
-	CacheWrite1h         int     `json:"cache_write_1h_tokens"`
-	CacheWrite1hRate     float64 `json:"cache_write_1h_ratio"`
-	InputUnitPrice       float64 `json:"input_unit_price"`
-	OutputUnitPrice      float64 `json:"output_unit_price"`
-	CacheReadPrice       float64 `json:"cache_read_unit_price"`
-	CacheWritePrice      float64 `json:"cache_write_unit_price"`
-	CacheWrite1hPrice    float64 `json:"cache_write_1h_unit_price"`
-	ModelPrice           float64 `json:"model_price"`
-	BillingMode          string  `json:"billing_mode"`
-	MatchedTier          string  `json:"matched_tier"`
-	UseTimeSeconds       int     `json:"use_time_seconds"`
-	BillingPhase         string  `json:"billing_phase"`
-	VideoResolution      string  `json:"video_resolution"`
-	VideoHasReference    *bool   `json:"video_has_reference"`
-	VideoEstimatedTokens int     `json:"video_estimated_tokens"`
-	VideoTokens          int     `json:"video_tokens"`
-	VideoSettlementCount int     `json:"video_settlement_count"`
+	OriginalQuota        float64  `json:"original_quota"`
+	OriginalEstimated    bool     `json:"original_estimated,omitempty"`
+	AgentID              int      `json:"agent_id,omitempty"`
+	AgentCostRatio       *float64 `json:"agent_cost_ratio,omitempty"`
+	AgentCostQuota       *int     `json:"agent_cost_quota,omitempty"`
+	AgentOwn             bool     `json:"agent_own,omitempty"`
+	AgentPending         bool     `json:"agent_pending,omitempty"`
+	Date                 string   `json:"date"`
+	Type                 int      `json:"type"`
+	TokenId              int      `json:"token_id"`
+	TokenName            string   `json:"token_name"`
+	TokenKeyMasked       string   `json:"token_key_masked"`
+	ModelName            string   `json:"model_name"`
+	Group                string   `json:"group"`
+	Username             string   `json:"username"`
+	ChannelId            int      `json:"channel_id"`
+	ChannelName          string   `json:"channel_name"`
+	PromptTokens         int      `json:"prompt_tokens"`
+	InputTokens          int      `json:"input_tokens"`
+	CompletionTokens     int      `json:"completion_tokens"`
+	TotalTokens          int      `json:"total_tokens"`
+	RequestCount         int      `json:"request_count"`
+	Quota                int      `json:"quota"`
+	GroupRatio           float64  `json:"group_ratio"`
+	ModelRatio           float64  `json:"model_ratio"`
+	CompletionRatio      float64  `json:"completion_ratio"`
+	CacheTokens          int      `json:"cache_tokens"`
+	CacheRatio           float64  `json:"cache_ratio"`
+	CacheWrite5m         int      `json:"cache_write_5m_tokens"`
+	CacheWrite5mRate     float64  `json:"cache_write_5m_ratio"`
+	CacheWrite1h         int      `json:"cache_write_1h_tokens"`
+	CacheWrite1hRate     float64  `json:"cache_write_1h_ratio"`
+	InputUnitPrice       float64  `json:"input_unit_price"`
+	OutputUnitPrice      float64  `json:"output_unit_price"`
+	CacheReadPrice       float64  `json:"cache_read_unit_price"`
+	CacheWritePrice      float64  `json:"cache_write_unit_price"`
+	CacheWrite1hPrice    float64  `json:"cache_write_1h_unit_price"`
+	ModelPrice           float64  `json:"model_price"`
+	BillingMode          string   `json:"billing_mode"`
+	MatchedTier          string   `json:"matched_tier"`
+	UseTimeSeconds       int      `json:"use_time_seconds"`
+	BillingPhase         string   `json:"billing_phase"`
+	VideoResolution      string   `json:"video_resolution"`
+	VideoHasReference    *bool    `json:"video_has_reference"`
+	VideoEstimatedTokens int      `json:"video_estimated_tokens"`
+	VideoTokens          int      `json:"video_tokens"`
+	VideoSettlementCount int      `json:"video_settlement_count"`
 }
 
 type costStatisticsKey struct {
+	AgentID           int
+	AgentCostRatio    float64
+	AgentOwn          bool
+	AgentPending      bool
 	Date              string
 	Type              int
 	TokenId           int
@@ -119,6 +139,8 @@ type costStatisticsPricing struct {
 }
 
 type costStatisticsLogOther struct {
+	AgentBilling          *types.AgentLogBilling      `json:"agent_billing"`
+	AgentTaskSettlement   bool                        `json:"agent_task_settlement"`
 	BillingPhase          string                      `json:"billing_phase"`
 	VideoTokenBilling     *costStatisticsVideoBilling `json:"video_token_billing"`
 	TokenAudit            *costStatisticsTokenAudit   `json:"token_audit"`
@@ -172,7 +194,7 @@ func GetCostStatistics(query CostStatisticsQuery, startIdx int, pageSize int) ([
 	rowsByKey := make(map[costStatisticsKey]*CostStatisticsRow)
 	channelIds := make(map[int]struct{})
 	summary := CostStatisticsSummary{}
-	if !query.IsAdmin && query.UserIds != nil && len(query.UserIds) == 0 {
+	if query.UserIds != nil && len(query.UserIds) == 0 {
 		return []*CostStatisticsRow{}, 0, summary, nil
 	}
 	if query.IsAdmin {
@@ -191,21 +213,79 @@ func GetCostStatistics(query CostStatisticsQuery, startIdx int, pageSize int) ([
 		}
 		other := parseCostStatisticsLogOther(log.Other)
 		pricing := resolveCostStatisticsPricing(other)
+		agent := other.AgentBilling
+		if query.AgentID > 0 && (log.UserId != query.AgentID && (agent == nil || agent.AgentID != query.AgentID)) {
+			return nil
+		}
+		// Contract reports group completed customer tasks by settlement date. The customer bill still shows actual wallet movements.
+		contract := query.AgentID > 0 && agent != nil
+		if contract && agent.Pending && agent.OriginalQuota != nil {
+			return nil
+		}
+		quota := costStatisticsSignedQuota(log)
+		logType := log.Type
+		if contract && other.AgentTaskSettlement && agent.ReservedOriginal != nil && other.BillingPhase != "refund" {
+			logType = LogTypeConsume
+		}
+		if query.LogType != LogTypeUnknown && query.LogType != logType {
+			return nil
+		}
+		original := float64(quota)
+		if pricing.GroupRatio > 0 {
+			original /= pricing.GroupRatio
+		}
+		estimated := true
+		request := !other.AgentTaskSettlement && (other.VideoTokenBilling == nil || other.BillingPhase == "precharge")
+		if agent != nil && agent.OriginalQuota != nil {
+			estimated = agent.OriginalEstimated
+			original = float64(*agent.OriginalQuota)
+			if other.AgentTaskSettlement {
+				if contract && agent.ReservedOriginal != nil {
+					quota = agent.CustomerQuota
+					request = true
+				} else if agent.ReservedOriginal != nil {
+					original -= float64(*agent.ReservedOriginal)
+				} else {
+					// Historical precharge lacks a snapshot; match its displayed estimate.
+					reserved := agent.CustomerQuota - quota
+					if agent.CustomerRatio > 0 {
+						original -= float64(reserved) / agent.CustomerRatio
+					}
+					estimated = estimated || reserved != 0
+				}
+			}
+		}
+		if math.IsInf(original, 0) || math.IsNaN(original) {
+			original = float64(quota)
+			estimated = true
+		}
 		channelId := 0
 		if query.IsAdmin {
 			channelId = log.ChannelId
 		}
+		maskedToken := tokenAuditMaskedKey(other)
+		if query.HideTokenAudit {
+			maskedToken = ""
+		}
 		key := costStatisticsKey{
 			Date:           date,
-			Type:           log.Type,
+			Type:           logType,
 			TokenId:        log.TokenId,
 			TokenName:      log.TokenName,
-			TokenKeyMasked: tokenAuditMaskedKey(other),
+			TokenKeyMasked: maskedToken,
 			ModelName:      log.ModelName,
 			Group:          log.Group,
 			Username:       log.Username,
 			ChannelId:      channelId,
 			Pricing:        pricing,
+		}
+		if query.AgentID > 0 && log.UserId == query.AgentID {
+			key.AgentOwn = true
+		}
+		if (query.IsAdmin || query.AgentReconciliation) && agent != nil {
+			key.AgentID = agent.AgentID
+			key.AgentCostRatio = agent.CostRatio
+			key.AgentPending = agent.Pending
 		}
 		if video := other.VideoTokenBilling; video != nil {
 			key.BillingPhase = other.BillingPhase
@@ -217,10 +297,10 @@ func GetCostStatistics(query CostStatisticsQuery, startIdx int, pageSize int) ([
 		if row == nil {
 			row = &CostStatisticsRow{
 				Date:              date,
-				Type:              log.Type,
+				Type:              logType,
 				TokenId:           log.TokenId,
 				TokenName:         log.TokenName,
-				TokenKeyMasked:    tokenAuditMaskedKey(other),
+				TokenKeyMasked:    maskedToken,
 				ModelName:         log.ModelName,
 				Group:             log.Group,
 				Username:          log.Username,
@@ -241,13 +321,38 @@ func GetCostStatistics(query CostStatisticsQuery, startIdx int, pageSize int) ([
 				MatchedTier:       pricing.MatchedTier,
 			}
 			rowsByKey[key] = row
+			row.AgentOwn = key.AgentOwn
+			if key.AgentID > 0 {
+				row.AgentID = key.AgentID
+				row.AgentCostRatio = common.GetPointer(key.AgentCostRatio)
+				row.AgentPending = key.AgentPending
+			}
 			if key.IsVideo {
 				row.BillingPhase = key.BillingPhase
 				row.VideoResolution = key.VideoResolution
 				row.VideoHasReference = common.GetPointer(key.VideoHasReference)
 			}
 		}
-		quota := costStatisticsSignedQuota(log)
+		row.OriginalQuota += original
+		row.OriginalEstimated = row.OriginalEstimated || estimated
+		summary.OriginalQuota += original
+		summary.OriginalEstimated = summary.OriginalEstimated || estimated
+		if key.AgentOwn {
+			if summary.AgentOwnQuota == nil {
+				summary.AgentOwnQuota = common.GetPointer(0)
+			}
+			*summary.AgentOwnQuota += quota
+		}
+		if (query.IsAdmin || query.AgentReconciliation) && agent != nil && !agent.Pending {
+			if row.AgentCostQuota == nil {
+				row.AgentCostQuota = common.GetPointer(0)
+			}
+			if summary.AgentCostQuota == nil {
+				summary.AgentCostQuota = common.GetPointer(0)
+			}
+			*row.AgentCostQuota += agent.CostQuota
+			*summary.AgentCostQuota += agent.CostQuota
+		}
 		row.PromptTokens += log.PromptTokens
 		row.InputTokens += costStatisticsInputTokens(log.PromptTokens, other)
 		row.CompletionTokens += log.CompletionTokens
@@ -262,7 +367,7 @@ func GetCostStatistics(query CostStatisticsQuery, startIdx int, pageSize int) ([
 				row.VideoSettlementCount++
 			}
 		}
-		if other.VideoTokenBilling == nil || other.BillingPhase == "precharge" {
+		if request {
 			row.RequestCount++
 		}
 		row.Quota += quota
@@ -273,7 +378,7 @@ func GetCostStatistics(query CostStatisticsQuery, startIdx int, pageSize int) ([
 		summary.PromptTokens += log.PromptTokens
 		summary.CompletionTokens += log.CompletionTokens
 		summary.TotalTokens += log.PromptTokens + log.CompletionTokens
-		if other.VideoTokenBilling == nil || other.BillingPhase == "precharge" {
+		if request {
 			summary.RequestCount++
 		}
 		summary.Quota += quota
@@ -320,7 +425,29 @@ func GetCostStatistics(query CostStatisticsQuery, startIdx int, pageSize int) ([
 		if rows[i].ModelName != rows[j].ModelName {
 			return rows[i].ModelName < rows[j].ModelName
 		}
-		return rows[i].ChannelId < rows[j].ChannelId
+		left, right := rows[i], rows[j]
+		if left.ChannelId != right.ChannelId {
+			return left.ChannelId < right.ChannelId
+		}
+		if left.Username != right.Username || left.TokenId != right.TokenId {
+			if left.Username != right.Username {
+				return left.Username < right.Username
+			}
+			return left.TokenId < right.TokenId
+		}
+		if left.AgentID != right.AgentID {
+			return left.AgentID < right.AgentID
+		}
+		if left.GroupRatio != right.GroupRatio {
+			return left.GroupRatio < right.GroupRatio
+		}
+		if left.AgentCostRatio != nil && right.AgentCostRatio != nil && *left.AgentCostRatio != *right.AgentCostRatio {
+			return *left.AgentCostRatio < *right.AgentCostRatio
+		}
+		if left.AgentPending != right.AgentPending {
+			return !left.AgentPending
+		}
+		return left.BillingPhase < right.BillingPhase
 	})
 
 	total := len(rows)

@@ -9,6 +9,7 @@ import (
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/logger"
+	"github.com/QuantumNous/new-api/types"
 	"github.com/gin-gonic/gin"
 
 	"github.com/bytedance/gopkg/util/gopool"
@@ -79,7 +80,7 @@ func applyStreamStatusFilter(tx *gorm.DB, streamStatus string) (*gorm.DB, error)
 
 type Log struct {
 	Id                int    `json:"id" gorm:"index:idx_created_at_id,priority:2;index:idx_user_id_id,priority:2"`
-	UserId            int    `json:"user_id" gorm:"index;index:idx_user_id_id,priority:1"`
+	UserId            int    `json:"user_id,omitempty" gorm:"index;index:idx_user_id_id,priority:1"`
 	CreatedAt         int64  `json:"created_at" gorm:"bigint;index:idx_created_at_id,priority:1;index:idx_created_at_type"`
 	Type              int    `json:"type" gorm:"index:idx_created_at_type"`
 	Content           string `json:"content"`
@@ -123,6 +124,14 @@ func formatUserLogs(logs []*Log, startIdx int) {
 		if otherMap != nil {
 			// Remove admin-only debug fields.
 			delete(otherMap, "admin_info")
+			if billing, ok := otherMap[types.AgentLogField].(map[string]any); ok {
+				if original, ok := billing["original_quota"].(float64); ok {
+					reserved, _ := billing["reserved_original_quota"].(float64)
+					otherMap["original_quota"] = original - reserved
+					otherMap["original_estimated"] = billing["original_estimated"] == true
+				}
+			}
+			delete(otherMap, types.AgentLogField)
 			// Remove operation-audit details (operator/route info), admin-only.
 			delete(otherMap, "audit_info")
 			// Hide upstream routing details from regular users.
@@ -352,6 +361,9 @@ func RecordConsumeLog(c *gin.Context, userId int, params RecordConsumeLogParams)
 		return
 	}
 	params.Other = attachRequestAuditFromContext(c, params.Other, params.TokenId)
+	if settled, ok := c.Get(types.AgentLogField); ok {
+		params.Other[types.AgentLogField] = settled
+	}
 	logger.LogInfo(c, fmt.Sprintf("record consume log: userId=%d, params=%s", userId, common.GetJsonString(params)))
 	username := c.GetString("username")
 	requestId := c.GetString(common.RequestIdKey)
@@ -504,8 +516,15 @@ func RecordTaskBillingLog(params RecordTaskBillingLogParams) {
 	}
 }
 
-func GetAllLogs(logType int, startTimestamp int64, endTimestamp int64, modelName string, username string, tokenName string, startIdx int, num int, channel int, group string, requestId string, upstreamRequestId string, streamStatus string, readState ...*LogReadState) (logs []*Log, total int64, err error) {
-	return getAdminLogs(firstLogReadState(readState...), logFilter{Types: filterLogType(logType), Start: startTimestamp, End: endTimestamp, ModelName: modelName, Username: username, TokenName: tokenName, ChannelID: channel, Group: group, RequestID: requestId, UpstreamRequestID: upstreamRequestId, StreamStatus: streamStatus}, startIdx, num)
+func adminLogUserIDs(userID int) []int {
+	if userID > 0 {
+		return []int{userID}
+	}
+	return nil
+}
+
+func GetAllLogs(userID int, logType int, startTimestamp int64, endTimestamp int64, modelName string, username string, tokenName string, startIdx int, num int, channel int, group string, requestId string, upstreamRequestId string, streamStatus string, readState ...*LogReadState) (logs []*Log, total int64, err error) {
+	return getAdminLogs(firstLogReadState(readState...), logFilter{UserIDs: adminLogUserIDs(userID), Types: filterLogType(logType), Start: startTimestamp, End: endTimestamp, ModelName: modelName, Username: username, TokenName: tokenName, ChannelID: channel, Group: group, RequestID: requestId, UpstreamRequestID: upstreamRequestId, StreamStatus: streamStatus}, startIdx, num)
 }
 
 func GetUserLogs(userId int, logType int, startTimestamp int64, endTimestamp int64, modelName string, tokenName string, startIdx int, num int, group string, requestId string, upstreamRequestId string, readState ...*LogReadState) (logs []*Log, total int64, err error) {
@@ -533,6 +552,10 @@ func GetManagedUserLogs(userIds []int, logType int, startTimestamp int64, endTim
 		log.ChannelName = ""
 		log.Ip = ""
 		log.TokenId = 0
+		if other, err := common.StrToMap(log.Other); err == nil && other != nil {
+			delete(other, "token_audit")
+			log.Other = common.MapToJsonStr(other)
+		}
 	}
 	return logs, total, nil
 }
@@ -543,8 +566,8 @@ type Stat struct {
 	Tpm   int `json:"tpm"`
 }
 
-func SumUsedQuota(logType int, startTimestamp int64, endTimestamp int64, modelName string, username string, tokenName string, channel int, group string, streamStatus string, readState ...*LogReadState) (stat Stat, err error) {
-	stat, err = sumLogQuota(firstLogReadState(readState...), logFilter{Start: startTimestamp, End: endTimestamp, ModelName: modelName, Username: username, TokenName: tokenName, ChannelID: channel, Group: group, StreamStatus: streamStatus})
+func SumUsedQuota(userID int, logType int, startTimestamp int64, endTimestamp int64, modelName string, username string, tokenName string, channel int, group string, streamStatus string, readState ...*LogReadState) (stat Stat, err error) {
+	stat, err = sumLogQuota(firstLogReadState(readState...), logFilter{UserIDs: adminLogUserIDs(userID), Start: startTimestamp, End: endTimestamp, ModelName: modelName, Username: username, TokenName: tokenName, ChannelID: channel, Group: group, StreamStatus: streamStatus})
 	if err != nil {
 		common.SysError("failed to query log stat: " + err.Error())
 		return stat, errors.New("查询统计数据失败")

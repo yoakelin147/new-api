@@ -123,13 +123,17 @@ func ChargeViolationFeeIfNeeded(ctx *gin.Context, relayInfo *relaycommon.RelayIn
 		return false
 	}
 
-	if err := PostConsumeQuota(relayInfo, feeQuota, 0, true); err != nil {
+	if err := chargeViolationWallet(relayInfo, feeQuota); err != nil {
 		logger.LogError(ctx, fmt.Sprintf("failed to charge violation fee: %s", err.Error()))
 		return false
 	}
 
 	model.UpdateUserUsedQuotaAndRequestCount(relayInfo.UserId, feeQuota)
-	model.UpdateChannelUsedQuota(relayInfo.ChannelId, feeQuota)
+	if relayInfo.AgentPrice == nil {
+		model.UpdateChannelUsedQuota(relayInfo.ChannelId, feeQuota)
+	} else {
+		model.UpdateChannelUsedQuota(relayInfo.ChannelId, calcViolationFeeQuota(settings.ViolationDeductionAmount, relayInfo.AgentPrice.CostRatio))
+	}
 
 	useTimeSeconds := time.Now().Unix() - relayInfo.StartTime.Unix()
 	tokenName := ctx.GetString("token_name")
@@ -147,6 +151,10 @@ func ChargeViolationFeeIfNeeded(ctx *gin.Context, relayInfo *relaycommon.RelayIn
 		"violation_fee_marker": CSAMViolationMarker,
 	}
 
+	if relayInfo.AgentPrice != nil {
+		cost := calcViolationFeeQuota(settings.ViolationDeductionAmount, relayInfo.AgentPrice.CostRatio)
+		ctx.Set(types.AgentLogField, types.AgentLogBilling{AgentPrice: *relayInfo.AgentPrice, CustomerQuota: feeQuota, CostQuota: cost, OriginalQuota: common.GetPointer(calcViolationFeeQuota(settings.ViolationDeductionAmount, 1))})
+	}
 	model.RecordConsumeLog(ctx, relayInfo.UserId, model.RecordConsumeLogParams{
 		ChannelId:      relayInfo.ChannelId,
 		ModelName:      relayInfo.OriginModelName,

@@ -41,7 +41,7 @@ export async function getUserQuotaDates(
     end_timestamp: number
     default_time?: string
     username?: string
-    user_id?: number
+    user_id?: number | string
   },
   scope: 'self' | 'admin' | 'managed' = 'self'
 ) {

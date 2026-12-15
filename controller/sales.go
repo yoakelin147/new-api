@@ -115,12 +115,38 @@ func RemoveSalesCustomers(c *gin.Context) {
 }
 
 func GetManagedUsers(c *gin.Context) {
-	customers, err := model.ListManagedCustomers(c.GetInt("id"))
+	if c.GetInt("role") == common.RoleAgentUser {
+		id := c.GetInt("id")
+		if id <= 0 {
+			common.ApiError(c, model.ErrAgentAccess)
+			return
+		}
+		listAgentCustomerSubjects(c, id)
+		return
+	}
+	list := model.ListManagedCustomers
+	if c.GetInt("role") == common.RoleSalesUser && c.Query("scope") == "logs" {
+		list = model.ListManagedLogSubjects
+	}
+	customers, err := list(c.GetInt("id"))
 	if err != nil {
 		common.ApiError(c, err)
 		return
 	}
-	common.ApiSuccess(c, customers)
+	sendManagedSubjects(c, customers)
+}
+
+func GetAgentCustomerSubjects(c *gin.Context) {
+	listAgentCustomerSubjects(c, 0)
+}
+
+func listAgentCustomerSubjects(c *gin.Context, agentID int) {
+	users, err := model.ListAgentCustomerSubjects(agentID)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	sendManagedSubjects(c, users)
 }
 
 var (

@@ -44,7 +44,24 @@ func (s *BillingSession) Settle(actualQuota int) error {
 	if s.settled {
 		return nil
 	}
+	if s.refunded || actualQuota < 0 || actualQuota > common.MaxQuota {
+		return model.ErrAgentQuotaUnavailable
+	}
 	delta := actualQuota - s.preConsumedQuota
+	managed, isManaged := s.funding.(*agentCustomerFunding)
+	if wallet, ok := s.funding.(*WalletFunding); ok && wallet.agent && !s.fundingSettled {
+		if err := model.SettleAgentOwnHold(wallet.userId, wallet.consumed, actualQuota); err != nil {
+			return err
+		}
+		s.relayInfo.AgentOwnCharge = common.GetPointer(actualQuota)
+		s.fundingSettled = true
+	}
+	if isManaged && !s.fundingSettled {
+		if err := managed.finish(actualQuota); err != nil {
+			return err
+		}
+		s.fundingSettled = true
+	}
 	if delta == 0 {
 		s.settled = true
 		return nil
@@ -138,6 +155,12 @@ func (s *BillingSession) needsRefundLocked() bool {
 		return true
 	}
 	// 订阅可能在 tokenConsumed=0 时仍预扣了额度
+	if controlled, ok := s.funding.(*agentCustomerFunding); ok && controlled.held > 0 {
+		return true
+	}
+	if wallet, ok := s.funding.(*WalletFunding); ok && wallet.consumed > 0 {
+		return true
+	}
 	if sub, ok := s.funding.(*SubscriptionFunding); ok && sub.preConsumed > 0 {
 		return true
 	}
@@ -213,6 +236,9 @@ func (s *BillingSession) preConsume(c *gin.Context, quota int) *types.NewAPIErro
 			}
 			s.tokenConsumed = 0
 		}
+		if err == model.ErrAgentQuotaUnavailable || err == model.ErrAgentAccess {
+			return types.NewErrorWithStatusCode(err, types.ErrorCodeInsufficientUserQuota, http.StatusForbidden, types.ErrOptionWithSkipRetry())
+		}
 		// TODO: model 层应定义哨兵错误（如 ErrNoActiveSubscription），用 errors.Is 替代字符串匹配
 		errMsg := err.Error()
 		if strings.Contains(errMsg, "no active subscription") || strings.Contains(errMsg, "subscription quota insufficient") {
@@ -231,8 +257,16 @@ func (s *BillingSession) preConsume(c *gin.Context, quota int) *types.NewAPIErro
 
 func (s *BillingSession) reserveFunding(delta int) error {
 	switch funding := s.funding.(type) {
+	case *agentCustomerFunding:
+		return funding.PreConsume(delta)
 	case *WalletFunding:
-		if err := model.DecreaseUserQuota(funding.userId, delta, false); err != nil {
+		var err error
+		if funding.agent {
+			err = model.ChangeAgentOwnHold(funding.userId, delta)
+		} else {
+			err = funding.Settle(delta)
+		}
+		if err != nil {
 			return types.NewError(err, types.ErrorCodeUpdateDataError, types.ErrOptionWithSkipRetry())
 		}
 		funding.consumed += delta
@@ -255,8 +289,20 @@ func (s *BillingSession) reserveFunding(delta int) error {
 
 func (s *BillingSession) rollbackFundingReserve(delta int) {
 	switch funding := s.funding.(type) {
+	case *agentCustomerFunding:
+		if err := model.ChangeAgentCustomerHold(funding.info.UserId, funding.agentID, -delta); err == nil {
+			funding.held -= delta
+		} else {
+			common.SysError("managed wallet reserve rollback: " + err.Error())
+		}
 	case *WalletFunding:
-		if err := model.IncreaseUserQuota(funding.userId, delta, false); err != nil {
+		var err error
+		if funding.agent {
+			err = model.ChangeAgentOwnHold(funding.userId, -delta)
+		} else {
+			err = funding.Settle(-delta)
+		}
+		if err != nil {
 			common.SysLog("error rolling back wallet funding reserve: " + err.Error())
 		} else {
 			funding.consumed -= delta
@@ -281,7 +327,7 @@ func (s *BillingSession) reserveToken(delta int) error {
 // shouldTrust 统一信任额度检查，适用于钱包和订阅。
 func (s *BillingSession) shouldTrust(c *gin.Context) bool {
 	// 异步任务（ForcePreConsume=true）必须预扣全额，不允许信任旁路
-	if s.relayInfo.ForcePreConsume {
+	if s.relayInfo.ForcePreConsume || s.relayInfo.AgentPrice != nil || s.relayInfo.AgentWallet {
 		return false
 	}
 
@@ -345,10 +391,20 @@ func NewBillingSession(c *gin.Context, relayInfo *relaycommon.RelayInfo, preCons
 	}
 
 	pref := common.NormalizeBillingPreference(relayInfo.UserSetting.BillingPreference)
+	if relayInfo.AgentPrice != nil {
+		session := &BillingSession{relayInfo: relayInfo, funding: &agentCustomerFunding{info: relayInfo, agentID: relayInfo.AgentPrice.AgentID}}
+		if err := session.preConsume(c, preConsumedQuota); err != nil {
+			return nil, err
+		}
+		return session, nil
+	}
+	if relayInfo.AgentWallet {
+		pref = "wallet_only"
+	}
 
 	// 钱包路径需要先检查用户额度
 	tryWallet := func() (*BillingSession, *types.NewAPIError) {
-		userQuota, err := model.GetUserQuota(relayInfo.UserId, false)
+		userQuota, err := model.GetUserQuota(relayInfo.UserId, relayInfo.AgentWallet)
 		if err != nil {
 			return nil, types.NewError(err, types.ErrorCodeQueryDataError, types.ErrOptionWithSkipRetry())
 		}
@@ -368,7 +424,7 @@ func NewBillingSession(c *gin.Context, relayInfo *relaycommon.RelayInfo, preCons
 
 		session := &BillingSession{
 			relayInfo: relayInfo,
-			funding:   &WalletFunding{userId: relayInfo.UserId},
+			funding:   &WalletFunding{userId: relayInfo.UserId, agent: relayInfo.AgentWallet},
 		}
 		if apiErr := session.preConsume(c, preConsumedQuota); apiErr != nil {
 			return nil, apiErr

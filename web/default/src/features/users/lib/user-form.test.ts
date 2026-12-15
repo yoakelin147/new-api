@@ -16,8 +16,10 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { BriefcaseBusiness, Building2 } from 'lucide-react'
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
+import { getUserRoleOptions, USER_ROLE, USER_ROLES } from '../constants'
 import {
   transformFormDataToPayload,
   transformUserToFormDefaults,
@@ -25,6 +27,20 @@ import {
   userFormSchema,
   type UserFormValues,
 } from './user-form.ts'
+
+test('role filters and rows distinguish resellers from sales', () => {
+  const options = getUserRoleOptions((key) => key)
+  for (const [role, icon] of [
+    [USER_ROLE.AGENT, Building2],
+    [USER_ROLE.SALES, BriefcaseBusiness],
+  ] as const) {
+    assert.equal(USER_ROLES[role].icon, icon)
+    assert.equal(
+      options.find((option) => option.value === String(role))?.icon,
+      icon
+    )
+  }
+})
 
 describe('user creation email', () => {
   test('validates and includes an optional email only when creating a user', () => {
@@ -43,6 +59,8 @@ describe('user creation email', () => {
       'customer@example.com'
     )
     assert.equal(transformFormDataToPayload(parsed, 10).email, undefined)
+    assert.equal(transformFormDataToPayload(parsed).password, values.password)
+    assert.ok(!('password' in transformFormDataToPayload(parsed, 10)))
     assert.equal(
       userFormSchema.safeParse({ ...values, email: 'not-an-email' }).success,
       false
@@ -82,9 +100,32 @@ test('customer sales selection supports create, edit, clear and role changes', (
     sales_user_ids: [2],
   }
   assert.deepEqual(transformUserToFormDefaults(customer).sales_user_ids, [2])
+  const inherited = transformUserToFormDefaults({
+    ...customer,
+    agent_id: 5,
+    inherited_sales_user_ids: [1, 3],
+  })
+  assert.deepEqual(
+    transformFormDataToPayload(inherited, customer.id).sales_user_ids,
+    [2]
+  )
   assert.deepEqual(
     transformUserToFormDefaults({ ...customer, sales_user_ids: undefined })
       .sales_user_ids,
     []
   )
+})
+
+test('reseller creation and editing preserve the platform group and sales assignments', () => {
+  const form = {
+    ...USER_FORM_DEFAULT_VALUES,
+    role: 6,
+    group: 'codex',
+    sales_user_ids: [2],
+  }
+  for (const id of [undefined, 10]) {
+    const payload = transformFormDataToPayload(form, id)
+    assert.equal(payload.group, 'codex')
+    assert.deepEqual(payload.sales_user_ids, [2])
+  }
 })

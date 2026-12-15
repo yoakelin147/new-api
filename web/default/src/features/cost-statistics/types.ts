@@ -26,7 +26,12 @@ export type CostStatisticsPeriod =
   | 'custom'
 export type CostStatisticsType = 'all' | 'consume' | 'refund'
 export type CostStatisticsGranularity = 'day' | 'month'
-export type CostStatisticsSubject = 'self' | 'managed' | `customer:${number}`
+export type CostStatisticsSubject =
+  | 'all'
+  | 'self'
+  | 'managed'
+  | 'reconciliation'
+  | `customer:${string}`
 
 export interface CostStatisticsFilters {
   period: CostStatisticsPeriod
@@ -37,11 +42,14 @@ export interface CostStatisticsFilters {
   group?: string
   username?: string
   channel?: string
+  agent_id?: string
   start_timestamp?: number
   end_timestamp?: number
 }
 
 export interface CostStatisticsRow {
+  original_quota?: number
+  original_estimated?: boolean
   date: string
   type: number
   token_id: number
@@ -59,6 +67,11 @@ export interface CostStatisticsRow {
   request_count: number
   quota: number
   group_ratio: number
+  agent_id?: number
+  agent_cost_ratio?: number
+  agent_cost_quota?: number
+  agent_pending?: boolean
+  agent_own?: boolean
   model_ratio: number
   completion_ratio: number
   cache_tokens: number
@@ -85,6 +98,10 @@ export interface CostStatisticsRow {
 }
 
 export interface CostStatisticsSummary {
+  original_quota?: number
+  original_estimated?: boolean
+  agent_own_quota?: number
+  agent_cost_quota?: number
   quota: number
   request_count: number
   prompt_tokens: number

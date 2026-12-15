@@ -12,6 +12,7 @@ import (
 	"github.com/QuantumNous/new-api/dto"
 	"github.com/QuantumNous/new-api/logger"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
+	"github.com/QuantumNous/new-api/setting/ratio_setting"
 
 	"github.com/bytedance/gopkg/util/gopool"
 	"gorm.io/gorm"
@@ -28,6 +29,12 @@ type User struct {
 	Password                string         `json:"password" gorm:"not null;" validate:"min=8,max=20"`
 	OriginalPassword        string         `json:"original_password" gorm:"-:all"` // this field is only for Password change verification, don't save it to database!
 	DisplayName             string         `json:"display_name" gorm:"index" validate:"max=20"`
+	AgentId                 int            `json:"agent_id,omitempty" gorm:"type:int;not null;default:0;index"`
+	AgentPricing            string         `json:"-" gorm:"type:text"`
+	AgentCustomerGroup      string         `json:"-" gorm:"type:varchar(32);not null;default:''"`
+	AgentCustomerRemark     string         `json:"-" gorm:"type:varchar(255)"`
+	AgentUserGroups         string         `json:"-" gorm:"type:text"`
+	AgentHeldQuota          int            `json:"-" gorm:"type:int;not null;default:0"`
 	Role                    int            `json:"role" gorm:"type:int;default:1"`   // admin, common
 	Status                  int            `json:"status" gorm:"type:int;default:1"` // enabled, disabled
 	Email                   string         `json:"email" gorm:"index" validate:"max=50"`
@@ -60,6 +67,8 @@ type User struct {
 func (user *User) ToBaseUser() *UserBase {
 	cache := &UserBase{
 		Id:                      user.Id,
+		Role:                    user.Role,
+		AgentId:                 user.AgentId,
 		Group:                   user.Group,
 		GroupChannelPreferences: user.GroupChannelPreferences,
 		Quota:                   user.Quota,
@@ -244,7 +253,7 @@ func GetAllUsers(pageInfo *common.PageInfo) (users []*User, total int64, err err
 	return users, total, nil
 }
 
-func SearchUsers(keyword string, group string, role *int, status *int, startIdx int, num int) ([]*User, int64, error) {
+func SearchUsers(keyword string, group string, role *int, status *int, agentID int, startIdx int, num int) ([]*User, int64, error) {
 	var users []*User
 	var total int64
 	var err error
@@ -276,6 +285,9 @@ func SearchUsers(keyword string, group string, role *int, status *int, startIdx 
 	}
 
 	query = query.Where("("+likeCondition+")", likeArgs...)
+	if agentID > 0 {
+		query = query.Where("agent_id = ?", agentID)
+	}
 	if group != "" {
 		query = query.Where(commonGroupCol+" = ?", group)
 	}
@@ -478,7 +490,7 @@ func (user *User) Insert(inviterId int) error {
 		}
 	}
 
-	if common.QuotaForNewUser > 0 {
+	if user.Role != common.RoleAgentUser && user.AgentId == 0 && common.QuotaForNewUser > 0 {
 		RecordLog(user.Id, LogTypeSystem, fmt.Sprintf("新用户注册赠送 %s", logger.LogQuota(common.QuotaForNewUser)))
 	}
 	if inviterId != 0 && operation_setting.IsPaymentComplianceConfirmed() {
@@ -507,6 +519,9 @@ func (user *User) InsertWithTx(tx *gorm.DB, inviterId int) error {
 		}
 	}
 	user.Quota = common.QuotaForNewUser
+	if user.Role == common.RoleAgentUser {
+		user.Quota = 0
+	}
 	user.AffCode = common.GetRandomString(4)
 
 	// 初始化用户设置
@@ -539,7 +554,7 @@ func (user *User) FinalizeOAuthUserCreation(inviterId int) {
 		}
 	}
 
-	if common.QuotaForNewUser > 0 {
+	if user.Role != common.RoleAgentUser && user.AgentId == 0 && common.QuotaForNewUser > 0 {
 		RecordLog(user.Id, LogTypeSystem, fmt.Sprintf("新用户注册赠送 %s", logger.LogQuota(common.QuotaForNewUser)))
 	}
 	if inviterId != 0 && operation_setting.IsPaymentComplianceConfirmed() {
@@ -568,6 +583,13 @@ func (user *User) Update(updatePassword bool) error {
 	}
 	if err = DB.Model(user).Omit(
 		"access_token",
+		"role",
+		"agent_id",
+		"agent_pricing",
+		"agent_customer_group",
+		"agent_customer_remark",
+		"agent_user_groups",
+		"agent_held_quota",
 		"quota",
 		"used_quota",
 		"request_count",
@@ -586,6 +608,13 @@ func (user *User) Update(updatePassword bool) error {
 // involving that user in the same transaction.
 func (user *User) UpdateRole(role int) error {
 	err := DB.Transaction(func(tx *gorm.DB) error {
+		var current User
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&current, user.Id).Error; err != nil {
+			return err
+		}
+		if current.AgentId > 0 || current.Role == common.RoleAgentUser || role == common.RoleAgentUser {
+			return ErrAgentAccess
+		}
 		if err := DeleteManagedUserRelations(tx, user.Id); err != nil {
 			return err
 		}
@@ -630,6 +659,34 @@ func (user *User) EditWithSales(updatePassword bool, salesUserIds *[]int, create
 			updates["password"] = newUser.Password
 		}
 
+		if (currentUser.AgentId > 0 || currentUser.Role == common.RoleAgentUser || newUser.Role == common.RoleAgentUser) && currentUser.Role != newUser.Role {
+			return ErrAgentAccess
+		}
+		if currentUser.Role == common.RoleAgentUser {
+			if newUser.Group == "" {
+				updates["group"] = currentUser.Group
+			} else if newUser.Group != currentUser.Group {
+				rate, ok := ratio_setting.GetGroupRatioCopy()[newUser.Group]
+				if !ok || newUser.Group == "auto" || len(newUser.Group) > 64 || !validAgentRatio(rate) {
+					return ErrAgentPricing
+				}
+				policies, err := decodeAgentMap[AgentGroupPolicy](currentUser.AgentPricing)
+				if err != nil {
+					return err
+				}
+				if policies == nil {
+					policies = make(map[string]AgentGroupPolicy)
+				}
+				if _, ok := policies[newUser.Group]; !ok {
+					policies[newUser.Group] = AgentGroupPolicy{Cost: rate}
+					pricing, err := common.Marshal(policies)
+					if err != nil {
+						return err
+					}
+					updates["agent_pricing"] = string(pricing)
+				}
+			}
+		}
 		if currentUser.Role != newUser.Role {
 			if err := DeleteManagedUserRelations(tx, newUser.Id); err != nil {
 				return err
@@ -690,6 +747,9 @@ func (user *User) Delete() error {
 		return errors.New("id 为空！")
 	}
 	if err := DB.Transaction(func(tx *gorm.DB) error {
+		if err := guardAgentDeletion(tx, user.Id); err != nil {
+			return err
+		}
 		if err := DeleteManagedUserRelations(tx, user.Id); err != nil {
 			return err
 		}
@@ -706,8 +766,12 @@ func (user *User) HardDelete() error {
 	if user.Id == 0 {
 		return errors.New("id 为空！")
 	}
-	err := DB.Unscoped().Delete(user).Error
-	return err
+	return DB.Transaction(func(tx *gorm.DB) error {
+		if err := guardAgentDeletion(tx, user.Id); err != nil {
+			return err
+		}
+		return tx.Unscoped().Delete(user).Error
+	})
 }
 
 // ValidateAndFill check password & user status

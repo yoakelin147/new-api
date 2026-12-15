@@ -157,14 +157,14 @@ export function buildQueryParams(
   filters?: {
     time_granularity?: TimeGranularity
     username?: string
-    user_id?: number
+    user_id?: number | string
   }
 ): {
   start_timestamp: number
   end_timestamp: number
   default_time: string
   username?: string
-  user_id?: number
+  user_id?: number | string
 } {
   return {
     ...timeRange,

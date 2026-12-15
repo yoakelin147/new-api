@@ -1,9 +1,11 @@
 package service
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/QuantumNous/new-api/logger"
+	"github.com/QuantumNous/new-api/model"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/types"
 	"github.com/gin-gonic/gin"
@@ -32,6 +34,25 @@ func PreConsumeBilling(c *gin.Context, preConsumedQuota int, relayInfo *relaycom
 // SettleBilling 执行计费结算。如果 RelayInfo 上有 BillingSession 则通过 session 结算，
 // 否则回退到旧的 PostConsumeQuota 路径（兼容按次计费等场景）。
 func SettleBilling(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, actualQuota int) error {
+	if relayInfo.AgentPrice != nil || (relayInfo.AgentWallet && relayInfo.Billing != nil) {
+		session, ok := relayInfo.Billing.(*BillingSession)
+		if !ok {
+			return model.ErrAgentQuotaUnavailable
+		}
+		err := session.Settle(actualQuota)
+		if err != nil && relayInfo.AgentSettlement == nil && relayInfo.AgentOwnCharge == nil {
+			// If actual output exceeds the wallet, collect no more than the reserved amount.
+			if errors.Is(err, model.ErrAgentQuotaUnavailable) {
+				reserved := min(actualQuota, session.GetPreConsumedQuota())
+				if retryErr := session.Settle(reserved); relayInfo.AgentSettlement != nil || relayInfo.AgentOwnCharge != nil {
+					logger.LogWarn(ctx, fmt.Sprintf("agent settlement capped: user=%d, actual=%d, collected=%d", relayInfo.UserId, actualQuota, reserved))
+					return retryErr
+				}
+			}
+			session.Refund(ctx)
+		}
+		return err
+	}
 	if relayInfo.Billing != nil {
 		preConsumed := relayInfo.Billing.GetPreConsumedQuota()
 		delta := actualQuota - preConsumed

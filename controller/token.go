@@ -335,16 +335,24 @@ func UpdateToken(c *gin.Context) {
 }
 
 func prepareTokenGroupChain(c *gin.Context, token *tokenGroupRequest) error {
-	if len(token.GroupChain) == 0 {
-		token.Token.GroupChain = ""
-		return nil
-	}
 	user, err := model.GetUserCache(c.GetInt("id"))
 	if err != nil {
 		return err
 	}
-	if err := service.ValidateTokenGroupChain(user.Group, token.Group, token.GroupChain); err != nil {
+	if user.AgentId > 0 {
+		prices, defaultGroup, err := model.LoadAgentCustomerPrices(user.Id, user.AgentId)
+		if err != nil {
+			return err
+		}
+		if err := service.ValidateAgentTokenGroups(prices, defaultGroup, token.Group, token.GroupChain); err != nil {
+			return err
+		}
+	} else if err := service.ValidateTokenGroupChain(user.Group, token.Group, token.GroupChain); err != nil {
 		return err
+	}
+	if len(token.GroupChain) == 0 {
+		token.Token.GroupChain = ""
+		return nil
 	}
 	encoded, err := common.Marshal(token.GroupChain)
 	token.Token.GroupChain = string(encoded)

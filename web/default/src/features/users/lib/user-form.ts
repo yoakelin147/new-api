@@ -18,7 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { z } from 'zod'
 import { quotaUnitsToDollars } from '@/lib/format'
-import { DEFAULT_GROUP } from '../constants'
+import { DEFAULT_GROUP, USER_ROLE } from '../constants'
 import { type UserFormData, type User } from '../types'
 
 // ============================================================================
@@ -76,16 +76,20 @@ export function transformFormDataToPayload(
   const payload: UserFormData & { id?: number } = {
     username: data.username,
     display_name: data.display_name || data.username,
-    password: data.password || undefined,
   }
-  if ((data.role ?? 1) === 1) {
+  if (
+    (data.role ?? USER_ROLE.USER) === USER_ROLE.USER ||
+    data.role === USER_ROLE.AGENT
+  ) {
     payload.sales_user_ids = data.sales_user_ids ?? []
   }
 
   // For create: only send required fields
   if (userId === undefined) {
+    payload.password = data.password || undefined
     payload.role = data.role || 1 // Default to common user
     payload.email = data.email || undefined
+    if (data.role === USER_ROLE.AGENT) payload.group = data.group
   } else {
     // For update: quota is adjusted atomically via /api/user/manage, not sent here
     payload.role = data.role

@@ -3,6 +3,7 @@ package router
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/QuantumNous/new-api/common"
@@ -187,4 +188,141 @@ func TestCostStatisticsTokenRejectsBadRangesAndDeletedUser(t *testing.T) {
 	require.NoError(t, model.DB.Delete(&model.User{}, 2).Error)
 	w := costStatisticsRequest(engine, "/api/cost_statistics/token"+costStatisticsRange, "personal-b", "", "127.0.0.1")
 	require.Equal(t, http.StatusUnauthorized, w.Code)
+}
+
+func TestAgentBillsAPISeparatesCustomerScopeAndCost(t *testing.T) {
+	engine := costStatisticsTestRouter(t)
+	users := []model.User{
+		{Id: 4, Username: "reseller", AffCode: "a004", Role: common.RoleAgentUser, AccessToken: common.GetPointer("personal-reseller")},
+		{Id: 5, Username: "agent-customer", AffCode: "a005", AgentId: 4, AccessToken: common.GetPointer("personal-buyer")},
+	}
+	require.NoError(t, model.DB.Create(&users).Error)
+	for _, row := range []model.Log{
+		{UserId: 4, Username: "reseller", CreatedAt: 150, Type: model.LogTypeConsume, Quota: 20, Other: `{"group_ratio":0.8}`},
+		{UserId: 5, Username: "agent-customer", CreatedAt: 150, Type: model.LogTypeConsume, Quota: 100, Other: `{"group_ratio":1,"token_audit":{"masked_key":"masked-tail"},"agent_billing":{"agent_id":4,"cost_ratio":0.6,"customer_ratio":1,"cost_quota":60,"original_quota":99}}`},
+	} {
+		require.NoError(t, model.LOG_DB.Create(&row).Error)
+	}
+	request := func(route, token, header string) *httptest.ResponseRecorder {
+		return costStatisticsRequest(engine, route, token, header, "127.0.0.1")
+	}
+	bills := request("/api/cost_statistics/managed"+costStatisticsRange+"&user_id=5&export=true", "personal-reseller", "4")
+	require.Equal(t, http.StatusOK, bills.Code)
+	require.Contains(t, bills.Body.String(), `"quota":100`)
+	require.Contains(t, bills.Body.String(), `"original_quota":99`)
+	require.NotContains(t, bills.Body.String(), "agent_cost_ratio")
+	require.NotContains(t, bills.Body.String(), "masked-tail")
+	foreign := request("/api/cost_statistics/managed"+costStatisticsRange+"&user_id=2", "personal-reseller", "4")
+	require.Equal(t, http.StatusForbidden, foreign.Code)
+	internal := request("/api/agents/reconciliation"+costStatisticsRange, "personal-reseller", "4")
+	require.Contains(t, internal.Body.String(), `"agent_cost_quota":60`)
+	require.Contains(t, internal.Body.String(), `"agent_own_quota":20`)
+	require.NotContains(t, internal.Body.String(), "customer-b")
+	admin := request("/api/cost_statistics/"+costStatisticsRange+"&agent_id=4", "personal-a", "1")
+	require.Contains(t, admin.Body.String(), `"agent_cost_ratio":0.6`)
+	require.Contains(t, admin.Body.String(), `"agent_own_quota":20`)
+	buyer := request("/api/agents/reconciliation"+costStatisticsRange, "personal-buyer", "5")
+	require.NotContains(t, buyer.Body.String(), "agent_cost_ratio")
+	require.Contains(t, buyer.Body.String(), `"success":false`)
+}
+
+func TestAgentCreditLedgerAPIScope(t *testing.T) {
+	engine := costStatisticsTestRouter(t)
+	require.NoError(t, model.DB.AutoMigrate(&model.AgentQuotaTransfer{}))
+	users := []model.User{
+		{Id: 4, Username: "reseller-ledger", AffCode: "l004", Role: common.RoleAgentUser, AccessToken: common.GetPointer("personal-ledger")},
+		{Id: 5, Username: "reseller-other", AffCode: "l005", Role: common.RoleAgentUser},
+	}
+	require.NoError(t, model.DB.Create(&users).Error)
+	require.NoError(t, model.UpdateAgentWallet(4, 1, 5000, "add"))
+	require.NoError(t, model.UpdateAgentWallet(5, 1, 7777, "add"))
+	own := costStatisticsRequest(engine, "/api/agents/transfers?agent_id=5&kind=platform", "personal-ledger", "4", "127.0.0.1")
+	require.Contains(t, own.Body.String(), `"net_quota":5000`)
+	require.NotContains(t, own.Body.String(), "reseller-other")
+	admin := costStatisticsRequest(engine, "/api/admin/agents/transfers?agent_id=5", "personal-a", "1", "127.0.0.1")
+	require.Contains(t, admin.Body.String(), `"net_quota":7777`)
+	foreign := costStatisticsRequest(engine, "/api/admin/agents/transfers?agent_id=5", "personal-ledger", "4", "127.0.0.1")
+	require.NotContains(t, foreign.Body.String(), "7777")
+}
+
+func TestAgentSalesInheritedLogsAndCostStatistics(t *testing.T) {
+	engine := costStatisticsTestRouter(t)
+	require.NoError(t, model.DB.AutoMigrate(&model.ManagedUserRelation{}))
+	require.NoError(t, model.DB.Create(&[]model.User{
+		{Id: 4, Username: "reseller-parent", DisplayName: "Reseller", AffCode: "a004", Role: common.RoleAgentUser},
+		{Id: 5, Username: "reseller-buyer", AffCode: "a005", AgentId: 4},
+		{Id: 6, Username: "sales", AffCode: "a006", Role: common.RoleSalesUser, AccessToken: common.GetPointer("sales-key")},
+	}).Error)
+	require.NoError(t, model.AssignManagedCustomers(6, []int{4}, 1))
+	require.NoError(t, model.LOG_DB.Create(&model.Log{UserId: 4, Username: "reseller-parent", Type: model.LogTypeConsume, Quota: 29, CreatedAt: 150, Ip: "192.0.2.18", ChannelId: 30, Other: `{"admin_info":{"key":"private-route"},"token_audit":{"token":"private-token"},"agent_billing":{"cost_ratio":0.3}}`}).Error)
+	require.NoError(t, model.LOG_DB.Create(&model.Log{UserId: 5, Username: "reseller-buyer", Type: model.LogTypeConsume, Quota: 71, CreatedAt: 150, Other: `{"agent_billing":{"agent_id":4,"cost_ratio":0.3,"customer_ratio":0.5,"cost_quota":42}}`}).Error)
+	request := func(path string) *httptest.ResponseRecorder {
+		return costStatisticsRequest(engine, path, "sales-key", "6", "127.0.0.1")
+	}
+	options := request("/api/user/managed")
+	require.Contains(t, options.Body.String(), `"agent_name":"Reseller"`)
+	require.NotContains(t, options.Body.String(), "reseller-parent")
+	logOptions := request("/api/user/managed?scope=logs")
+	require.Contains(t, logOptions.Body.String(), `"username":"reseller-parent"`)
+	require.Contains(t, logOptions.Body.String(), `"role":6`)
+	require.Contains(t, logOptions.Body.String(), `"agent_name":"Reseller"`)
+	for _, path := range []string{"/api/log/managed?user_id=4", "/api/log/managed/stat?user_id=4"} {
+		rsp := request(path)
+		require.Equal(t, http.StatusOK, rsp.Code)
+		require.Contains(t, rsp.Body.String(), `"quota":29`)
+		for _, hidden := range []string{"reseller-buyer", "private-route", "private-token", "192.0.2.18", "cost_ratio"} {
+			require.NotContains(t, rsp.Body.String(), hidden)
+		}
+	}
+	require.Contains(t, request("/api/log/managed").Body.String(), `"total":2`)
+	require.Contains(t, request("/api/log/managed/stat").Body.String(), `"quota":100`)
+	for _, path := range []string{"/api/cost_statistics/managed?user_id=4&scope=logs", "/api/data/managed?user_id=4&scope=logs"} {
+		require.Equal(t, http.StatusForbidden, request(path).Code)
+	}
+	for _, path := range []string{"/api/log/managed?user_id=5", "/api/log/managed/stat?user_id=5", "/api/cost_statistics/managed" + costStatisticsRange + "&user_id=5&export=true"} {
+		rsp := request(path)
+		require.Equal(t, http.StatusOK, rsp.Code)
+		require.Contains(t, rsp.Body.String(), `"quota":71`)
+		require.NotContains(t, rsp.Body.String(), `"cost_ratio"`)
+	}
+	require.Equal(t, http.StatusForbidden, request("/api/log/managed?user_id=2").Code)
+	admin := func(path string) *httptest.ResponseRecorder {
+		return costStatisticsRequest(engine, path, "personal-a", "1", "127.0.0.1")
+	}
+	require.Contains(t, admin("/api/log/agent-customers").Body.String(), `"agent_name":"Reseller"`)
+	for _, path := range []string{"/api/log/?user_id=5", "/api/log/export?user_id=5", "/api/log/stat?user_id=5", "/api/cost_statistics/" + costStatisticsRange + "&user_id=5"} {
+		rsp := admin(path)
+		require.Contains(t, rsp.Body.String(), `"quota":71`)
+		require.NotContains(t, rsp.Body.String(), "customer-b")
+	}
+	require.NoError(t, model.RemoveManagedCustomer(6, 4))
+	require.Equal(t, http.StatusForbidden, request("/api/log/managed?user_id=5").Code)
+	require.NoError(t, model.AssignManagedCustomers(6, []int{5}, 1))
+	require.NotContains(t, request("/api/user/managed?scope=logs").Body.String(), "reseller-parent")
+	require.Equal(t, http.StatusForbidden, request("/api/log/managed?user_id=4").Code)
+	require.Equal(t, http.StatusForbidden, request("/api/log/managed/stat?user_id=4").Code)
+	require.Contains(t, request("/api/log/managed/stat").Body.String(), `"quota":71`)
+}
+
+func TestAgentBatchGroupAPIUsesAuthenticatedResellerAndWritesAudit(t *testing.T) {
+	engine := costStatisticsTestRouter(t)
+	agent := model.User{Id: 10, Username: "batch-agent", AffCode: "batch-agent", Role: common.RoleAgentUser, Status: common.UserStatusEnabled, AccessToken: common.GetPointer("batch-agent-token"), AgentUserGroups: `{"vip":{"name":"VIP"}}`}
+	require.NoError(t, model.DB.Create(&agent).Error)
+	require.NoError(t, model.DB.Model(&model.User{}).Where("id = ?", 2).Update("agent_id", agent.Id).Error)
+	send := func(token, userID string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, "/api/agents/customers/batch-group", strings.NewReader(`{"customer_ids":[2],"user_group":"vip"}`))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("New-Api-User", userID)
+		w := httptest.NewRecorder()
+		engine.ServeHTTP(w, req)
+		return w
+	}
+	require.NotContains(t, send("personal-b", "2").Body.String(), `"success":true`)
+	w := send("batch-agent-token", "10")
+	require.Equal(t, http.StatusOK, w.Code)
+	require.JSONEq(t, `{"success":true,"message":"","data":{"changed":1}}`, w.Body.String())
+	var log model.Log
+	require.NoError(t, model.LOG_DB.Where("user_id = ? AND type = ?", agent.Id, model.LogTypeManage).First(&log).Error)
+	require.Contains(t, log.Other, `"action":"agent.customers_group_changed"`)
 }

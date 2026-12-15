@@ -10,6 +10,8 @@ import (
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/model"
+	"github.com/QuantumNous/new-api/setting"
+	"github.com/QuantumNous/new-api/setting/ratio_setting"
 
 	"github.com/gin-gonic/gin"
 	"github.com/glebarez/sqlite"
@@ -364,4 +366,59 @@ func TestAdminCanSwitchCommonUserToSalesButCannotPromoteToAdmin(t *testing.T) {
 	require.Contains(t, promoteToAdmin.Body.String(), `"success":false`)
 	require.NoError(t, model.DB.First(&savedCustomer, 10).Error)
 	require.Equal(t, common.RoleSalesUser, savedCustomer.Role)
+}
+
+func TestCreateUserSnapshotsDefaultAgentPricing(t *testing.T) {
+	withManagedLogControllerDatabase(t)
+	oldRates, oldGroups := ratio_setting.GroupRatio2JSONString(), setting.UserUsableGroups2JSONString()
+	t.Cleanup(func() {
+		require.NoError(t, ratio_setting.UpdateGroupRatioByJSONString(oldRates))
+		require.NoError(t, setting.UpdateUserUsableGroupsByJSONString(oldGroups))
+	})
+	require.NoError(t, ratio_setting.UpdateGroupRatioByJSONString(`{"default":0.3,"codex":0.5,"internal":0.1,"auto":1}`))
+	require.NoError(t, setting.UpdateUserUsableGroupsByJSONString(`{"default":"Default","codex":"Codex","auto":"Auto","removed":"Removed"}`))
+
+	created := performCreateUserControllerRequest(t, fmt.Sprintf(`{"username":"new-agent","password":"password123","group":"codex","role":%d}`, common.RoleAgentUser))
+	require.Equal(t, http.StatusOK, created.Code)
+	require.Contains(t, created.Body.String(), `"success":true`)
+	var agent model.User
+	require.NoError(t, model.DB.Where("username = ?", "new-agent").First(&agent).Error)
+	require.Zero(t, agent.Quota)
+	require.Equal(t, "codex", agent.Group)
+	expected := map[string]model.AgentGroupPolicy{"default": {Cost: .3}, "codex": {Cost: .5}}
+	policies, err := model.AgentGroupPolicies(agent.Id)
+	require.NoError(t, err)
+	require.Equal(t, expected, policies)
+	buyer, err := model.CreateAgentCustomer(agent.Id, "new-buyer", "password123", "", "")
+	require.NoError(t, err)
+	require.NotZero(t, buyer.Id)
+	require.Equal(t, "codex", buyer.Group)
+
+	require.NoError(t, ratio_setting.UpdateGroupRatioByJSONString(`{"default":0.8,"codex":0.5}`))
+	policies, err = model.AgentGroupPolicies(agent.Id)
+	require.NoError(t, err)
+	require.Equal(t, expected, policies)
+}
+
+func TestAgentCustomerAuditUsesSpecificOperation(t *testing.T) {
+	withManagedLogControllerDatabase(t)
+	agent := model.User{Username: "audit-agent", AffCode: "audit-agent", Role: common.RoleAgentUser, Group: "default", AgentPricing: `{"default":{"cost":0.3}}`}
+	require.NoError(t, model.DB.Create(&agent).Error)
+	customer, err := model.CreateAgentCustomer(agent.Id, "audit-customer", "password123", "", "")
+	require.NoError(t, err)
+	for _, test := range []struct{ body, action, content string }{
+		{`{"status":1}`, "agent.customer_updated", "Updated reseller customer information"},
+		{`{"user_group":""}`, "agent.customer_group_changed", "Changed the customer’s user group"},
+		{`{"group_ratios":{"default":0.4}}`, "agent.customer_pricing_updated", "Updated reseller customer pricing"},
+	} {
+		c, _ := gin.CreateTestContext(httptest.NewRecorder())
+		c.Request = httptest.NewRequest(http.MethodPatch, "/api/agents/customers/", strings.NewReader(test.body))
+		c.Params = gin.Params{{Key: "id", Value: fmt.Sprint(customer.Id)}}
+		c.Set("id", agent.Id)
+		AgentUpdateCustomer(c)
+		var log model.Log
+		require.NoError(t, model.LOG_DB.Where("user_id = ?", customer.Id).Order("id DESC").First(&log).Error)
+		require.Contains(t, log.Other, `"action":"`+test.action+`"`)
+		require.Equal(t, test.content, log.Content)
+	}
 }

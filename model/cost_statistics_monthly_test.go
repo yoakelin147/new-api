@@ -42,7 +42,7 @@ func verifyMonthlyCostRows(t *testing.T, rows []*CostStatisticsRow, total int, s
 	t.Helper()
 	require.Equal(t, 6, total)
 	require.Len(t, rows, 6)
-	require.Equal(t, CostStatisticsSummary{Quota: 690, RequestCount: 7, PromptTokens: 70, CompletionTokens: 35, TotalTokens: 105}, summary)
+	require.Equal(t, CostStatisticsSummary{OriginalQuota: 1040, OriginalEstimated: true, Quota: 690, RequestCount: 7, PromptTokens: 70, CompletionTokens: 35, TotalTokens: 105}, summary)
 	var old, renamedHalf, renamedFull, changedPrice, refund, nextMonth *CostStatisticsRow
 	for _, row := range rows {
 		require.Equal(t, "customer", row.Username)

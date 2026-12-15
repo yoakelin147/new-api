@@ -1,0 +1,92 @@
+# 本地代理商测试：docker compose -f docker-compose.agent.yml up -d --build
+# 使用独立项目、镜像、网络和数据卷；不要给此文件指定默认项目的 -p。
+name: new-api-agent
+
+services:
+  new-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      extra_hosts:
+        - host.docker.internal:host-gateway
+    image: new-api-agent:local
+    pull_policy: build
+    extra_hosts:
+      - host.docker.internal:host-gateway
+    restart: unless-stopped
+    command: --log-dir /app/logs
+    ports:
+      - "127.0.0.1:3001:3000"
+    volumes:
+      - app_data:/data
+      - app_logs:/app/logs
+    environment:
+      SQL_DSN: "postgresql://root:${AGENT_POSTGRES_PASSWORD:-agent-local-pg}@postgres:5432/new-api"
+      REDIS_CONN_STRING: "redis://:${AGENT_REDIS_PASSWORD:-agent-local-redis}@redis:6379"
+      CLICKHOUSE_DSN: "clickhouse://newapi:${AGENT_CLICKHOUSE_PASSWORD:-agent-local-ch}@clickhouse:9000/logs"
+      CLICKHOUSE_NODE_ID: "0"
+      TZ: Asia/Shanghai
+      ERROR_LOG_ENABLED: "true"
+      BATCH_UPDATE_ENABLED: "true"
+      NODE_NAME: new-api-agent-node-1
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      clickhouse:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://localhost:3000/api/status | grep -q '\"success\":[[:space:]]*true'"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  postgres:
+    image: postgres:15
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: root
+      POSTGRES_PASSWORD: "${AGENT_POSTGRES_PASSWORD:-agent-local-pg}"
+      POSTGRES_DB: new-api
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  redis:
+    image: redis:latest
+    restart: unless-stopped
+    command: ["redis-server", "--requirepass", "${AGENT_REDIS_PASSWORD:-agent-local-redis}"]
+    volumes:
+      - redis_data:/data
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:25.8
+    restart: unless-stopped
+    environment:
+      CLICKHOUSE_USER: newapi
+      CLICKHOUSE_PASSWORD: "${AGENT_CLICKHOUSE_PASSWORD:-agent-local-ch}"
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
+    volumes:
+      - clickhouse_data:/var/lib/clickhouse
+    ulimits:
+      nofile:
+        soft: 262144
+        hard: 262144
+    healthcheck:
+      test: ["CMD-SHELL", "clickhouse-client --user \"$$CLICKHOUSE_USER\" --password \"$$CLICKHOUSE_PASSWORD\" --query 'SELECT 1'"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 15s
+
+volumes:
+  app_data:
+  app_logs:
+  pg_data:
+  redis_data:
+  clickhouse_data:

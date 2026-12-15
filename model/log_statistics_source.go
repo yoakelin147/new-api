@@ -15,12 +15,13 @@ func validateLogTextPatterns(values ...string) error {
 
 func costLogFilter(query CostStatisticsQuery) logFilter {
 	f := logFilter{Types: []int{LogTypeConsume, LogTypeRefund}, Start: query.StartTimestamp, End: query.EndTimestamp, TokenName: query.TokenName, ModelName: query.ModelName, Group: query.Group}
-	if query.LogType != LogTypeUnknown {
+	if query.LogType != LogTypeUnknown && query.AgentID == 0 {
 		f.Types = []int{query.LogType}
 	}
 	if query.IsAdmin {
 		f.Username = query.Username
 		f.ChannelID = query.ChannelId
+		f.UserIDs = query.UserIds
 	} else if query.UserIds != nil {
 		f.UserIDs = query.UserIds
 	} else {

@@ -12,7 +12,7 @@ import (
 )
 
 // ManagedUserRelation records the customers whose read-only data scope is
-// assigned to a sales user. A customer can be assigned to multiple sales users.
+// assigned to a sales user, directly or through a reseller.
 type ManagedUserRelation struct {
 	Id             int   `json:"id" gorm:"primaryKey"`
 	ManagerUserId  int   `json:"manager_user_id" gorm:"not null;index;uniqueIndex:idx_manager_customer"`
@@ -35,6 +35,8 @@ type ManagedCustomerSummary struct {
 	Username    string `json:"username"`
 	DisplayName string `json:"display_name"`
 	Status      int    `json:"status"`
+	AgentName   string `json:"agent_name,omitempty"`
+	Role        int    `json:"role,omitempty"`
 }
 
 func ListSalesUsers(keyword string, startIdx int, num int) ([]SalesUserSummary, int64, error) {
@@ -67,35 +69,71 @@ func ListSalesUsers(keyword string, startIdx int, num int) ([]SalesUserSummary, 
 func ListManagedCustomers(managerUserId int) ([]ManagedCustomerSummary, error) {
 	var customers []ManagedCustomerSummary
 	err := managedCustomersQuery(managerUserId).
-		Select("users.id, users.username, users.display_name, users.status").
-		Order("users.id DESC").
-		Scan(&customers).Error
+		Select("users.id, users.username, users.display_name, users.status, COALESCE(NULLIF(agent.display_name, ''), agent.username, '') AS agent_name").
+		Order("users.id DESC").Scan(&customers).Error
 	return customers, err
 }
 
+// Sales log subjects include directly assigned resellers, not the parents of individually assigned customers.
+func ListManagedLogSubjects(managerUserID int) ([]ManagedCustomerSummary, error) {
+	var subjects []ManagedCustomerSummary
+	err := managedLogSubjectsQuery(managerUserID).
+		Select("users.id, users.username, users.display_name, users.status, users.role, COALESCE(NULLIF(agent.display_name, ''), agent.username, '') AS agent_name").
+		Order("users.role DESC, users.id DESC").Scan(&subjects).Error
+	return subjects, err
+}
+
+func ListAgentCustomerSubjects(agentID int) ([]ManagedCustomerSummary, error) {
+	var customers []ManagedCustomerSummary
+	query := managedReportUsers().Where("users.role = ? AND agent.id IS NOT NULL", common.RoleCommonUser)
+	if agentID > 0 {
+		query = query.Where("agent.id = ?", agentID)
+	}
+	err := query.Select("users.id, users.username, users.display_name, users.status, COALESCE(NULLIF(agent.display_name, ''), agent.username, '') AS agent_name").
+		Order("users.id DESC").Scan(&customers).Error
+	return customers, err
+}
+
+func managedReportUsers() *gorm.DB {
+	return DB.Table("users").
+		Joins("LEFT JOIN users AS agent ON users.role = ? AND agent.id = users.agent_id AND agent.role = ? AND agent.deleted_at IS NULL", common.RoleCommonUser, common.RoleAgentUser).
+		Where("users.deleted_at IS NULL")
+}
+
+func managedLogSubjectsQuery(managerUserId int) *gorm.DB {
+	return managedReportUsers().Where("users.role IN ?", []int{common.RoleCommonUser, common.RoleAgentUser}).
+		Where(`EXISTS (SELECT 1 FROM managed_user_relations AS assignment
+		WHERE assignment.manager_user_id = ? AND (assignment.customer_user_id = users.id OR assignment.customer_user_id = agent.id))`, managerUserId)
+}
+
+func managedCustomersQuery(managerUserId int) *gorm.DB {
+	return managedLogSubjectsQuery(managerUserId).Where("users.role = ?", common.RoleCommonUser)
+}
+
+// ManagedLogSubjectIDs uses the same authorization predicate for the picker, log rows and stats.
+func ManagedLogSubjectIDs(managerUserID, requestedID int) ([]int, error) {
+	query := managedLogSubjectsQuery(managerUserID)
+	if requestedID > 0 {
+		query = query.Where("users.id = ?", requestedID)
+	}
+	var ids []int
+	err := query.Pluck("users.id", &ids).Error
+	return ids, err
+}
+
+// The assignment editor lists only direct bindings so unbinding a reseller stays explicit.
 func ListManagedCustomersPage(managerUserId int, startIdx int, num int) ([]ManagedCustomerSummary, int64, error) {
-	baseQuery := managedCustomersQuery(managerUserId)
+	baseQuery := DB.Table("users").
+		Joins("JOIN managed_user_relations ON managed_user_relations.customer_user_id = users.id").
+		Where("managed_user_relations.manager_user_id = ? AND users.deleted_at IS NULL AND users.role IN ?", managerUserId, []int{common.RoleCommonUser, common.RoleAgentUser})
 	var total int64
 	if err := baseQuery.Count(&total).Error; err != nil {
 		return nil, 0, err
 	}
-
 	var customers []ManagedCustomerSummary
-	err := baseQuery.
-		Select("users.id, users.username, users.display_name, users.status").
-		Order("users.id DESC").
-		Limit(num).
-		Offset(startIdx).
-		Scan(&customers).Error
+	err := baseQuery.Select("users.id, users.username, users.display_name, users.status, users.role").
+		Order("users.id DESC").Limit(num).Offset(startIdx).Scan(&customers).Error
 	return customers, total, err
-}
-
-func managedCustomersQuery(managerUserId int) *gorm.DB {
-	return DB.Table("users").
-		Joins("JOIN managed_user_relations ON managed_user_relations.customer_user_id = users.id").
-		Where("managed_user_relations.manager_user_id = ?", managerUserId).
-		Where("users.deleted_at IS NULL").
-		Where("users.role = ?", common.RoleCommonUser)
 }
 
 func SearchAvailableManagedCustomers(managerUserId int, keyword string, startIdx int, num int) ([]ManagedCustomerSummary, int64, error) {
@@ -103,7 +141,7 @@ func SearchAvailableManagedCustomers(managerUserId int, keyword string, startIdx
 		Select("customer_user_id").
 		Where("manager_user_id = ?", managerUserId)
 	baseQuery := DB.Model(&User{}).
-		Where("role = ?", common.RoleCommonUser).
+		Where("role IN ?", []int{common.RoleCommonUser, common.RoleAgentUser}).
 		Where("deleted_at IS NULL").
 		Where("id NOT IN (?)", assignedCustomers)
 	keyword = strings.TrimSpace(keyword)
@@ -119,7 +157,7 @@ func SearchAvailableManagedCustomers(managerUserId int, keyword string, startIdx
 
 	var customers []ManagedCustomerSummary
 	err := baseQuery.
-		Select("id, username, display_name, status").
+		Select("id, username, display_name, status, role").
 		Order("id DESC").
 		Limit(num).
 		Offset(startIdx).
@@ -139,12 +177,12 @@ func AssignManagedCustomers(managerUserId int, customerUserIds []int, createdBy 
 
 		var customerCount int64
 		if err := tx.Model(&User{}).
-			Where("id IN ? AND role = ? AND deleted_at IS NULL", customerUserIds, common.RoleCommonUser).
+			Where("id IN ? AND role IN ? AND deleted_at IS NULL", customerUserIds, []int{common.RoleCommonUser, common.RoleAgentUser}).
 			Count(&customerCount).Error; err != nil {
 			return err
 		}
 		if customerCount != int64(len(customerUserIds)) {
-			return errors.New("客户列表包含不存在或非普通用户账号")
+			return errors.New("只能关联普通客户或代理商账号")
 		}
 
 		var assignedCount int64
@@ -204,17 +242,13 @@ func RemoveManagedCustomers(managerUserId int, customerUserIds []int) error {
 
 func GetManagedCustomerIds(managerUserId int) ([]int, error) {
 	var customerUserIds []int
-	err := DB.Model(&ManagedUserRelation{}).
-		Where("manager_user_id = ?", managerUserId).
-		Pluck("customer_user_id", &customerUserIds).Error
+	err := managedCustomersQuery(managerUserId).Pluck("users.id", &customerUserIds).Error
 	return customerUserIds, err
 }
 
 func CanAccessManagedCustomer(managerUserId int, customerUserId int) (bool, error) {
 	var count int64
-	err := DB.Model(&ManagedUserRelation{}).
-		Where("manager_user_id = ? AND customer_user_id = ?", managerUserId, customerUserId).
-		Count(&count).Error
+	err := managedCustomersQuery(managerUserId).Where("users.id = ?", customerUserId).Count(&count).Error
 	return count > 0, err
 }
 
@@ -234,8 +268,8 @@ func SetCustomerSales(tx *gorm.DB, customerUserId int, salesUserIds []int, creat
 	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id", "role").First(&customer, customerUserId).Error; err != nil {
 		return err
 	}
-	if len(salesUserIds) > 0 && customer.Role != common.RoleCommonUser {
-		return errors.New("只有普通用户可以关联销售")
+	if len(salesUserIds) > 0 && customer.Role != common.RoleCommonUser && customer.Role != common.RoleAgentUser {
+		return errors.New("只有普通用户和代理商可以关联销售")
 	}
 	selected := make(map[int]bool, len(salesUserIds))
 	for _, id := range salesUserIds {

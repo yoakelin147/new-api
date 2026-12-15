@@ -17,6 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { type ColumnDef } from '@tanstack/react-table'
+import { Building2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { formatQuota, formatTimestamp } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -91,6 +92,8 @@ export function useUsersColumns(): ColumnDef<User>[] {
         const username = row.getValue('username') as string
         const displayName = row.original.display_name
         const remark = row.original.remark
+        const { agent_id, agent_username, agent_name } = row.original
+        const owner = agent_name || agent_username
 
         return (
           <div className='flex min-w-[160px] flex-col gap-1'>
@@ -115,6 +118,26 @@ export function useUsersColumns(): ColumnDef<User>[] {
               <LongText className='text-muted-foreground max-w-[180px] text-xs'>
                 {displayName}
               </LongText>
+            )}
+            {!!agent_id && (
+              <span
+                className='text-muted-foreground inline-flex max-w-[196px] items-center gap-1 text-xs'
+                title={[
+                  owner,
+                  agent_username !== owner && agent_username,
+                  `#${agent_id}`,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              >
+                <Building2 className='size-3.5 shrink-0' aria-hidden='true' />
+                <span className='truncate'>
+                  {t('Reseller')}: {owner || `#${agent_id}`}
+                </span>
+                {owner && (
+                  <span className='shrink-0 tabular-nums'>#{agent_id}</span>
+                )}
+              </span>
             )}
           </div>
         )

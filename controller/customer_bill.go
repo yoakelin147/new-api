@@ -38,6 +38,7 @@ type CustomerBillRow struct {
 	GroupRatio            *float64 `json:"group_ratio"`
 	Cost                  float64  `json:"cost"`
 	OriginalCost          float64  `json:"original_cost"`
+	OriginalEstimated     bool     `json:"original_estimated,omitempty"`
 	BillingPhase          string   `json:"billing_phase"`
 	VideoResolution       string   `json:"video_resolution"`
 	VideoHasReference     *bool    `json:"video_has_reference"`
@@ -47,11 +48,13 @@ type CustomerBillRow struct {
 }
 
 type customerBillSummary struct {
-	Cost             float64 `json:"cost"`
-	RequestCount     int     `json:"request_count"`
-	PromptTokens     int     `json:"prompt_tokens"`
-	CompletionTokens int     `json:"completion_tokens"`
-	TotalTokens      int     `json:"total_tokens"`
+	OriginalCost      float64 `json:"original_cost"`
+	OriginalEstimated bool    `json:"original_estimated,omitempty"`
+	Cost              float64 `json:"cost"`
+	RequestCount      int     `json:"request_count"`
+	PromptTokens      int     `json:"prompt_tokens"`
+	CompletionTokens  int     `json:"completion_tokens"`
+	TotalTokens       int     `json:"total_tokens"`
 }
 
 type customerBillData struct {
@@ -87,10 +90,7 @@ func buildCustomerBill(data *costStatisticsData) customerBillData {
 	items := make([]CustomerBillRow, 0, len(data.Items))
 	for _, row := range data.Items {
 		cost := decimal.NewFromInt(int64(row.Quota)).Mul(conversion)
-		original := cost
-		if row.GroupRatio > 0 && !math.IsInf(row.GroupRatio, 0) {
-			original = cost.Div(decimal.NewFromFloat(row.GroupRatio))
-		}
+		original := decimal.NewFromFloat(row.OriginalQuota).Mul(conversion)
 		date := row.Date
 		if len(date) == 8 {
 			date = strings.Join([]string{date[:4], date[4:6], date[6:]}, "-")
@@ -117,7 +117,7 @@ func buildCustomerBill(data *costStatisticsData) customerBillData {
 			CacheWriteTokens: row.CacheWrite5m, CacheWriteUnitPrice: billOptionalPrice(row.CacheWritePrice),
 			CacheWrite1hTokens: row.CacheWrite1h, CacheWrite1hUnitPrice: billOptionalPrice(row.CacheWrite1hPrice),
 			FixedUnitPrice: billOptionalPrice(row.ModelPrice), GroupRatio: billOptionalPrice(row.GroupRatio),
-			Cost: cost.Round(12).InexactFloat64(), OriginalCost: original.Round(12).InexactFloat64(),
+			Cost: cost.Round(12).InexactFloat64(), OriginalCost: original.Round(12).InexactFloat64(), OriginalEstimated: row.OriginalEstimated,
 			BillingPhase: row.BillingPhase, VideoResolution: row.VideoResolution, VideoHasReference: row.VideoHasReference,
 			VideoEstimatedTokens: row.VideoEstimatedTokens, VideoTokens: row.VideoTokens, VideoSettlementCount: row.VideoSettlementCount,
 		})
@@ -125,7 +125,7 @@ func buildCustomerBill(data *costStatisticsData) customerBillData {
 	return customerBillData{
 		Page: data.Page, PageSize: data.PageSize, Total: data.Total, Items: items, Period: data.Period, Granularity: data.Granularity, StartTimestamp: data.StartTimestamp, EndTimestamp: data.EndTimestamp,
 		Currency: currency, CurrencySymbol: symbol, UnitPriceCurrency: "USD",
-		Summary: customerBillSummary{Cost: decimal.NewFromInt(int64(data.Summary.Quota)).Mul(conversion).Round(12).InexactFloat64(), RequestCount: data.Summary.RequestCount, PromptTokens: data.Summary.PromptTokens, CompletionTokens: data.Summary.CompletionTokens, TotalTokens: data.Summary.TotalTokens},
+		Summary: customerBillSummary{OriginalCost: decimal.NewFromFloat(data.Summary.OriginalQuota).Mul(conversion).Round(12).InexactFloat64(), OriginalEstimated: data.Summary.OriginalEstimated, Cost: decimal.NewFromInt(int64(data.Summary.Quota)).Mul(conversion).Round(12).InexactFloat64(), RequestCount: data.Summary.RequestCount, PromptTokens: data.Summary.PromptTokens, CompletionTokens: data.Summary.CompletionTokens, TotalTokens: data.Summary.TotalTokens},
 	}
 }
 

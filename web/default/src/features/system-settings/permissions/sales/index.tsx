@@ -22,6 +22,7 @@ import { useDebounce } from '@/hooks'
 import { UserMinus, UserPlus, UsersRound, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { ROLE } from '@/lib/roles'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import {
@@ -309,7 +310,10 @@ export function SalesManagement() {
         header: t('Customer'),
         cell: (customer: ManagedCustomer) => (
           <div className='flex min-w-0 flex-col gap-0.5'>
-            <span className='truncate font-medium'>{customer.username}</span>
+            <span className='truncate font-medium'>
+              {customer.username}
+              {customer.role === ROLE.AGENT ? ` · ${t('Reseller')}` : ''}
+            </span>
             {customer.display_name &&
               customer.display_name !== customer.username && (
                 <span className='text-muted-foreground truncate text-xs'>
@@ -548,6 +552,9 @@ export function SalesManagement() {
                             />
                             <span className='truncate'>
                               {customer.username}
+                              {customer.role === ROLE.AGENT
+                                ? ` · ${t('Reseller')}`
+                                : ''}
                             </span>
                           </div>
                         ),

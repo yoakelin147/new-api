@@ -97,7 +97,7 @@ func TestGetCostStatisticsAggregatesConsumeLogs(t *testing.T) {
 
 	assert.Equal(t, 2, total)
 	assert.Equal(t, CostStatisticsSummary{
-		Quota:            350,
+		OriginalQuota: 662.5, OriginalEstimated: true, Quota: 350,
 		RequestCount:     3,
 		PromptTokens:     45,
 		CompletionTokens: 66,
@@ -121,9 +121,9 @@ func TestGetCostStatisticsAggregatesConsumeLogs(t *testing.T) {
 		CompletionTokens: 60,
 		TotalTokens:      100,
 		RequestCount:     2,
-		Quota:            300,
-		GroupRatio:       0.5,
-		BillingMode:      "按量倍率",
+		OriginalQuota:    600, OriginalEstimated: true, Quota: 300,
+		GroupRatio:  0.5,
+		BillingMode: "按量倍率",
 	}, byToken["codex-key"])
 	assert.Zero(t, byToken["backup-key"].ChannelId)
 	assert.Empty(t, byToken["backup-key"].ChannelName)
@@ -308,7 +308,7 @@ func TestGetCostStatisticsHidesChannelsForSelfQuery(t *testing.T) {
 	require.Equal(t, 1, total)
 	require.Len(t, rows, 1)
 	assert.Equal(t, CostStatisticsSummary{
-		Quota:            300,
+		OriginalQuota: 300, OriginalEstimated: true, Quota: 300,
 		RequestCount:     2,
 		PromptTokens:     40,
 		CompletionTokens: 60,
@@ -494,6 +494,7 @@ func TestGetCostStatisticsResolvesAndSeparatesTieredUnitPrices(t *testing.T) {
 		byTier[row.MatchedTier] = row
 	}
 	assert.Equal(t, &CostStatisticsRow{
+		OriginalQuota: 200, OriginalEstimated: true,
 		Date:             base.Format("20060102"),
 		Type:             LogTypeConsume,
 		TokenId:          101,

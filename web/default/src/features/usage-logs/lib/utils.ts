@@ -19,6 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
 /**
  * Utility functions for usage logs feature
  */
+import { ROLE } from '@/lib/roles'
 import {
   getAllLogs,
   getUserLogs,
@@ -296,10 +297,16 @@ export async function fetchLogsByCategory(
       usernameOverride:
         isAdmin && logSubject === 'self' ? currentUsername : undefined,
     })
-    if (isAdmin) return await getAllLogs(params)
+    if (isAdmin)
+      return await getAllLogs({
+        ...params,
+        user_id: logSubject.startsWith('customer:')
+          ? Number(logSubject.slice('customer:'.length))
+          : undefined,
+      })
     if (logSubject === 'managed' || logSubject.startsWith('customer:')) {
       const customerId = logSubject.startsWith('customer:')
-        ? Number(logSubject.slice('customer:'.length))
+        ? logSubject.slice('customer:'.length)
         : undefined
       return await getManagedLogs({ ...params, user_id: customerId })
     }
@@ -334,4 +341,18 @@ export async function fetchLogsByCategory(
   return isAdmin
     ? await getAllTaskLogs(paramsWithFilter as GetTaskLogsParams)
     : await getUserTaskLogs(paramsWithFilter as GetTaskLogsParams)
+}
+
+export function managedCustomerOption(user: import('../types').ManagedLogUser) {
+  const name = user.display_name || user.username
+  let label = user.username
+  if (user.agent_name) label = `${name}（${user.agent_name}）`
+  else if (user.role !== ROLE.AGENT && name !== user.username)
+    label = `${user.username} (${name})`
+  return {
+    value: `customer:${user.id}`,
+    label,
+    keywords:
+      `${user.username} ${user.display_name ?? ''} ${user.agent_name ?? ''}`.trim(),
+  }
 }

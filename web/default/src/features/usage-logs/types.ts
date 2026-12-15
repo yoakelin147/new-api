@@ -35,10 +35,12 @@ export interface ApiResponse<T> {
  * Log category for different log types
  */
 export type LogCategory = 'common' | 'drawing' | 'task'
-export type LogSubject = 'self' | 'all' | 'managed' | `customer:${number}`
+export type LogSubject = 'self' | 'all' | 'managed' | `customer:${string}`
 
 export interface ManagedLogUser {
-  id: number
+  role?: number
+  agent_name?: string
+  id: string | number
   username: string
   display_name?: string
   status: number
@@ -116,6 +118,16 @@ export interface ChannelAffinityInfo {
 }
 
 export interface LogOtherData {
+  original_quota?: number
+  agent_billing?: {
+    original_quota?: number
+    reserved_original_quota?: number
+    agent_id: number
+    cost_ratio: number
+    customer_ratio: number
+    cost_quota: number
+    pending?: boolean
+  }
   billing_phase?: 'precharge' | 'settlement' | 'refund' | 'unresolved'
   video_token_billing?: {
     resolution: string
@@ -347,7 +359,7 @@ export interface GetLogsParams {
   request_id?: string
   upstream_request_id?: string
   stream_status?: StreamStatusFilter
-  user_id?: number
+  user_id?: number | string
 }
 
 export interface GetLogsResponse {
@@ -375,7 +387,7 @@ export interface GetLogStatsParams {
   request_id?: string
   upstream_request_id?: string
   stream_status?: StreamStatusFilter
-  user_id?: number
+  user_id?: number | string
 }
 
 export interface GetLogStatsResponse {

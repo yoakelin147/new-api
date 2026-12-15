@@ -163,3 +163,55 @@ func TestAdminUserSalesRouteRejectsNonAdmin(t *testing.T) {
 	}
 	require.Empty(t, customerSales(t, 3))
 }
+
+func TestAgentSalesAssignmentIncludesNewCustomersAndRevokesInheritedScope(t *testing.T) {
+	seedUserSales(t)
+	response := userSalesRequest(t, http.MethodPost, `{"username":"reseller","password":"password123","role":6,"sales_user_ids":[1]}`)
+	require.Contains(t, response.Body.String(), `"success":true`)
+	var agent model.User
+	require.NoError(t, model.DB.Where("username = ?", "reseller").First(&agent).Error)
+	buyer, err := model.CreateAgentCustomer(agent.Id, "buyer", "password123", "default", "")
+	require.NoError(t, err)
+	require.Empty(t, customerSales(t, buyer.Id))
+	getCustomer := func() string {
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		c.Request = httptest.NewRequest(http.MethodGet, fmt.Sprintf("/api/user/%d", buyer.Id), nil)
+		c.Params = gin.Params{{Key: "id", Value: fmt.Sprint(buyer.Id)}}
+		c.Set("role", common.RoleRootUser)
+		GetUser(c)
+		return w.Body.String()
+	}
+	require.Contains(t, getCustomer(), `"inherited_sales_user_ids":[1]`)
+	require.Contains(t, getCustomer(), `"sales_user_ids":[]`)
+	customers, err := model.ListManagedCustomers(1)
+	require.NoError(t, err)
+	require.Equal(t, []model.ManagedCustomerSummary{{Id: buyer.Id, Username: "buyer", DisplayName: "buyer", Status: 1, AgentName: "reseller"}}, customers)
+	allowed, err := model.CanAccessManagedCustomer(1, buyer.Id)
+	require.NoError(t, err)
+	require.True(t, allowed)
+	allowed, err = model.CanAccessManagedCustomer(2, buyer.Id)
+	require.NoError(t, err)
+	require.False(t, allowed)
+	require.NoError(t, model.AssignManagedCustomers(2, []int{agent.Id}, 99))
+	require.NoError(t, model.RemoveManagedCustomer(1, agent.Id))
+	require.Contains(t, getCustomer(), `"inherited_sales_user_ids":[2]`)
+	require.Empty(t, customerSales(t, buyer.Id))
+	for _, tc := range []struct{ manager, count int }{{1, 0}, {2, 2}} {
+		subjects, err := model.ManagedLogSubjectIDs(tc.manager, 0)
+		require.NoError(t, err)
+		require.Len(t, subjects, tc.count)
+	}
+	require.NoError(t, model.AssignManagedCustomers(1, []int{buyer.Id}, 99))
+	ids, err := model.GetManagedCustomerIds(1)
+	require.NoError(t, err)
+	require.Equal(t, []int{buyer.Id}, ids)
+	response = userSalesRequest(t, http.MethodPut, fmt.Sprintf(`{"id":%d,"username":"reseller","display_name":"Reseller","role":6,"group":"default","sales_user_ids":[]}`, agent.Id))
+	require.Contains(t, response.Body.String(), `"success":true`)
+	require.NotContains(t, getCustomer(), `"inherited_sales_user_ids"`)
+	require.Contains(t, getCustomer(), `"sales_user_ids":[1]`)
+	require.NoError(t, model.RemoveManagedCustomer(1, buyer.Id))
+	allowed, err = model.CanAccessManagedCustomer(1, buyer.Id)
+	require.NoError(t, err)
+	require.False(t, allowed)
+}

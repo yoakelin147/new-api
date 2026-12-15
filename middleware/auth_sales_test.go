@@ -103,3 +103,13 @@ func TestSalesOrAdminAuthUsesCurrentRole(t *testing.T) {
 	response = performRoleAuthRequest(t, common.RoleCommonUser, common.RoleCommonUser, SalesOrAdminAuth)
 	require.NotContains(t, response.Body.String(), `"success":true`)
 }
+
+func TestAgentAuthIsDedicatedAndUsesStoredRole(t *testing.T) {
+	agentAuth := func() func(*gin.Context) { return AgentAuth() }
+	reconcileAuth := func() func(*gin.Context) { return AgentOrSalesAuth() }
+	require.Contains(t, performRoleAuthRequest(t, common.RoleAgentUser, common.RoleAgentUser, agentAuth).Body.String(), `"success":true`)
+	require.Contains(t, performRoleAuthRequest(t, common.RoleAgentUser, common.RoleCommonUser, agentAuth).Body.String(), `"success":false`)
+	require.Contains(t, performRoleAuthRequest(t, common.RoleSalesUser, common.RoleSalesUser, agentAuth).Body.String(), `"success":false`)
+	require.Contains(t, performRoleAuthRequest(t, common.RoleAgentUser, common.RoleAgentUser, AdminAuth).Body.String(), `"success":false`)
+	require.Contains(t, performRoleAuthRequest(t, common.RoleAgentUser, common.RoleAgentUser, reconcileAuth).Body.String(), `"success":true`)
+}

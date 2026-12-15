@@ -16,19 +16,21 @@ import (
 // action 的 params 填充。本地化展示文案在前端 i18n 模板中维护，本表是语言中立的
 // 英文基线——调用方因此无需在每个埋点处手写句子（避免与 params 重复书写同一份值）。
 var auditContentTemplates = map[string]string{
-	"user.create":           "Created user ${username} (role ${role})",
-	"user.update":           "Updated user ${username} (ID: ${id})",
-	"user.delete":           "Deleted user ${username} (ID: ${id})",
-	"user.manage":           "Performed ${action} on user ${username} (ID: ${id})",
-	"user.quota_add":        "Increased user quota by ${quota}",
-	"user.quota_subtract":   "Decreased user quota by ${quota}",
-	"user.quota_override":   "Overrode user quota from ${from} to ${to}",
-	"user.binding_clear":    "Cleared ${bindingType} binding for user ${username}",
-	"user.2fa_disable":      "Force-disabled two-factor authentication for the user",
-	"user.passkey_register": "Registered a passkey",
-	"user.passkey_delete":   "Deleted a passkey",
-	"user.reset_passkey":    "Reset the user passkey",
-	"option.update":         "Updated system setting ${key}",
+	"user.create":                   "Created user ${username} (role ${role})",
+	"user.update":                   "Updated user ${username} (ID: ${id})",
+	"user.delete":                   "Deleted user ${username} (ID: ${id})",
+	"user.manage":                   "Performed ${action} on user ${username} (ID: ${id})",
+	"user.quota_add":                "Increased user quota by ${quota}",
+	"user.quota_subtract":           "Decreased user quota by ${quota}",
+	"user.quota_override":           "Overrode user quota from ${from} to ${to}",
+	"user.binding_clear":            "Cleared ${bindingType} binding for user ${username}",
+	"user.2fa_disable":              "Force-disabled two-factor authentication for the user",
+	"user.passkey_register":         "Registered a passkey",
+	"user.passkey_delete":           "Deleted a passkey",
+	"user.reset_passkey":            "Reset the user passkey",
+	"user.password_reset":           "Administrator reset the user password",
+	"agent.customer_password_reset": "Reseller reset the customer password",
+	"option.update":                 "Updated system setting ${key}",
 
 	"channel.create":             "Created channel ${name} (type ${type}, count ${count})",
 	"channel.update":             "Updated channel ${name} (ID: ${id})",
@@ -46,6 +48,16 @@ var auditContentTemplates = map[string]string{
 	"channel.upstream_apply_all": "Applied upstream model changes to ${count} channels",
 
 	"redemption.create": "Created ${count} redemption codes named ${name} (${quota} each)",
+
+	"agent.customer_created":         "Created a reseller customer",
+	"agent.customer_updated":         "Updated reseller customer information",
+	"agent.customer_pricing_updated": "Updated reseller customer pricing",
+	"agent.customer_group_changed":   "Changed the customer’s user group",
+	"agent.customers_group_changed":  "Changed the user group for ${count} reseller customers",
+	"agent.user_group_saved":         "Saved a reseller user group",
+	"agent.user_group_deleted":       "Deleted a reseller user group",
+	"agent.pricing_updated":          "Updated reseller contract rates",
+	"agent.wallet_adjusted":          "Adjusted reseller balance",
 }
 
 // auditContentEN 按 action 模板渲染英文兜底文本；未登记的 action 退回 action 本身。

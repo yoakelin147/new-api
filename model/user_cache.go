@@ -16,6 +16,8 @@ import (
 
 // UserBase struct remains the same as it represents the cached data structure
 type UserBase struct {
+	Role                    int    `json:"role"`
+	AgentId                 int    `json:"agent_id"`
 	Id                      int    `json:"id"`
 	Group                   string `json:"group"`
 	GroupChannelPreferences string `json:"-"`
@@ -27,6 +29,7 @@ type UserBase struct {
 }
 
 func (user *UserBase) WriteContext(c *gin.Context) {
+	common.SetContextKey(c, constant.ContextKeyAgentWallet, user.Role == common.RoleAgentUser)
 	common.SetContextKey(c, constant.ContextKeyUserGroup, user.Group)
 	common.SetContextKey(c, constant.ContextKeyUserGroupChannelPreferences, user.GroupChannelPreferences)
 	common.SetContextKey(c, constant.ContextKeyUserQuota, user.Quota)
@@ -124,19 +127,7 @@ func GetUserCache(userId int) (userCache *UserBase, err error) {
 		return nil, err // Return nil and error if DB lookup fails
 	}
 
-	// Create cache object from user data
-	userCache = &UserBase{
-		Id:                      user.Id,
-		Group:                   user.Group,
-		GroupChannelPreferences: user.GroupChannelPreferences,
-		Quota:                   user.Quota,
-		Status:                  user.Status,
-		Username:                user.Username,
-		Setting:                 user.Setting,
-		Email:                   user.Email,
-	}
-
-	return userCache, nil
+	return user.ToBaseUser(), nil
 }
 
 func cacheGetUserBase(userId int) (*UserBase, error) {
@@ -149,7 +140,7 @@ func cacheGetUserBase(userId int) (*UserBase, error) {
 	if err != nil {
 		return nil, err
 	}
-	if userCache.Id != userId {
+	if userCache.Id != userId || userCache.Role < common.RoleCommonUser {
 		return nil, fmt.Errorf("invalid user cache identity")
 	}
 	return &userCache, nil

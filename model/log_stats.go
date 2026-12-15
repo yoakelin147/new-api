@@ -1,6 +1,10 @@
 package model
 
-import "time"
+import (
+	"github.com/QuantumNous/new-api/types"
+	"github.com/tidwall/gjson"
+	"time"
+)
 
 func filterLogType(logType int) []int {
 	if logType == LogTypeUnknown {
@@ -31,18 +35,27 @@ func getAdminLogs(state *LogReadState, filter logFilter, offset, limit int) ([]*
 }
 
 func sumLogQuota(state *LogReadState, filter logFilter) (stat Stat, err error) {
-	filter.Types = []int{LogTypeConsume}
+	filter.Types = []int{LogTypeConsume, LogTypeRefund}
 	err = forEachLogs(state, filter, func(log Log) error {
+		if log.Type == LogTypeRefund {
+			if gjson.Get(log.Other, types.AgentLogField+".agent_id").Int() > 0 {
+				stat.Quota -= log.Quota
+			}
+			return nil
+		}
 		stat.Quota += log.Quota
 		return nil
 	})
 	if err != nil {
 		return stat, err
 	}
+	filter.Types = []int{LogTypeConsume}
 	filter.Start = time.Now().Add(-60 * time.Second).Unix()
 	filter.End = 0
 	err = forEachLogs(state, filter, func(log Log) error {
-		stat.Rpm++
+		if !gjson.Get(log.Other, "agent_task_settlement").Bool() {
+			stat.Rpm++
+		}
 		stat.Tpm += log.PromptTokens + log.CompletionTokens
 		return nil
 	})

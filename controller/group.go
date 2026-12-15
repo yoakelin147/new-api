@@ -3,6 +3,7 @@ package controller
 import (
 	"net/http"
 
+	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/setting"
@@ -27,6 +28,18 @@ func GetUserGroups(c *gin.Context) {
 	usableGroups := make(map[string]map[string]interface{})
 	userGroup := ""
 	userId := c.GetInt("id")
+	if user, err := model.GetUserCache(userId); err == nil && user.AgentId > 0 {
+		prices, _, priceErr := model.LoadAgentCustomerPrices(user.Id, user.AgentId)
+		if priceErr != nil {
+			common.ApiError(c, priceErr)
+			return
+		}
+		for group, p := range prices {
+			usableGroups[group] = map[string]interface{}{"ratio": p.CustomerRatio, "desc": setting.GetUsableGroupDescription(group)}
+		}
+		common.ApiSuccess(c, usableGroups)
+		return
+	}
 	userGroup, _ = model.GetUserGroup(userId, false)
 	userUsableGroups := service.GetUserUsableGroups(userGroup)
 	for groupName, _ := range ratio_setting.GetGroupRatioCopy() {

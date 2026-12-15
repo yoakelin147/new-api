@@ -128,6 +128,10 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		newAPIError = types.NewError(err, types.ErrorCodeGenRelayInfoFailed)
 		return
 	}
+	if _, managed := common.GetContextKey(c, constant.ContextKeyAgentPrices); (managed || relayInfo.AgentWallet) && relayFormat == types.RelayFormatOpenAIRealtime {
+		newAPIError = types.NewErrorWithStatusCode(fmt.Errorf("代理商及其客户暂不支持实时 WebSocket 计费"), types.ErrorCodeInvalidRequest, http.StatusForbidden, types.ErrOptionWithSkipRetry())
+		return
+	}
 	if common.GetContextKeyInt(c, constant.ContextKeyChannelType) == constant.ChannelTypeMoonshot {
 		relayInfo.InitChannelMeta(c)
 		if err := relay.ValidateMoonshotRequest(relayInfo, request); err != nil {
@@ -171,7 +175,7 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 
 	// common.SetContextKey(c, constant.ContextKeyTokenCountMeta, meta)
 
-	if priceData.FreeModel {
+	if priceData.FreeModel && relayInfo.AgentPrice == nil && !relayInfo.AgentWallet {
 		logger.LogInfo(c, fmt.Sprintf("模型 %s 免费，跳过预扣费", relayInfo.OriginModelName))
 	} else {
 		newAPIError = service.PreConsumeBilling(c, priceData.QuotaToPreConsume, relayInfo)
@@ -211,7 +215,7 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		}
 
 		addUsedChannel(c, channel.Id)
-		if len(service.GetTokenGroupChain(c)) > 0 && relayInfo.TieredBillingSnapshot == nil {
+		if (len(service.GetTokenGroupChain(c)) > 0 || relayInfo.AgentPrice != nil || relayInfo.AgentWallet) && relayInfo.TieredBillingSnapshot == nil {
 			// Reprice and reserve before crossing from a cheap/free group to a paid group.
 			selectedPrice, priceErr := helper.ModelPriceHelper(c, relayInfo, tokens, meta)
 			if priceErr != nil {
@@ -399,7 +403,11 @@ func getChannel(c *gin.Context, info *relaycommon.RelayInfo, retryParam *service
 		channel, selectGroup, err = service.CacheGetRandomSatisfiedChannel(retryParam)
 	}
 
-	info.PriceData.GroupRatioInfo = helper.HandleGroupRatio(c, info)
+	groupRatio, groupErr := helper.HandleGroupRatio(c, info)
+	if groupErr != nil {
+		return nil, types.NewErrorWithStatusCode(groupErr, types.ErrorCodeModelPriceError, http.StatusForbidden, types.ErrOptionWithSkipRetry())
+	}
+	info.PriceData.GroupRatioInfo = groupRatio
 
 	if err != nil {
 		return nil, types.NewError(fmt.Errorf("获取分组 %s 下模型 %s 的可用渠道失败（retry）: %s", selectGroup, info.OriginModelName, err.Error()), types.ErrorCodeGetChannelFailed, types.ErrOptionWithSkipRetry())
@@ -507,6 +515,10 @@ func processChannelError(c *gin.Context, channelError types.ChannelError, err *t
 }
 
 func RelayMidjourney(c *gin.Context) {
+	if _, managed := common.GetContextKey(c, constant.ContextKeyAgentPrices); managed || common.GetContextKeyBool(c, constant.ContextKeyAgentWallet) {
+		c.JSON(http.StatusForbidden, gin.H{"message": "代理商及其客户暂不支持旧版 Midjourney 计费"})
+		return
+	}
 	relayInfo, err := relaycommon.GenRelayInfo(c, types.RelayFormatMjProxy, nil, nil)
 
 	if err != nil {
@@ -690,7 +702,24 @@ func RelayTask(c *gin.Context) {
 		if settleErr := service.SettleBilling(c, relayInfo, result.Quota); settleErr != nil {
 			common.SysError("settle task billing error: " + settleErr.Error())
 		}
-		service.LogTaskConsumption(c, relayInfo)
+		if relayInfo.AgentPrice != nil || relayInfo.AgentWallet {
+			if relayInfo.AgentSettlement == nil && relayInfo.AgentOwnCharge == nil {
+				common.SysError("managed task not persisted because its wallet reservation could not settle")
+				if !c.Writer.Written() {
+					c.JSON(http.StatusInternalServerError, gin.H{"message": "任务预扣失败"})
+				}
+				return
+			}
+			if relayInfo.AgentSettlement != nil {
+				result.Quota = relayInfo.AgentSettlement.CustomerQuota
+			} else {
+				result.Quota = *relayInfo.AgentOwnCharge
+			}
+			relayInfo.PriceData.Quota = result.Quota
+			if video := relayInfo.PriceData.VideoTokenBilling; video != nil {
+				video.PrechargedQuota = result.Quota
+			}
+		}
 
 		task := model.InitTask(result.Platform, relayInfo)
 		task.PrivateData.SeedanceAssetAccount = service.SeedanceAssetBindingAccount(c)
@@ -700,7 +729,10 @@ func RelayTask(c *gin.Context) {
 		task.PrivateData.BillingSource = relayInfo.BillingSource
 		task.PrivateData.SubscriptionId = relayInfo.SubscriptionId
 		task.PrivateData.TokenId = relayInfo.TokenId
+		task.AgentBillingPending = relayInfo.AgentSettlement != nil
 		task.PrivateData.BillingContext = &model.TaskBillingContext{
+			AgentWallet:       relayInfo.AgentWallet,
+			AgentBilling:      relayInfo.AgentSettlement,
 			VideoTokenBilling: relayInfo.PriceData.VideoTokenBilling,
 			ModelPrice:        relayInfo.PriceData.ModelPrice,
 			GroupRatio:        relayInfo.PriceData.GroupRatioInfo.GroupRatio,
@@ -714,7 +746,12 @@ func RelayTask(c *gin.Context) {
 		task.Action = relayInfo.Action
 		if insertErr := task.Insert(); insertErr != nil {
 			common.SysError("insert task error: " + insertErr.Error())
+			if relayInfo.AgentSettlement != nil || relayInfo.AgentOwnCharge != nil {
+				service.CancelUnstoredAgentTask(c.Request.Context(), task)
+				return
+			}
 		}
+		service.LogTaskConsumption(c, relayInfo)
 	}
 
 	if taskErr != nil {

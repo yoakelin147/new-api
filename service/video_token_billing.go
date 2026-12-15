@@ -101,6 +101,7 @@ func settleVideoTokenTask(ctx context.Context, task *model.Task) {
 	snapshot.InputSeconds = gjson.GetBytes(task.Data, "input_video_duration").Float()
 	snapshot.FPS = gjson.GetBytes(task.Data, "framespersecond").Float()
 	var actualQuota int
+	var beforeGroup float64
 	var clamp *common.QuotaClamp
 	if snapshot.ExpressionSnapshot != nil {
 		if snapshot.ExpressionRequest == nil {
@@ -115,6 +116,7 @@ func settleVideoTokenTask(ctx context.Context, task *model.Task) {
 			return
 		}
 		actualQuota, clamp = result.ActualQuotaAfterGroup, result.Clamp
+		beforeGroup = result.ActualQuotaBeforeGroup
 		snapshot.MatchedTier = result.MatchedTier
 		if prices, resolved := billingexpr.ExtractTierUnitPrices(snapshot.ExpressionSnapshot.ExprString, result.MatchedTier); resolved {
 			snapshot.UnitPrice = prices.Output
@@ -129,7 +131,8 @@ func settleVideoTokenTask(ctx context.Context, task *model.Task) {
 			return
 		}
 		snapshot.UnitPrice = price
-		actualQuota, clamp = common.QuotaRoundChecked(float64(snapshot.Tokens) / 1_000_000 * price * common.QuotaPerUnit * bc.GroupRatio)
+		beforeGroup = float64(snapshot.Tokens) / 1_000_000 * price * common.QuotaPerUnit
+		actualQuota, clamp = common.QuotaRoundChecked(beforeGroup * bc.GroupRatio)
 	}
 	snapshot.ActualQuota = actualQuota
 	snapshot.Settled = true
@@ -142,8 +145,19 @@ func settleVideoTokenTask(ctx context.Context, task *model.Task) {
 	if snapshot.InputSeconds > 0 {
 		reason += fmt.Sprintf("，参考视频时长=%g秒", snapshot.InputSeconds)
 	}
-	if !RecalculateTaskQuota(ctx, task, actualQuota, reason, tokenClamp, clamp) {
+	var costClamp, originalClamp *common.QuotaClamp
+	if bc.AgentBilling != nil {
+		var cost, original int
+		cost, costClamp = common.QuotaRoundChecked(beforeGroup * bc.AgentBilling.CostRatio)
+		original, originalClamp = common.QuotaRoundChecked(beforeGroup)
+		ctx = context.WithValue(ctx, agentTaskAmountsKey{}, agentTaskAmounts{cost: cost, original: original})
+	}
+	if !RecalculateTaskQuota(ctx, task, actualQuota, reason, tokenClamp, clamp, costClamp, originalClamp) {
 		snapshot.Settled = false
+		return
+	}
+	// The managed-wallet transaction already persists the result. A stale worker must not overwrite it.
+	if bc.AgentBilling != nil {
 		return
 	}
 	if err := task.UpdateBillingResult(); err != nil {
@@ -155,6 +169,9 @@ func recordVideoTokenUnresolved(ctx context.Context, task *model.Task, reason st
 	ctx = taskLogContext(ctx, task)
 	logger.LogWarn(ctx, fmt.Sprintf("视频任务 %s: %s", task.TaskID, reason))
 	bc := task.PrivateData.BillingContext
+	if bc.AgentBilling != nil {
+		return
+	} // The wallet finalizer publishes the single reconciliation record.
 	other := videoTokenLogFields(bc.VideoTokenBilling, "unresolved")
 	other["task_id"] = task.TaskID
 	other["group_ratio"] = bc.GroupRatio

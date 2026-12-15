@@ -58,8 +58,8 @@ const inFlightGet = new Map<string, Promise<unknown>>()
 const originalGet = api.get.bind(api)
 
 api.get = ((url: string, config: ApiRequestConfig = {}) => {
-  const disableDuplicate = config.disableDuplicate
-  if (disableDuplicate) return originalGet(url, config)
+  // Sharing a request would also share the first caller's cancellation signal.
+  if (config.disableDuplicate || config.signal) return originalGet(url, config)
 
   const params = config.params ? JSON.stringify(config.params) : '{}'
   const key = `${url}?${params}`
@@ -113,6 +113,8 @@ api.interceptors.response.use(
     return response
   },
   (error) => {
+    if (axios.isCancel(error)) return Promise.reject(error)
+
     const skip = error?.config?.skipErrorHandler
     const status = error?.response?.status
 

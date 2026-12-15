@@ -52,6 +52,7 @@ import type {
   DashboardFilters,
 } from '@/features/dashboard/types'
 import { getManagedLogUsers } from '@/features/usage-logs/api'
+import { managedCustomerOption } from '@/features/usage-logs/lib/utils'
 
 interface ModelsFilterProps {
   preferences: DashboardChartPreferences
@@ -149,13 +150,7 @@ export function ModelsFilter(props: ModelsFilterProps) {
   const managedUsers = managedUsersQuery.data?.data ?? []
   const customerOptions = [
     { value: 'managed', label: t('All assigned customers') },
-    ...managedUsers.map((managedUser) => ({
-      value: `customer:${managedUser.id}`,
-      label: managedUser.display_name
-        ? `${managedUser.username} (${managedUser.display_name})`
-        : managedUser.username,
-      keywords: `${managedUser.username} ${managedUser.display_name ?? ''} ${managedUser.id}`,
-    })),
+    ...managedUsers.map(managedCustomerOption),
   ]
   const selectedCustomer = filters.user_id
     ? `customer:${filters.user_id}`
@@ -311,7 +306,7 @@ export function ModelsFilter(props: ModelsFilterProps) {
                     setFilters((current) => ({
                       ...current,
                       user_id: value.startsWith('customer:')
-                        ? Number(value.slice('customer:'.length))
+                        ? value.slice('customer:'.length)
                         : undefined,
                     }))
                   }

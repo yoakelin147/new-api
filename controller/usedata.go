@@ -269,7 +269,7 @@ func GetUserQuotaDates(c *gin.Context) {
 }
 
 func GetManagedQuotaDates(c *gin.Context) {
-	userIds, ok := getManagedLogUserIds(c)
+	userIds, ok := getManagedCustomerIDs(c)
 	if !ok {
 		return
 	}
