@@ -19,6 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
 import { type TFunction } from 'i18next'
 import {
   Building2,
+  ChartColumnIncreasing,
   Users,
   Tags,
   FileText,
@@ -81,6 +82,12 @@ const ORGANIZATION_VIEW: SidebarView = {
             url: '/agents',
             icon: Building2,
             activeUrls: ['/agents/'],
+          },
+          {
+            title: t('Dashboard'),
+            url: '/agents/dashboard',
+            icon: ChartColumnIncreasing,
+            activeUrls: ['/agents/dashboard/'],
           },
         ],
       },

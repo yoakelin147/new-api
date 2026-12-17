@@ -395,6 +395,7 @@ function formatExportDay(timestamp: number) {
 function getCostExportInfoRows(
   data: CostStatisticsData,
   filters: CostStatisticsFilters,
+  includeVideo: boolean,
   subjectLabel?: string
 ): XlsxCell[][] {
   return [
@@ -450,31 +451,40 @@ function getCostExportInfoRows(
       '输入 Token（不含缓存）',
       '按原价计费的输入 Token；Claude 类模型的“提示词 Token”本身已不含缓存，其余模型为提示词 Token 减去缓存读取与缓存写入；汇总（按小时/按天）导出中，本列在功能上线前的历史周期显示为 0，需管理员对该时间范围触发重算后才会补全',
     ],
-    ['计费模式', '按量倍率 / 按次计费 / 动态计费 / 视频Token计费'],
     [
-      '视频计费阶段',
-      '预扣 / 结算 / 失败退款 / 待核对；各阶段独立聚合，不代表重复发起请求',
+      '计费模式',
+      includeVideo
+        ? '按量倍率 / 按次计费 / 动态计费 / 视频Token计费'
+        : '按量倍率 / 按次计费 / 动态计费',
     ],
-    [
-      '请求数与视频结算任务数',
-      '视频任务仅在预扣时计入请求数；结算行请求数为0，完成结算的任务计入视频结算任务数',
-    ],
-    [
-      '预估视频 Token',
-      '仅汇总预扣记录中的预估用量；结算、退款及待核对行不重复统计预估值',
-    ],
-    [
-      '实际视频 Token',
-      '仅汇总已完成结算的上游视频用量，包括补扣和差额退款；与补全Token为同一份用量，不要相加',
-    ],
-    [
-      '视频单价 ($/1M)',
-      '日志保存的视频历史有效单价；用于核对，不用于重新计算本行费用',
-    ],
-    [
-      '视频费用',
-      '预扣行费用为预扣金额，结算行费用仅为差额；范围包含预扣及后续调整时，合计得到最终费用；跨日、跨月或仅筛选消耗/退款时应分别核对',
-    ],
+    ...(includeVideo
+      ? [
+          [
+            '视频计费阶段',
+            '预扣 / 结算 / 失败退款 / 待核对；各阶段独立聚合，不代表重复发起请求',
+          ],
+          [
+            '请求数与视频结算任务数',
+            '视频任务仅在预扣时计入请求数；结算行请求数为0，完成结算的任务计入视频结算任务数',
+          ],
+          [
+            '预估视频 Token',
+            '仅汇总预扣记录中的预估用量；结算、退款及待核对行不重复统计预估值',
+          ],
+          [
+            '实际视频 Token',
+            '仅汇总已完成结算的上游视频用量，包括补扣和差额退款；与补全Token为同一份用量，不要相加',
+          ],
+          [
+            '视频单价 ($/1M)',
+            '日志保存的视频历史有效单价；用于核对，不用于重新计算本行费用',
+          ],
+          [
+            '视频费用',
+            '预扣行费用为预扣金额，结算行费用仅为差额；范围包含预扣及后续调整时，合计得到最终费用；跨日、跨月或仅筛选消耗/退款时应分别核对',
+          ],
+        ]
+      : []),
     [
       'Token 单价',
       '统一导出实际 $ / 1M 单价：按量倍率由模型倍率换算，动态计费按每条日志保存的表达式与匹配阶梯解析',
@@ -566,7 +576,12 @@ function buildXlsxContent(
   subjectLabel?: string
 ) {
   const sheetRows = getCostExportTable(rows, includeReconciliation, isAdmin)
-  const infoRows = getCostExportInfoRows(data, filters, subjectLabel)
+  const infoRows = getCostExportInfoRows(
+    data,
+    filters,
+    sheetRows[0].includes('视频计费阶段'),
+    subjectLabel
+  )
   return createZip([
     {
       path: '[Content_Types].xml',

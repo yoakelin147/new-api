@@ -25,7 +25,7 @@ export function costBillQuotaUsd(units: number): number {
   return units / getCurrencyDisplay().config.quotaPerUnit
 }
 
-export const COST_EXPORT_HEADERS = [
+const BASE_HEADERS = [
   '日期',
   '类型',
   '模型',
@@ -52,6 +52,10 @@ export const COST_EXPORT_HEADERS = [
   '费用 ($)',
   '原价 ($)',
   '原价口径',
+] as const
+
+export const COST_EXPORT_HEADERS = [
+  ...BASE_HEADERS,
   '视频计费阶段',
   '视频分辨率',
   '参考视频',
@@ -60,6 +64,22 @@ export const COST_EXPORT_HEADERS = [
   '视频结算任务数',
   '视频单价 ($/1M)',
 ] as const
+
+const phaseLabels: Record<string, string> = {
+  precharge: '预扣',
+  settlement: '结算',
+  refund: '失败退款',
+  unresolved: '待核对',
+}
+
+// The API sets a boolean for video rows (including false for text-to-video), null otherwise.
+function isVideoRow(row: CostStatisticsRow): boolean {
+  return (
+    row.video_has_reference != null ||
+    row.billing_mode === 'video_token' ||
+    row.billing_mode === '视频Token计费'
+  )
+}
 
 const RECONCILIATION_EXPORT_HEADERS = [
   '合同倍率',
@@ -72,26 +92,30 @@ export function getCostExportTable(
   includeReconciliation: boolean,
   showAgentId = false
 ): XlsxCell[][] {
-  const headers: string[] = Array.from(COST_EXPORT_HEADERS)
+  const includeVideo = rows.some(isVideoRow)
+  const headers: string[] = [
+    ...(includeVideo ? COST_EXPORT_HEADERS : BASE_HEADERS),
+  ]
   if (includeReconciliation && showAgentId) headers.push('代理商 ID')
   if (includeReconciliation) headers.push(...RECONCILIATION_EXPORT_HEADERS)
-  const values = getCostExportRows(rows)
-  if (!includeReconciliation) return [headers, ...values]
-  return [
-    headers,
-    ...values.map((cells, index) => {
+  const values = getCostExportRows(rows, includeVideo)
+  if (includeReconciliation) {
+    values.forEach((cells, index) => {
       const row = rows[index]
-      return [
-        ...cells,
-        ...(showAgentId ? [row.agent_id ?? null] : []),
+      if (showAgentId) cells.push(row.agent_id ?? null)
+      let status = ''
+      if (row.agent_pending) status = '待结算'
+      else if (row.agent_own) status = '代理商自用'
+      cells.push(
         row.agent_cost_ratio ?? null,
         row.agent_cost_quota == null
           ? null
           : costBillQuotaUsd(row.agent_cost_quota),
-        row.agent_pending ? '待结算' : row.agent_own ? '代理商自用' : '',
-      ]
-    }),
-  ]
+        status
+      )
+    })
+  }
+  return [headers, ...values]
 }
 
 function formatExportDateValue(date: string) {
@@ -129,17 +153,12 @@ function getOriginalCostUsd(row: CostStatisticsRow) {
   return cost / row.group_ratio
 }
 
-export function getCostExportRows(rows: CostStatisticsRow[]): XlsxCell[][] {
+export function getCostExportRows(
+  rows: CostStatisticsRow[],
+  includeVideo = true
+): XlsxCell[][] {
   return rows.map((row) => {
-    const isVideo = row.video_has_reference != null
-    const referenceLabel = row.video_has_reference ? '有' : '无'
-    const phaseLabels: Record<string, string> = {
-      precharge: '预扣',
-      settlement: '结算',
-      refund: '失败退款',
-      unresolved: '待核对',
-    }
-    return [
+    const cells: XlsxCell[] = [
       formatExportDateValue(row.date),
       getExportTypeLabel(row.type),
       row.model_name || '',
@@ -166,18 +185,28 @@ export function getCostExportRows(rows: CostStatisticsRow[]): XlsxCell[][] {
       getCostUsd(row),
       getOriginalCostUsd(row),
       row.original_estimated || row.original_quota == null ? '估算' : '快照',
-      isVideo
-        ? phaseLabels[row.billing_phase || ''] || row.billing_phase || ''
-        : '',
-      isVideo ? row.video_resolution || '' : '',
-      isVideo ? referenceLabel : '',
-      isVideo ? row.video_estimated_tokens || 0 : null,
-      isVideo ? row.video_tokens || 0 : null,
-      isVideo ? row.video_settlement_count || 0 : null,
-      isVideo ? nullableNumber(row.output_unit_price) : null,
     ]
+    if (!includeVideo) return cells
+    if (isVideoRow(row)) {
+      const phase = row.billing_phase || ''
+      const referenceLabel = row.video_has_reference ? '有' : '无'
+      cells.push(
+        phaseLabels[phase] || phase,
+        row.video_resolution || '',
+        row.video_has_reference == null ? '' : referenceLabel,
+        row.video_estimated_tokens || 0,
+        row.video_tokens || 0,
+        row.video_settlement_count || 0,
+        nullableNumber(row.output_unit_price)
+      )
+    } else {
+      cells.push('', '', '', null, null, null, null)
+    }
+    return cells
   })
 }
+
+const integerFormat = new Intl.NumberFormat('en-US')
 
 export function getColumnWidth(rows: XlsxCell[][], index: number) {
   const maxLength = rows.reduce((max, row) => {
@@ -185,7 +214,7 @@ export function getColumnWidth(rows: XlsxCell[][], index: number) {
     let text = String(value ?? '')
     if (typeof value === 'number') {
       text = Number.isInteger(value)
-        ? value.toLocaleString('en-US')
+        ? integerFormat.format(value)
         : value.toFixed(6)
     }
     const width = Array.from(text).reduce(

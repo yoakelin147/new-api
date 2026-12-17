@@ -4,9 +4,11 @@ import { useAuthStore } from '@/stores/auth-store'
 import { isAdminRole, ROLE } from '@/lib/roles'
 import { AgentCenter } from '@/features/agents'
 import { CreditLedger } from '@/features/agents/credit-ledger'
+import { OrganizationDashboard } from '@/features/agents/organization-dashboard'
 import { CostStatistics } from '@/features/cost-statistics'
 
 const organizationSections = [
+  'dashboard',
   'customers',
   'pricing',
   'transfers',
@@ -42,6 +44,8 @@ export const Route = createFileRoute('/_authenticated/agents/$section')({
 function OrganizationPage() {
   const { section } = Route.useParams()
   const { agentId } = Route.useSearch()
+  const viewer = useAuthStore((state) => state.auth.user?.id)
+  if (section === 'dashboard') return <OrganizationDashboard key={viewer} />
   if (section === 'transfers')
     return <CreditLedger key={agentId} initialAgentId={agentId} />
   if (section === 'billing')

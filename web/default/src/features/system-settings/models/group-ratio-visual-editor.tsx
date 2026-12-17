@@ -36,6 +36,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { StaticDataTable } from '@/components/data-table'
 import { Dialog } from '@/components/dialog'
+import { RatioInput } from '@/components/ratio-input'
 import { safeJsonParse } from '../utils/json-parser'
 import { GroupChoice } from './group-choice'
 import {
@@ -838,15 +839,11 @@ function SimpleGroupDialog({
         </div>
         <div className='space-y-2'>
           <Label htmlFor='topup-group-ratio'>{t('Ratio')}</Label>
-          <Input
+          <RatioInput
             value={value}
             id='topup-group-ratio'
-            onChange={(e) => {
-              const val = e.target.value
-              if (val === '' || !isNaN(parseFloat(val))) {
-                setValue(val)
-              }
-            }}
+            label={t('Ratio')}
+            onValueChange={setValue}
             placeholder='1.0'
           />
         </div>
@@ -952,15 +949,12 @@ function GroupOverrideDialog({
           </p>
         </div>
         <div className='space-y-2'>
-          <Label>{t('Ratio')}</Label>
-          <Input
+          <Label htmlFor='override-group-ratio'>{t('Ratio')}</Label>
+          <RatioInput
+            id='override-group-ratio'
+            label={t('Ratio')}
             value={ratio}
-            onChange={(e) => {
-              const val = e.target.value
-              if (val === '' || !isNaN(parseFloat(val))) {
-                setRatio(val)
-              }
-            }}
+            onValueChange={setRatio}
             placeholder='0.9'
           />
           <p className='text-muted-foreground text-xs'>

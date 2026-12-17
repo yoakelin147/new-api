@@ -9,6 +9,84 @@ import {
   getCostExportTable,
 } from './export-data'
 
+const textRow = {
+  date: '202612',
+  type: 2,
+  model_name: 'text',
+  billing_mode: '按量倍率',
+  video_has_reference: null,
+  video_estimated_tokens: 0,
+  video_tokens: 0,
+  video_settlement_count: 0,
+  group_ratio: 0.3,
+  original_quota: 100,
+  quota: 30,
+  agent_id: 12,
+  agent_cost_ratio: 0.25,
+  agent_cost_quota: 25,
+} as CostStatisticsRow
+
+test('non-video bills omit all seven video columns without moving reconciliation data out of alignment', () => {
+  const base = COST_EXPORT_HEADERS.slice(
+    0,
+    COST_EXPORT_HEADERS.indexOf('视频计费阶段')
+  )
+  assert.deepEqual(getCostExportTable([], false), [base])
+  for (const [reconcile, admin] of [
+    [false, false],
+    [true, false],
+    [true, true],
+  ]) {
+    const [headers, row] = getCostExportTable([textRow], reconcile, admin)
+    const extra = reconcile
+      ? ['合同倍率', '合同金额 ($)', '代理商结算状态']
+      : []
+    if (admin) extra.unshift('代理商 ID')
+    assert.deepEqual(headers, [...base, ...extra])
+    assert.equal(row.length, headers.length)
+    assert.equal(row[headers.indexOf('原价 ($)')], 100 / 500000)
+    if (reconcile) {
+      assert.equal(row[headers.indexOf('合同倍率')], 0.25)
+      assert.equal(row[headers.indexOf('合同金额 ($)')], 25 / 500000)
+    }
+  }
+})
+
+test('a video on the last page keeps the block for the whole export, including a zero-token refund', () => {
+  const video = {
+    ...textRow,
+    billing_phase: 'refund',
+    type: 6,
+    video_has_reference: false,
+    video_resolution: '720p',
+  }
+  const [headers, ...rows] = getCostExportTable(
+    [...Array(100).fill(textRow), video],
+    true,
+    true
+  )
+  assert.deepEqual(headers.slice(0, COST_EXPORT_HEADERS.length), [
+    ...COST_EXPORT_HEADERS,
+  ])
+  assert.ok(rows.every((row) => row.length === headers.length))
+  const start = headers.indexOf('视频计费阶段')
+  assert.ok(
+    rows[0]
+      .slice(start, start + 7)
+      .every((value) => value == null || value === '')
+  )
+  assert.deepEqual(rows[100].slice(start, start + 7), [
+    '失败退款',
+    '720p',
+    '无',
+    0,
+    0,
+    0,
+    null,
+  ])
+  assert.equal(rows[100][headers.indexOf('代理商 ID')], 12)
+})
+
 test('exports video settlement data without counting a task twice', () => {
   const row = {
     date: '202611',

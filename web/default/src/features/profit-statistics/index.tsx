@@ -84,6 +84,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { DataFreshnessIndicator } from '@/components/data-freshness-indicator'
 import { StaticDataTable } from '@/components/data-table/static/static-data-table'
 import { Main } from '@/components/layout'
+import { RatioInput } from '@/components/ratio-input'
 import { getChannels, getGroups } from '@/features/channels/api'
 import { ModelBadge } from '@/features/usage-logs/components/model-badge'
 import { getUsers } from '@/features/users/api'
@@ -146,11 +147,14 @@ const TYPE_OPTIONS: Array<{ value: ProfitStatisticsType; label: string }> = [
   { value: 'refund', label: 'Refund' },
 ]
 
-const EMPTY_RATIO_FORM: ChannelProfitRatioInput = {
+type RatioForm = Omit<ChannelProfitRatioInput, 'upstream_ratio'> & {
+  upstream_ratio: string
+}
+const EMPTY_RATIO_FORM: RatioForm = {
   channel_id: 0,
   model_name: '',
   group: '',
-  upstream_ratio: 0,
+  upstream_ratio: '0',
   enabled: true,
   remark: '',
 }
@@ -1060,7 +1064,7 @@ function RatioSettingsDialog(props: {
 }) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
-  const [form, setForm] = useState<ChannelProfitRatioInput>(EMPTY_RATIO_FORM)
+  const [form, setForm] = useState<RatioForm>(EMPTY_RATIO_FORM)
   const { data, isLoading } = useQuery({
     queryKey: ['channel-profit-ratios'],
     queryFn: getChannelProfitRatios,
@@ -1159,11 +1163,12 @@ function RatioSettingsDialog(props: {
       toast.error(t('Channel ID is required'))
       return
     }
-    if (form.upstream_ratio < 0) {
+    const ratio = Number(form.upstream_ratio)
+    if (!form.upstream_ratio.trim() || !Number.isFinite(ratio) || ratio < 0) {
       toast.error(t('Upstream ratio must be non-negative'))
       return
     }
-    saveMutation.mutate(form)
+    saveMutation.mutate({ ...form, upstream_ratio: ratio })
   }
 
   const editRatio = (row: ChannelProfitRatio) => {
@@ -1172,7 +1177,7 @@ function RatioSettingsDialog(props: {
       channel_id: row.channel_id,
       model_name: row.model_name || '',
       group: row.group || '',
-      upstream_ratio: row.upstream_ratio,
+      upstream_ratio: String(row.upstream_ratio),
       enabled: row.enabled,
       remark: row.remark || '',
     })
@@ -1239,16 +1244,17 @@ function RatioSettingsDialog(props: {
               />
             </Field>
             <Field>
-              <FieldLabel>{t('Upstream Ratio')}</FieldLabel>
-              <Input
-                type='number'
-                min={0}
-                step='0.01'
+              <FieldLabel htmlFor='upstream-ratio'>
+                {t('Upstream Ratio')}
+              </FieldLabel>
+              <RatioInput
+                id='upstream-ratio'
+                label={t('Upstream Ratio')}
                 value={form.upstream_ratio}
-                onChange={(event) =>
+                onValueChange={(value) =>
                   setForm((current) => ({
                     ...current,
-                    upstream_ratio: Number(event.target.value),
+                    upstream_ratio: value,
                   }))
                 }
               />

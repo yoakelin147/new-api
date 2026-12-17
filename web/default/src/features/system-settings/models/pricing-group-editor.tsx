@@ -51,6 +51,7 @@ import {
   sideDrawerHeaderClassName,
   sideDrawerFooterClassName,
 } from '@/components/drawer-layout'
+import { RatioInput } from '@/components/ratio-input'
 import type { PricingGroup } from './group-pricing-data'
 
 export function PricingGroupEditor(props: {
@@ -165,17 +166,13 @@ export function PricingGroupEditor(props: {
                 <FieldLabel htmlFor='pricing-group-ratio'>
                   {t('Ratio')}
                 </FieldLabel>
-                <Input
+                <RatioInput
                   id='pricing-group-ratio'
-                  type='number'
-                  min={0}
-                  step='any'
+                  label={t('Ratio')}
                   value={draft.ratio}
                   disabled={props.disabled}
                   placeholder={batch ? t('Keep existing ratios') : '1'}
-                  onChange={(event) =>
-                    setDraft({ ...draft, ratio: event.target.value })
-                  }
+                  onValueChange={(ratio) => setDraft({ ...draft, ratio })}
                 />
               </Field>
               <Field>

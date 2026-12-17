@@ -19,6 +19,7 @@ import {
   sideDrawerFormClassName,
   sideDrawerHeaderClassName,
 } from '@/components/drawer-layout'
+import { RatioInput } from '@/components/ratio-input'
 import { request, showAgentActionError } from './api'
 import { PaginatedGroups } from './group-pagination'
 import { collectGroupRates } from './group-rates'
@@ -263,38 +264,40 @@ export function OrganizationGroups({
                     {(visible) => (
                       <div className='divide-border/70 divide-y rounded-xl border px-3'>
                         {visible.map(([name, policy]) => (
-                          <Label
+                          <div
                             key={name}
                             className='flex min-w-0 items-center justify-between gap-4 py-3'
                           >
-                            <span className='min-w-0'>
+                            <Label
+                              htmlFor={`ratio:${name}`}
+                              className='grid min-w-0 gap-1'
+                            >
                               <span className='block font-medium break-all'>
                                 {name}
                               </span>
                               <small className='text-muted-foreground font-normal'>
                                 {t('Contract rate')} {policy.cost}×
                               </small>
-                            </span>
-                            <Input
+                            </Label>
+                            <RatioInput
                               className='w-28 shrink-0 font-mono tabular-nums'
+                              id={`ratio:${name}`}
+                              label={name}
                               name={`ratio:${name}`}
-                              type='number'
-                              step='any'
                               min={policy.cost}
                               max={1000}
-                              placeholder={String(policy.cost)}
+                              inherited={policy.cost}
                               value={
                                 Object.hasOwn(rates, name) ? rates[name] : ''
                               }
-                              onChange={(event) => {
-                                const value = event.target.value
+                              onValueChange={(value) => {
                                 setRates((draft) => ({
                                   ...draft,
                                   [name]: value,
                                 }))
                               }}
                             />
-                          </Label>
+                          </div>
                         ))}
                       </div>
                     )}

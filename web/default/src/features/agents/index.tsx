@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import {
-  ArrowRight,
   Building2,
   UserRoundPen,
   Pencil,
@@ -49,6 +48,7 @@ import {
   sideDrawerFormClassName,
   sideDrawerFooterClassName,
 } from '@/components/drawer-layout'
+import { RatioInput } from '@/components/ratio-input'
 import { ManagedAccountDrawer } from '@/features/users/components/managed-account-drawer'
 import { AgentPage } from './agent-page'
 import { request, showAgentActionError } from './api'
@@ -82,15 +82,14 @@ type Editor =
   | { kind: 'create' }
   | { kind: 'pricing' | 'balance' | 'customer'; account: Account }
 
-export type OrganizationSection = 'overview' | 'customers' | 'pricing'
+export type OrganizationSection = 'customers' | 'pricing'
 
 export function AgentCenter({
-  section = 'overview',
+  section = 'customers',
 }: { section?: OrganizationSection } = {}) {
   const { t } = useTranslation()
   const user = useAuthStore((state) => state.auth.user)
   const admin = isAdminRole(user?.role)
-  const overview = !admin && section === 'overview'
   const pricingView = section === 'pricing'
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState('')
@@ -106,7 +105,7 @@ export function AgentCenter({
   const queryPage = search.trim() === keyword ? page : 1
   const params = new URLSearchParams({
     p: String(queryPage),
-    page_size: overview ? '1' : '20',
+    page_size: '20',
     q: keyword,
     status,
     user_group: group,
@@ -160,7 +159,6 @@ export function AgentCenter({
     ? 'Resellers'
     : (
         {
-          overview: 'Organization overview',
           customers: 'Customer management',
           pricing: 'Pricing management',
         } as const
@@ -169,8 +167,6 @@ export function AgentCenter({
     ? 'Configure contract rates and allocation balances for resellers.'
     : (
         {
-          overview:
-            'Manage your customer accounts, pricing, and reconciliation from one place.',
           customers: 'Allocate quota and manage access for your customers.',
           pricing:
             'Customer rates cannot be lower than the contract rate for each authorized group.',
@@ -194,7 +190,7 @@ export function AgentCenter({
       toast.success(t('Saved successfully'))
     },
   })
-  const canSelect = !admin && !overview
+  const canSelect = !admin
   const matching =
     selection && 'matching' in selection ? selection.matching : undefined
   const selectedIDs =
@@ -287,7 +283,7 @@ export function AgentCenter({
           <span className='bg-background text-foreground ring-border flex size-10 shrink-0 items-center justify-center rounded-xl ring-1'>
             {pricingView ? (
               <Tags className='size-5' aria-hidden='true' />
-            ) : admin || overview ? (
+            ) : admin ? (
               <Building2 className='size-5' aria-hidden='true' />
             ) : (
               <Users className='size-5' aria-hidden='true' />
@@ -317,112 +313,7 @@ export function AgentCenter({
           {profile.error.message}
         </p>
       )}
-      {overview ? (
-        <>
-          <div className='grid gap-3 @xl/content:grid-cols-3'>
-            {[
-              {
-                label: 'Available allocation balance',
-                Icon: Wallet,
-                value: profile.data ? formatLogQuota(profile.data.quota) : '—',
-                accent: true,
-              },
-              {
-                label: 'My customers',
-                Icon: Users,
-                value: accounts.data?.total ?? '—',
-              },
-              {
-                label: 'Authorized groups',
-                Icon: Tags,
-                value: profile.data ? contractGroups.length : '—',
-              },
-            ].map(({ label, Icon, value, accent }) => (
-              <Card
-                key={label}
-                className={
-                  accent ? 'border-primary/20 bg-primary/5' : 'shadow-none'
-                }
-              >
-                <CardContent className='flex items-center gap-4 py-2'>
-                  <span className='bg-background text-foreground ring-border flex size-10 shrink-0 items-center justify-center rounded-xl ring-1'>
-                    <Icon className='size-[18px]' aria-hidden='true' />
-                  </span>
-                  <div className='min-w-0'>
-                    <p className='text-muted-foreground text-sm'>{t(label)}</p>
-                    <p className='mt-1 text-2xl font-semibold tracking-tight tabular-nums'>
-                      {value}
-                    </p>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-          {accounts.error && (
-            <p role='alert' className='text-destructive text-sm'>
-              {accounts.error.message}
-            </p>
-          )}
-          <Card className='shadow-none'>
-            <CardHeader className='flex flex-wrap items-center justify-between gap-3'>
-              <CardTitle>{t('Group pricing')}</CardTitle>
-              <Link
-                to='/agents/$section'
-                params={{ section: 'billing' }}
-                className='border-border bg-background hover:bg-muted focus-visible:ring-ring inline-flex h-8 items-center gap-2 rounded-lg border px-3 text-sm font-medium focus-visible:ring-2'
-              >
-                {t('Platform reconciliation')}
-                <ArrowRight className='size-4' aria-hidden='true' />
-              </Link>
-            </CardHeader>
-            <CardContent>
-              {profile.isLoading ? (
-                <p role='status' className='text-muted-foreground text-sm'>
-                  {t('Loading...')}
-                </p>
-              ) : (
-                profile.data && (
-                  <PaginatedGroups
-                    groups={contractGroups}
-                    pageSize={5}
-                    keywords={([name]) => name}
-                  >
-                    {(visible) => (
-                      <Table>
-                        <TableHeader className='bg-muted/40'>
-                          <TableRow>
-                            <TableHead>{t('Group')}</TableHead>
-                            <TableHead className='text-end'>
-                              {t('Contract rate')}
-                            </TableHead>
-                          </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                          {visible.map(([name, policy]) => (
-                            <TableRow key={name}>
-                              <TableCell className='font-medium'>
-                                {name}
-                                {name === profile.data?.default_group && (
-                                  <Badge variant='secondary' className='ms-2'>
-                                    {t('Default')}
-                                  </Badge>
-                                )}
-                              </TableCell>
-                              <TableCell className='text-end font-mono tabular-nums'>
-                                {policy.cost}×
-                              </TableCell>
-                            </TableRow>
-                          ))}
-                        </TableBody>
-                      </Table>
-                    )}
-                  </PaginatedGroups>
-                )
-              )}
-            </CardContent>
-          </Card>
-        </>
-      ) : (
+      <div className='min-w-0' aria-busy={accounts.isFetching}>
         <Card className='gap-3 shadow-none'>
           {admin && (
             <CardHeader className='flex items-center justify-between gap-3'>
@@ -846,7 +737,7 @@ export function AgentCenter({
             )}
           </CardContent>
         </Card>
-      )}
+      </div>
       {batchOpen && (
         <CustomerBatchGroupDialog
           count={selectedCount}
@@ -1128,11 +1019,14 @@ function AgentEditor(props: {
                           'border-blue-500/25 bg-blue-500/10 text-blue-800 dark:border-blue-400/35 dark:bg-blue-400/15 dark:text-blue-300'
                       }
                       return (
-                        <Label
+                        <div
                           key={name}
                           className='flex min-w-0 items-center justify-between gap-4 py-3'
                         >
-                          <span className='min-w-0'>
+                          <Label
+                            htmlFor={`retail:${name}`}
+                            className='grid min-w-0 gap-1'
+                          >
                             <span className='flex flex-wrap items-center gap-2'>
                               <span className='font-medium break-all'>
                                 {name}
@@ -1149,21 +1043,19 @@ function AgentEditor(props: {
                                 rate: policy.cost,
                               })}
                             </small>
-                          </span>
-                          <Input
+                          </Label>
+                          <RatioInput
                             className='w-28 shrink-0 font-mono tabular-nums'
-                            type='number'
+                            id={`retail:${name}`}
+                            label={name}
                             name={`retail:${name}`}
                             min={policy.cost}
                             max={1000}
-                            step='any'
-                            placeholder={String(inheritedRate)}
+                            inherited={inheritedRate}
                             value={input.value}
-                            onChange={(event) =>
-                              writeRate(name, event.target.value)
-                            }
+                            onValueChange={(value) => writeRate(name, value)}
                           />
-                        </Label>
+                        </div>
                       )
                     })}
                   </div>
@@ -1254,22 +1146,27 @@ function AgentEditor(props: {
                               <span className='break-all'>{name}</span>
                             </label>
                             {active && (
-                              <Label className='flex items-center gap-2 text-xs'>
-                                {t('Contract rate')}
-                                <Input
-                                  className='w-24 font-mono tabular-nums'
+                              <div className='flex items-center gap-2'>
+                                <Label
+                                  htmlFor={`cost:${name}`}
+                                  className='text-xs'
+                                >
+                                  {t('Contract rate')}
+                                </Label>
+                                <RatioInput
+                                  className='w-28 font-mono tabular-nums'
+                                  id={`cost:${name}`}
+                                  label={`${t('Contract rate')} · ${name}`}
                                   name={`cost:${name}`}
-                                  type='number'
                                   min={0}
                                   max={1000}
-                                  step='any'
                                   required
                                   value={adminValue(name, platform)}
-                                  onChange={(event) =>
-                                    writeRate(name, event.target.value)
+                                  onValueChange={(value) =>
+                                    writeRate(name, value)
                                   }
                                 />
-                              </Label>
+                              </div>
                             )}
                           </div>
                         )

@@ -107,6 +107,8 @@ curl -sS --get 'https://YOUR_NEWAPI_DOMAIN/api/cost_statistics/token' \
 
 ## XLSX 字段对应
 
+XLSX 导出按本次筛选的全部记录（不只当前页）决定列：没有视频计费记录时，数据表隐藏 7 个视频专属列，说明表也省略视频说明。存在视频预扣、结算、退款或待核对记录时保留这些列，普通记录对应的单元格留空。没有参考视频的文生视频也计入判断。JSON 接口字段保持不变。
+
 | API 字段 | XLSX 列与含义 |
 | --- | --- |
 | date | 日期 YYYY-MM-DD |

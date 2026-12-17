@@ -174,6 +174,8 @@ func SetApiRouter(router *gin.Engine) {
 
 		agents := apiRouter.Group("/agents", middleware.AgentAuth())
 		agents.GET("/profile", controller.AgentProfile)
+		agents.GET("/overview", controller.AgentOverview)
+		agents.GET("/dashboard", controller.AgentDashboard)
 		agents.POST("/user-groups", middleware.CriticalRateLimit(), controller.AgentSaveUserGroup)
 		agents.PUT("/user-groups/:key", middleware.CriticalRateLimit(), controller.AgentSaveUserGroup)
 		agents.DELETE("/user-groups/:key", middleware.CriticalRateLimit(), controller.AgentDeleteUserGroup)
