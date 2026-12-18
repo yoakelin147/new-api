@@ -25,6 +25,9 @@ services:
       REDIS_CONN_STRING: "redis://:${AGENT_REDIS_PASSWORD:-agent-local-redis}@redis:6379"
       CLICKHOUSE_DSN: "clickhouse://newapi:${AGENT_CLICKHOUSE_PASSWORD:-agent-local-ch}@clickhouse:9000/logs"
       CLICKHOUSE_NODE_ID: "0"
+      # 与默认实例隔离，避免复用生产密钥。
+      SESSION_SECRET: "${AGENT_SESSION_SECRET:-}"
+      CRYPTO_SECRET: "${AGENT_CRYPTO_SECRET:-}"
       TZ: Asia/Shanghai
       ERROR_LOG_ENABLED: "true"
       BATCH_UPDATE_ENABLED: "true"

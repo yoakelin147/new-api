@@ -20,6 +20,7 @@ import { useMemo, useState } from 'react'
 import { CalendarDays } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import dayjs from '@/lib/dayjs'
+import { yesterdayRange } from '@/lib/report-period'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -92,13 +93,16 @@ export function CompactDateTimeRangePicker({
     setOpen(false)
   }
 
-  const applyPreset = (kind: 'today' | '7d' | 'week' | '30d' | 'month') => {
+  const applyPreset = (
+    kind: 'today' | 'yesterday' | '7d' | 'week' | '30d' | 'month'
+  ) => {
     const now = dayjs()
     const presets = {
       today: {
         start: now.startOf('day').toDate(),
         end: now.endOf('day').toDate(),
       },
+      yesterday: yesterdayRange(now.toDate()),
       '7d': {
         start: now.subtract(6, 'day').startOf('day').toDate(),
         end: now.endOf('day').toDate(),
@@ -187,6 +191,15 @@ export function CompactDateTimeRangePicker({
               onClick={() => applyPreset('today')}
             >
               {t('Today')}
+            </Button>
+            <Button
+              type='button'
+              variant='secondary'
+              size='sm'
+              className='h-7 flex-1 px-2 text-xs'
+              onClick={() => applyPreset('yesterday')}
+            >
+              {t('Yesterday')}
             </Button>
             <Button
               type='button'

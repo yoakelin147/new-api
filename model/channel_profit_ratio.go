@@ -1,11 +1,15 @@
 package model
 
 import (
+	"encoding/hex"
 	"errors"
+	"math"
 	"sort"
 	"strings"
 
 	"github.com/QuantumNous/new-api/common"
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 type ChannelProfitRatio struct {
@@ -19,6 +23,18 @@ type ChannelProfitRatio struct {
 	CreatedAt     int64   `json:"created_at" gorm:"bigint"`
 	UpdatedAt     int64   `json:"updated_at" gorm:"bigint"`
 	ChannelName   string  `json:"channel_name" gorm:"-"`
+	Revision      string  `json:"revision,omitempty" gorm:"-"`
+}
+
+// Only management responses need an optimistic check. UpdatedAt alone is in
+// seconds, so two edits in one second must still yield different revisions.
+func (r ChannelProfitRatio) revision() string {
+	r.ChannelName, r.Revision = "", ""
+	data, err := common.Marshal(r)
+	if err != nil {
+		return ""
+	}
+	return hex.EncodeToString(common.Sha256Raw(data))
 }
 
 type ChannelProfitRatioInput struct {
@@ -49,15 +65,22 @@ func ListChannelProfitRatios() ([]*ChannelProfitRatio, error) {
 	}
 	for _, ratio := range ratios {
 		ratio.ChannelName = names[ratio.ChannelId]
+		ratio.Revision = ratio.revision()
 	}
 	return ratios, nil
 }
 
 func SaveChannelProfitRatio(input ChannelProfitRatioInput) (*ChannelProfitRatio, error) {
+	if strings.TrimSpace(input.Group) != "" {
+		return nil, errors.New("上游倍率仅支持渠道和模型，历史分组规则请通过合并或删除处理")
+	}
+	if input.Id < 0 {
+		return nil, errors.New("无效的渠道上游倍率配置")
+	}
 	if input.ChannelId <= 0 {
 		return nil, errors.New("渠道 ID 不能为空")
 	}
-	if input.UpstreamRatio < 0 {
+	if input.UpstreamRatio < 0 || math.IsNaN(input.UpstreamRatio) || math.IsInf(input.UpstreamRatio, 0) {
 		return nil, errors.New("上游倍率不能小于 0")
 	}
 	now := common.GetTimestamp()
@@ -65,7 +88,7 @@ func SaveChannelProfitRatio(input ChannelProfitRatioInput) (*ChannelProfitRatio,
 		Id:            input.Id,
 		ChannelId:     input.ChannelId,
 		ModelName:     strings.TrimSpace(input.ModelName),
-		Group:         strings.TrimSpace(input.Group),
+		Group:         "",
 		UpstreamRatio: input.UpstreamRatio,
 		Enabled:       input.Enabled,
 		Remark:        strings.TrimSpace(input.Remark),
@@ -86,10 +109,10 @@ func SaveChannelProfitRatio(input ChannelProfitRatioInput) (*ChannelProfitRatio,
 			return nil, errors.New("保存渠道上游倍率失败")
 		}
 	} else {
-		err := DB.Model(&ChannelProfitRatio{}).Where("id = ?", ratio.Id).Updates(map[string]interface{}{
+		// Missing group in an old client's update must never promote a legacy rule.
+		err := DB.Model(&ChannelProfitRatio{}).Where("id = ? AND "+commonGroupCol+" = ?", ratio.Id, "").Updates(map[string]interface{}{
 			"channel_id":     ratio.ChannelId,
 			"model_name":     ratio.ModelName,
-			"group":          ratio.Group,
 			"upstream_ratio": ratio.UpstreamRatio,
 			"enabled":        ratio.Enabled,
 			"remark":         ratio.Remark,
@@ -99,8 +122,8 @@ func SaveChannelProfitRatio(input ChannelProfitRatioInput) (*ChannelProfitRatio,
 			common.SysError("failed to update channel profit ratio: " + err.Error())
 			return nil, errors.New("保存渠道上游倍率失败")
 		}
-		if err := DB.First(ratio, ratio.Id).Error; err != nil {
-			return nil, errors.New("查询渠道上游倍率失败")
+		if err := DB.Where(commonGroupCol+" = ?", "").First(ratio, ratio.Id).Error; err != nil {
+			return nil, errors.New("规则不存在或属于历史分组规则，请刷新后重试")
 		}
 	}
 	names, err := getChannelNameMap(map[int]struct{}{ratio.ChannelId: struct{}{}})
@@ -108,18 +131,86 @@ func SaveChannelProfitRatio(input ChannelProfitRatioInput) (*ChannelProfitRatio,
 		return nil, err
 	}
 	ratio.ChannelName = names[ratio.ChannelId]
+	ratio.Revision = ratio.revision()
 	return ratio, nil
 }
 
-func DeleteChannelProfitRatio(id int) error {
+var errRatioChanged = errors.New("上游倍率规则已变化，请刷新后重新确认")
+
+type ChannelProfitRatioMerge struct {
+	Revision       string `json:"revision"`
+	TargetRevision string `json:"target_revision"`
+	Keep           string `json:"keep"`
+}
+
+// Lock and compare the exact rule shown to the administrator. No schema or
+// data migration is needed, and legacy rules retain their original priority.
+func changeProfitRatio(id int, revision string, change func(*gorm.DB, ChannelProfitRatio) error) error {
 	if id <= 0 {
 		return errors.New("无效的渠道上游倍率配置")
 	}
-	if err := DB.Delete(&ChannelProfitRatio{}, id).Error; err != nil {
-		common.SysError("failed to delete channel profit ratio: " + err.Error())
-		return errors.New("删除渠道上游倍率失败")
+	err := DB.Transaction(func(tx *gorm.DB) error {
+		var source ChannelProfitRatio
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&source, id).Error; err != nil {
+			return err
+		}
+		// Older clients may still delete ordinary channel rules by ID alone.
+		if (source.Group != "" && revision == "") || (revision != "" && revision != source.revision()) {
+			return errRatioChanged
+		}
+		return change(tx, source)
+	})
+	if errors.Is(err, gorm.ErrRecordNotFound) || errors.Is(err, errRatioChanged) {
+		return errRatioChanged
+	}
+	if err != nil {
+		common.SysError("failed to change channel profit ratio: " + err.Error())
+		return errors.New("操作失败，请刷新上游倍率配置后重试")
 	}
 	return nil
+}
+
+func DeleteChannelProfitRatio(id int, revision string) error {
+	return changeProfitRatio(id, revision, func(tx *gorm.DB, source ChannelProfitRatio) error {
+		return tx.Delete(&source).Error
+	})
+}
+
+func MergeChannelProfitRatio(id int, input ChannelProfitRatioMerge) error {
+	if input.Revision == "" || (input.Keep != "legacy" && input.Keep != "current") {
+		return errors.New("请确认要保留的倍率规则")
+	}
+	return changeProfitRatio(id, input.Revision, func(tx *gorm.DB, source ChannelProfitRatio) error {
+		if source.Group == "" {
+			return errRatioChanged
+		}
+		// Derive the target from the stored scope, never from a client-supplied ID.
+		var target ChannelProfitRatio
+		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("channel_id = ? AND model_name = ? AND "+commonGroupCol+" = ?", source.ChannelId, source.ModelName, "").
+			Take(&target).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			if input.TargetRevision != "" || input.Keep != "legacy" {
+				return errRatioChanged
+			}
+			return tx.Model(&source).Updates(map[string]any{"group": "", "updated_at": common.GetTimestamp()}).Error
+		}
+		if err != nil {
+			return err
+		}
+		if input.TargetRevision == "" || target.revision() != input.TargetRevision || target.ModelName != source.ModelName {
+			return errRatioChanged
+		}
+		if input.Keep == "legacy" {
+			if err := tx.Model(&target).Updates(map[string]any{
+				"upstream_ratio": source.UpstreamRatio, "enabled": source.Enabled,
+				"remark": source.Remark, "updated_at": common.GetTimestamp(),
+			}).Error; err != nil {
+				return err
+			}
+		}
+		return tx.Delete(&source).Error
+	})
 }
 
 func getEnabledChannelProfitRatios(channelIds map[int]struct{}) (map[int][]ChannelProfitRatio, error) {

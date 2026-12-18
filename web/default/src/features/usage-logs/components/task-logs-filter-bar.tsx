@@ -186,7 +186,7 @@ export function TaskLogsFilterBar<TData>(props: TaskLogsFilterBarProps<TData>) {
         aria-label={t('Task ID')}
         placeholder={placeholder}
         value={filterValue}
-        onChange={(e) => handleFilterChange(e.target.value)}
+        onValueChange={handleFilterChange}
         onKeyDown={handleKeyDown}
       />
     </LogsFilterField>
@@ -196,7 +196,7 @@ export function TaskLogsFilterBar<TData>(props: TaskLogsFilterBarProps<TData>) {
       <LogsFilterInput
         placeholder={t('Channel ID')}
         value={filters.channel || ''}
-        onChange={(e) => handleChange('channel', e.target.value)}
+        onValueChange={(value) => handleChange('channel', value)}
         onKeyDown={handleKeyDown}
       />
     </LogsFilterField>

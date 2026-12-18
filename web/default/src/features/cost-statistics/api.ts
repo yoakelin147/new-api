@@ -17,8 +17,11 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { api } from '@/lib/api'
+import { fetchReport } from '@/features/export-history/api'
+import type { ExportRecord, Source } from '@/features/export-history/storage'
 import { buildQueryParams } from '@/features/usage-logs/lib/utils'
 import type {
+  CostFilterField,
   CostStatisticsFilters,
   CostStatisticsResponse,
   CostStatisticsSubject,
@@ -32,15 +35,9 @@ export async function getCostStatistics(params: {
   subject?: CostStatisticsSubject
   exportAll?: boolean
 }): Promise<CostStatisticsResponse> {
-  let endpoint = '/api/cost_statistics/self'
-  if (params.isAdmin) {
-    endpoint = '/api/cost_statistics/'
-  } else if (params.subject === 'reconciliation') {
-    endpoint = '/api/agents/reconciliation'
-  } else if (params.subject && params.subject !== 'self') {
-    endpoint = '/api/cost_statistics/managed'
-  }
+  const source = costSource(params.isAdmin, params.subject)
   const query = buildQueryParams({
+    options: params.exportAll ? undefined : 1,
     p: params.page,
     page_size: params.pageSize,
     period: params.filters.period,
@@ -69,6 +66,43 @@ export async function getCostStatistics(params: {
         : undefined,
     export: params.exportAll ? 'true' : undefined,
   })
-  const res = await api.get(`${endpoint}?${query}`, { skipBusinessError: true })
-  return res.data
+  const response = await fetchReport<CostStatisticsResponse>(source, query)
+  if (response.data) response.data.receipt = response.history.receipt
+  return response
+}
+
+export function costSource(
+  admin: boolean,
+  subject?: CostStatisticsSubject
+): Source {
+  if (admin) return 'admin'
+  if (subject === 'reconciliation') return 'reconciliation'
+  if (subject && subject !== 'self') return 'managed'
+  return 'self'
+}
+
+export async function repeatCostReport(record: ExportRecord) {
+  const response = await fetchReport<CostStatisticsResponse>(
+    record.source,
+    record
+  )
+  if (response.data) response.data.receipt = response.history.receipt
+  return response
+}
+
+export async function getAdminCostOptions(
+  params: {
+    field: CostFilterField
+    q: string
+    channel?: string
+    agent_id?: string
+  },
+  signal: AbortSignal
+) {
+  const query = buildQueryParams(params)
+  const res = await api.get<{
+    success: boolean
+    data?: { value: string; label: string }[]
+  }>(`/api/cost_statistics/options?${query}`, { signal })
+  return res.data.success ? (res.data.data ?? []) : []
 }

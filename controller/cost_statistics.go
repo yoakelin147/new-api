@@ -24,6 +24,23 @@ const (
 	maxNonAdminCostStatisticsCustomRangeSeconds int64 = 31 * 24 * 60 * 60
 )
 
+func GetCostFilterOptions(c *gin.Context) {
+	field, keyword := c.Query("field"), strings.TrimSpace(c.Query("q"))
+	channel, errChannel := strconv.Atoi(c.DefaultQuery("channel", "0"))
+	agent, errAgent := strconv.Atoi(c.DefaultQuery("agent_id", "0"))
+	if !slices.Contains([]string{"model", "group", "channel", "agent_id", "username"}, field) || len([]rune(keyword)) > 255 || errChannel != nil || channel < 0 || errAgent != nil || agent < 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "费用统计筛选参数无效"})
+		return
+	}
+	options, err := model.AdminCostOptions(c.Request.Context(), field, keyword, channel, agent)
+	if err != nil {
+		common.ApiErrorMsg(c, "查询筛选选项失败")
+		return
+	}
+	c.Header("Cache-Control", "private, no-store")
+	common.ApiSuccess(c, options)
+}
+
 func GetCostStatistics(c *gin.Context) {
 	handleCostStatistics(c, true)
 }
@@ -67,10 +84,12 @@ func handleCostStatisticsWithQuery(c *gin.Context, isAdmin bool, userIds []int) 
 			row.AgentID = 0
 		}
 	}
+	attachExportReceipt(c, data.StartTimestamp, data.EndTimestamp)
 	c.JSON(http.StatusOK, gin.H{"success": true, "message": "", "data": data})
 }
 
 type costStatisticsData struct {
+	Options        *model.CostFilterOptions    `json:"options,omitempty"`
 	Page           int                         `json:"page"`
 	PageSize       int                         `json:"page_size"`
 	Total          int                         `json:"total"`
@@ -160,6 +179,9 @@ func queryCostStatistics(c *gin.Context, isAdmin bool, userIds []int) (*costStat
 			query.UserIds = append(ids, query.AgentID)
 		}
 	}
+	if !exportAll && c.Query("options") == "1" {
+		query.FilterOptions = &model.CostFilterOptions{Models: []string{}, Groups: []string{}, Tokens: []string{}}
+	}
 	query.ExportAll = exportAll
 	startIdx := pageInfo.GetStartIdx()
 	pageSize := pageInfo.GetPageSize()
@@ -176,7 +198,8 @@ func queryCostStatistics(c *gin.Context, isAdmin bool, userIds []int) (*costStat
 	pageInfo.SetItems(rows)
 	c.Header("X-Log-Source", query.ReadState.Source())
 	return &costStatisticsData{
-		Page: pageInfo.Page, PageSize: pageInfo.PageSize, Total: total, Items: rows,
+		Options: query.FilterOptions,
+		Page:    pageInfo.Page, PageSize: pageInfo.PageSize, Total: total, Items: rows,
 		Summary: summary, Period: period, Granularity: granularity, StartTimestamp: startTimestamp, EndTimestamp: endTimestamp,
 	}, nil
 }

@@ -187,6 +187,7 @@ func SetApiRouter(router *gin.Engine) {
 		agents.POST("/customers/:id/quota", middleware.CriticalRateLimit(), controller.AgentTransferQuota)
 		agents.GET("/transfers", controller.AgentTransfers)
 		agents.GET("/reconciliation", controller.GetAgentReconciliation)
+		agents.GET("/reconciliation/replay", middleware.UserCriticalRateLimit("export-replay"), controller.ReplayExport(controller.GetAgentReconciliation))
 		adminAgents := apiRouter.Group("/admin/agents", middleware.AdminAuth())
 		adminAgents.GET("/", controller.AdminAgents)
 		adminAgents.GET("/transfers", controller.AdminAgentTransfers)
@@ -347,16 +348,22 @@ func SetApiRouter(router *gin.Engine) {
 		{
 			costStatisticsRoute.GET("/token", middleware.DisableCache(), middleware.CustomerBillAudit(), middleware.PersonalAccessTokenAuth(), middleware.CostStatisticsAPIRateLimit(), controller.GetTokenCostStatistics)
 			costStatisticsRoute.GET("/", middleware.AdminAuth(), controller.GetCostStatistics)
+			costStatisticsRoute.GET("/options", middleware.AdminAuth(), controller.GetCostFilterOptions)
+			costStatisticsRoute.GET("/replay", middleware.AdminAuth(), middleware.UserCriticalRateLimit("export-replay"), controller.ReplayExport(controller.GetCostStatistics))
 			costStatisticsRoute.GET("/self", middleware.UserAuth(), controller.GetSelfCostStatistics)
+			costStatisticsRoute.GET("/self/replay", middleware.UserAuth(), middleware.UserCriticalRateLimit("export-replay"), controller.ReplayExport(controller.GetSelfCostStatistics))
 			costStatisticsRoute.GET("/managed", middleware.AgentOrSalesAuth(), controller.GetManagedCostStatistics)
+			costStatisticsRoute.GET("/managed/replay", middleware.AgentOrSalesAuth(), middleware.UserCriticalRateLimit("export-replay"), controller.ReplayExport(controller.GetManagedCostStatistics))
 		}
 
 		profitStatisticsRoute := apiRouter.Group("/profit_statistics")
 		profitStatisticsRoute.Use(middleware.AdminAuth())
 		{
 			profitStatisticsRoute.GET("/", controller.GetProfitStatistics)
+			profitStatisticsRoute.GET("/replay", middleware.UserCriticalRateLimit("export-replay"), controller.ReplayExport(controller.GetProfitStatistics))
 			profitStatisticsRoute.GET("/ratios", controller.ListChannelProfitRatios)
 			profitStatisticsRoute.POST("/ratios", controller.SaveChannelProfitRatio)
+			profitStatisticsRoute.POST("/ratios/:id/merge", controller.MergeChannelProfitRatio)
 			profitStatisticsRoute.DELETE("/ratios/:id", controller.DeleteChannelProfitRatio)
 		}
 
@@ -374,6 +381,7 @@ func SetApiRouter(router *gin.Engine) {
 		logRoute := apiRouter.Group("/log")
 		logRoute.GET("/", middleware.AdminAuth(), controller.GetAllLogs)
 		logRoute.GET("/export", middleware.AdminAuth(), controller.ExportAllLogs)
+		logRoute.GET("/export/replay", middleware.AdminAuth(), middleware.UserCriticalRateLimit("export-replay"), controller.ReplayExport(controller.ExportAllLogs))
 		logRoute.GET("/agent-customers", middleware.AdminAuth(), controller.GetAgentCustomerSubjects)
 		logRoute.DELETE("/", middleware.AdminAuth(), controller.DeleteHistoryLogs)
 		logRoute.GET("/stat", middleware.AdminAuth(), controller.GetLogsStat)

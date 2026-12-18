@@ -17,6 +17,8 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { api } from '@/lib/api'
+import { fetchReport } from '@/features/export-history/api'
+import type { ExportRecord } from '@/features/export-history/storage'
 import { buildQueryParams } from './lib/utils'
 import type {
   GetLogsParams,
@@ -78,15 +80,13 @@ export const getAllLogs = (params: GetLogsParams = {}) =>
   fetchLogs('/api/log', params, true)
 
 export async function exportAllLogs(
-  params: GetLogsParams = {}
-): Promise<ExportLogsResponse> {
-  const queryParams = buildQueryParams(
-    params as unknown as Record<string, unknown>
+  params: GetLogsParams = {},
+  replay?: ExportRecord
+) {
+  return fetchReport<ExportLogsResponse>(
+    'logs',
+    replay ?? buildQueryParams({ ...params })
   )
-  const res = await api.get(`/api/log/export?${queryParams}`, {
-    skipBusinessError: true,
-  })
-  return res.data
 }
 
 export const getUserLogs = (

@@ -9,6 +9,16 @@ docs
 .gocache
 /data/
 /logs/
+# Keep local deployment files, databases and generated artifacts out of COPY . .
+/docker-compose*.yml
+/docker-compose*.yaml
+/compose*.yml
+/compose*.yaml
+/one-api.db*
+/.local-tests/
+/.playwright-cli/
+/tmp/
+/output/
 /.env
 /.env.*
 !/.env.example

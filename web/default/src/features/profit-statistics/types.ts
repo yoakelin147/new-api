@@ -16,13 +16,9 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import type { ReportPeriod } from '@/lib/report-period'
 
-export type ProfitStatisticsPeriod =
-  | 'today'
-  | 'week'
-  | 'month'
-  | 'last_month'
-  | 'custom'
+export type ProfitStatisticsPeriod = ReportPeriod
 export type ProfitStatisticsType = 'all' | 'consume' | 'refund'
 export type ProfitCostStatus = 'configured' | 'unconfigured' | 'estimated'
 
@@ -75,6 +71,7 @@ export interface ProfitStatisticsSummary {
 }
 
 export interface ProfitStatisticsData {
+  receipt?: string
   page: number
   page_size: number
   total: number
@@ -92,6 +89,7 @@ export interface ProfitStatisticsResponse {
 }
 
 export interface ChannelProfitRatio {
+  revision: string
   id: number
   channel_id: number
   channel_name: string
@@ -108,7 +106,6 @@ export interface ChannelProfitRatioInput {
   id?: number
   channel_id: number
   model_name?: string
-  group?: string
   upstream_ratio: number
   enabled: boolean
   remark?: string
@@ -125,3 +122,11 @@ export interface ChannelProfitRatioResponse {
   message?: string
   data?: ChannelProfitRatio
 }
+
+export type RatioAction =
+  | { kind: 'delete'; source: ChannelProfitRatio }
+  | { kind: 'merge'; source: ChannelProfitRatio; target?: ChannelProfitRatio }
+
+export type RatioChange =
+  | Extract<RatioAction, { kind: 'delete' }>
+  | (Extract<RatioAction, { kind: 'merge' }> & { keep: 'legacy' | 'current' })

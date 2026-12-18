@@ -63,6 +63,16 @@ func ExportAllLogs(c *gin.Context) {
 	logType, _ := strconv.Atoi(c.Query("type"))
 	startTimestamp, _ := strconv.ParseInt(c.Query("start_timestamp"), 10, 64)
 	endTimestamp, _ := strconv.ParseInt(c.Query("end_timestamp"), 10, 64)
+	if c.Query("history") == "1" {
+		// Do not include later activity when a default log filter ends in the future.
+		now := common.GetTimestamp()
+		if endTimestamp == 0 || endTimestamp > now {
+			endTimestamp = now
+		}
+		if startTimestamp == 0 {
+			startTimestamp = 1
+		}
+	}
 	channel, _ := strconv.Atoi(c.Query("channel"))
 	var logs []*model.Log
 	for offset := 0; ; offset += usageLogExportBatchSize {
@@ -92,6 +102,7 @@ func ExportAllLogs(c *gin.Context) {
 		}
 	}
 	c.Header("X-Log-Source", readState.Source())
+	attachExportReceipt(c, startTimestamp, endTimestamp)
 	common.ApiSuccess(c, logs)
 }
 

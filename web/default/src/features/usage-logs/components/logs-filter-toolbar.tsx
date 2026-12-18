@@ -74,10 +74,27 @@ export function LogsFilterField(props: LogsFilterFieldProps) {
   )
 }
 
-export function LogsFilterInput(props: ComponentProps<typeof Input>) {
+export function LogsFilterInput({
+  onValueChange,
+  ...props
+}: Omit<ComponentProps<typeof Input>, 'onChange'> & {
+  onValueChange: (value: string) => void
+}) {
   return (
     <Input
       {...props}
+      onChange={(e) => onValueChange(e.currentTarget.value)}
+      onBlur={(e) => {
+        const value = e.currentTarget.value
+        if (value !== value.trim()) onValueChange(value.trim())
+        props.onBlur?.(e)
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+          onValueChange(e.currentTarget.value.trim())
+        }
+        if (!e.nativeEvent.isComposing) props.onKeyDown?.(e)
+      }}
       className={cn('h-8 min-w-0 text-sm leading-5', props.className)}
     />
   )
@@ -114,7 +131,7 @@ export function LogsFilterToolbar<TData>(props: LogsFilterToolbarProps<TData>) {
 
           <div className='mt-2 flex flex-col gap-2'>
             {props.stats}
-            <div className='flex items-center justify-end gap-1.5'>
+            <div className='flex flex-wrap items-center justify-end gap-1.5'>
               {props.actions}
               <DrawerTrigger asChild>
                 <Button

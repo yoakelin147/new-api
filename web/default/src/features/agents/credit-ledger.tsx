@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowDownLeft, ArrowUpRight, ChevronDown, Wallet } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
 import { useAuthStore } from '@/stores/auth-store'
 import { api } from '@/lib/api'
 import { formatLogQuota } from '@/lib/format'
@@ -10,7 +11,6 @@ import { dateToUnixTimestamp } from '@/lib/time'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
   Popover,
@@ -26,6 +26,8 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { CompactDateTimeRangePicker } from '@/components/compact-date-time-range-picker'
+import { CostFilterInput } from '@/features/cost-statistics/cost-filters'
+import { isValidFilterId } from '@/features/cost-statistics/lib/filter-id'
 import { AgentPage } from './agent-page'
 
 type CreditRow = {
@@ -166,7 +168,18 @@ export function CreditLedger({ initialAgentId }: { initialAgentId?: number }) {
             className='flex flex-wrap items-end gap-3'
             onSubmit={(event) => {
               event.preventDefault()
-              setFilter(draft)
+              const agent = admin ? draft.agent.trim() : ''
+              if (agent && !isValidFilterId(agent)) {
+                toast.error(
+                  [t('Reseller ID'), t('Please enter a valid number')].join(
+                    ' · '
+                  )
+                )
+                return
+              }
+              const next = { ...draft, agent }
+              setDraft(next)
+              setFilter(next)
               setPage(1)
             }}
           >
@@ -195,18 +208,18 @@ export function CreditLedger({ initialAgentId }: { initialAgentId?: number }) {
               </select>
             </Label>
             {admin && (
-              <Label className='grid gap-1.5'>
-                {t('Reseller ID')}
-                <Input
-                  className='w-32'
-                  type='number'
-                  min={1}
+              <div className='grid w-full min-w-0 gap-1.5 sm:w-64'>
+                <Label htmlFor='credit-ledger-agent'>{t('Reseller ID')}</Label>
+                <CostFilterInput
+                  id='credit-ledger-agent'
+                  field='agent_id'
+                  label={t('Reseller ID')}
                   value={draft.agent}
-                  onChange={(event) =>
-                    setDraft({ ...draft, agent: event.target.value })
+                  onChange={(agent) =>
+                    setDraft((current) => ({ ...current, agent }))
                   }
                 />
-              </Label>
+              </div>
             )}
             <Button type='submit'>{t('Search')}</Button>
             <Button

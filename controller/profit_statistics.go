@@ -53,6 +53,7 @@ func GetProfitStatistics(c *gin.Context) {
 		return
 	}
 
+	attachExportReceipt(c, startTimestamp, endTimestamp)
 	pageInfo.SetTotal(total)
 	pageInfo.SetItems(rows)
 	c.Header("X-Log-Source", query.ReadState.Source())
@@ -95,13 +96,27 @@ func SaveChannelProfitRatio(c *gin.Context) {
 	common.ApiSuccess(c, ratio)
 }
 
+func MergeChannelProfitRatio(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	var input model.ChannelProfitRatioMerge
+	if err != nil || id <= 0 || c.ShouldBindJSON(&input) != nil {
+		common.ApiErrorMsg(c, "合并上游倍率配置参数无效")
+		return
+	}
+	if err := model.MergeChannelProfitRatio(id, input); err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	common.ApiSuccess(c, nil)
+}
+
 func DeleteChannelProfitRatio(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
 		common.ApiError(c, err)
 		return
 	}
-	if err := model.DeleteChannelProfitRatio(id); err != nil {
+	if err := model.DeleteChannelProfitRatio(id, c.Query("revision")); err != nil {
 		common.ApiError(c, err)
 		return
 	}

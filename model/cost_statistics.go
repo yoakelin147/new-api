@@ -33,7 +33,8 @@ type CostStatisticsQuery struct {
 	Granularity         string
 	// ExportAll disables result pagination for the authenticated export path.
 	// Summary aggregation is unchanged; only the returned rows are unpaged.
-	ExportAll bool
+	ExportAll     bool
+	FilterOptions *CostFilterOptions
 }
 
 type CostStatisticsSummary struct {
@@ -451,6 +452,9 @@ func GetCostStatistics(query CostStatisticsQuery, startIdx int, pageSize int) ([
 	})
 
 	total := len(rows)
+	if query.FilterOptions != nil && !query.ExportAll {
+		query.FilterOptions.collect(rows)
+	}
 	if query.ExportAll {
 		return rows, total, summary, nil
 	}

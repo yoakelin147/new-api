@@ -39,44 +39,30 @@ export function buildSearchParams(
   filters: LogFilters,
   logCategory: LogCategory
 ): Record<string, unknown> {
-  const baseParams: Record<string, unknown> = {
-    ...(filters.startTime && { startTime: filters.startTime.getTime() }),
-    ...(filters.endTime && { endTime: filters.endTime.getTime() }),
-    ...(filters.channel && { channel: filters.channel }),
+  const result: Record<string, unknown> = {}
+  if (filters.startTime) result.startTime = filters.startTime.getTime()
+  if (filters.endTime) result.endTime = filters.endTime.getTime()
+  const add = (field: string, value?: string) => {
+    const text = value?.trim()
+    if (text) result[field] = text
   }
-
-  switch (logCategory) {
-    case 'common': {
-      const commonFilters = filters as CommonLogFilters
-      return {
-        ...baseParams,
-        ...(commonFilters.model && { model: commonFilters.model }),
-        ...(commonFilters.token && { token: commonFilters.token }),
-        ...(commonFilters.group && { group: commonFilters.group }),
-        ...(commonFilters.username && { username: commonFilters.username }),
-        ...(commonFilters.requestId && { requestId: commonFilters.requestId }),
-        ...(commonFilters.upstreamRequestId && {
-          upstreamRequestId: commonFilters.upstreamRequestId,
-        }),
-      }
-    }
-    case 'drawing': {
-      const drawingFilters = filters as DrawingLogFilters
-      return {
-        ...baseParams,
-        ...(drawingFilters.mjId && { filter: drawingFilters.mjId }),
-      }
-    }
-    case 'task': {
-      const taskFilters = filters as TaskLogFilters
-      return {
-        ...baseParams,
-        ...(taskFilters.taskId && { filter: taskFilters.taskId }),
-      }
-    }
-    default:
-      return baseParams
-  }
+  add('channel', filters.channel)
+  if (logCategory === 'common') {
+    const common = filters as CommonLogFilters
+    for (const key of [
+      'model',
+      'token',
+      'group',
+      'username',
+      'requestId',
+      'upstreamRequestId',
+    ] as const)
+      add(key, common[key])
+  } else if (logCategory === 'drawing')
+    add('filter', (filters as DrawingLogFilters).mjId)
+  else if (logCategory === 'task')
+    add('filter', (filters as TaskLogFilters).taskId)
+  return result
 }
 
 /**

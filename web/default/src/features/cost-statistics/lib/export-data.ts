@@ -17,9 +17,24 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { getCurrencyDisplay } from '@/lib/currency'
+import {
+  getCellStyle as costStyle,
+  type XlsxCell,
+} from '@/features/export-history/cell-style'
 import type { CostStatisticsRow } from '../types'
 
-export type XlsxCell = string | number | null
+export {
+  getColumnWidth,
+  type XlsxCell,
+} from '@/features/export-history/cell-style'
+export function getCellStyle(
+  row: number,
+  column: number,
+  value: XlsxCell,
+  headers: readonly XlsxCell[] = COST_EXPORT_HEADERS
+) {
+  return costStyle(row, column, value, headers)
+}
 
 export function costBillQuotaUsd(units: number): number {
   return units / getCurrencyDisplay().config.quotaPerUnit
@@ -81,11 +96,7 @@ function isVideoRow(row: CostStatisticsRow): boolean {
   )
 }
 
-const RECONCILIATION_EXPORT_HEADERS = [
-  '合同倍率',
-  '合同金额 ($)',
-  '代理商结算状态',
-]
+const RECONCILIATION_EXPORT_HEADERS = ['合同倍率', '合同金额 ($)', '核算状态']
 
 export function getCostExportTable(
   rows: CostStatisticsRow[],
@@ -103,9 +114,11 @@ export function getCostExportTable(
     values.forEach((cells, index) => {
       const row = rows[index]
       if (showAgentId) cells.push(row.agent_id ?? null)
-      let status = ''
-      if (row.agent_pending) status = '待结算'
+      let status = '不适用'
+      if (row.agent_pending) status = '待核算'
       else if (row.agent_own) status = '代理商自用'
+      else if (row.agent_cost_quota != null) status = '已核算'
+      else if (row.agent_cost_ratio != null) status = '待核算'
       cells.push(
         row.agent_cost_ratio ?? null,
         row.agent_cost_quota == null
@@ -184,7 +197,9 @@ export function getCostExportRows(
       Number.isFinite(row.group_ratio) ? row.group_ratio : null,
       getCostUsd(row),
       getOriginalCostUsd(row),
-      row.original_estimated || row.original_quota == null ? '估算' : '快照',
+      row.original_estimated || row.original_quota == null
+        ? '按倍率折算'
+        : '快照',
     ]
     if (!includeVideo) return cells
     if (isVideoRow(row)) {
@@ -204,44 +219,4 @@ export function getCostExportRows(
     }
     return cells
   })
-}
-
-const integerFormat = new Intl.NumberFormat('en-US')
-
-export function getColumnWidth(rows: XlsxCell[][], index: number) {
-  const maxLength = rows.reduce((max, row) => {
-    const value = row[index]
-    let text = String(value ?? '')
-    if (typeof value === 'number') {
-      text = Number.isInteger(value)
-        ? integerFormat.format(value)
-        : value.toFixed(6)
-    }
-    const width = Array.from(text).reduce(
-      (length, character) => length + (character.charCodeAt(0) > 255 ? 2 : 1),
-      0
-    )
-    return Math.max(max, width)
-  }, 8)
-  return Math.min(Math.max(maxLength + 3, 16), 54)
-}
-
-export function getCellStyle(
-  rowIndex: number,
-  columnIndex: number,
-  value: XlsxCell,
-  headers: readonly XlsxCell[] = COST_EXPORT_HEADERS
-) {
-  if (rowIndex === 0) return 1
-  if (typeof value !== 'number') return 2
-  const header = String(headers[columnIndex] || '')
-  if (
-    header === '请求数' ||
-    header === '代理商 ID' ||
-    header === '视频结算任务数' ||
-    header.endsWith('Token') ||
-    header === '输入 Token（不含缓存）'
-  )
-    return 3
-  return 4
 }

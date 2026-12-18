@@ -38,9 +38,7 @@ test('non-video bills omit all seven video columns without moving reconciliation
     [true, true],
   ]) {
     const [headers, row] = getCostExportTable([textRow], reconcile, admin)
-    const extra = reconcile
-      ? ['合同倍率', '合同金额 ($)', '代理商结算状态']
-      : []
+    const extra = reconcile ? ['合同倍率', '合同金额 ($)', '核算状态'] : []
     if (admin) extra.unshift('代理商 ID')
     assert.deepEqual(headers, [...base, ...extra])
     assert.equal(row.length, headers.length)
@@ -189,4 +187,26 @@ test('customer bill never exports wholesale fields even when a row has them', ()
   const [adminHeaders, admin] = getCostExportTable([row], true, true)
   assert.equal(admin[adminHeaders.indexOf('合同倍率')], 0.6)
   assert.equal(admin[adminHeaders.indexOf('代理商 ID')], 7)
+})
+
+test('reconciliation differentiates zero amounts, pending tasks, own spending and unrelated users', () => {
+  const [header, ...rows] = getCostExportTable(
+    [
+      { ...textRow, agent_cost_quota: 0 },
+      { ...textRow, agent_pending: true, agent_cost_quota: undefined },
+      { ...textRow, agent_own: true, agent_cost_quota: undefined },
+      {
+        ...textRow,
+        agent_id: undefined,
+        agent_cost_ratio: undefined,
+        agent_cost_quota: undefined,
+      },
+    ],
+    true,
+    true
+  )
+  assert.deepEqual(
+    rows.map((row) => row[header.indexOf('核算状态')]),
+    ['已核算', '待核算', '代理商自用', '不适用']
+  )
 })

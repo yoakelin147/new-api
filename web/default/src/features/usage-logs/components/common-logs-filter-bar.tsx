@@ -20,11 +20,9 @@ import { useState, useEffect, useCallback, useMemo } from 'react'
 import { useQuery, useQueryClient, useIsFetching } from '@tanstack/react-query'
 import { useNavigate, getRouteApi } from '@tanstack/react-router'
 import { type Table } from '@tanstack/react-table'
-import { Download, Eye, EyeOff, Loader2 } from 'lucide-react'
+import { Eye, EyeOff } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
 import { useAuthStore } from '@/stores/auth-store'
-import { formatLogQuota } from '@/lib/format'
 import { ROLE } from '@/lib/roles'
 import { useIsAdmin } from '@/hooks/use-admin'
 import { Button } from '@/components/ui/button'
@@ -43,17 +41,14 @@ import {
 } from '@/components/ui/tooltip'
 import { CompactDateTimeRangePicker } from '@/components/compact-date-time-range-picker'
 import { SearchableSubjectSelect } from '@/components/searchable-subject-select'
-import {
-  exportAllLogs,
-  getAgentCustomerLogUsers,
-  getManagedLogSubjects,
-} from '../api'
+import { ExportActions } from '@/features/export-history/export-actions'
+import { logsExport } from '@/features/export-history/reports'
+import { getAgentCustomerLogUsers, getManagedLogSubjects } from '../api'
 import {
   LOG_TYPE_ALL_VALUE,
   LOG_TYPE_FILTERS,
   STREAM_STATUS_FILTERS,
 } from '../constants'
-import { buildUsageLogsXlsx, downloadUsageLogsXlsx } from '../lib/export-xlsx'
 import { buildSearchParams } from '../lib/filter'
 import {
   buildApiParams,
@@ -126,7 +121,6 @@ export function CommonLogsFilterBar<TData>(
   })
   const [logType, setLogType] = useState<LogTypeValue>(LOG_TYPE_ALL_VALUE)
   const [streamStatus, setStreamStatus] = useState<StreamStatusValue>('all')
-  const [exporting, setExporting] = useState(false)
 
   useEffect(() => {
     const { start, end } = getDefaultTimeRange()
@@ -182,6 +176,7 @@ export function CommonLogsFilterBar<TData>(
       to: '/usage-logs/$section',
       params: { section: 'common' },
       search: {
+        organization: searchParams.organization,
         ...filterParams,
         type: [logType],
         ...(streamStatus !== 'all'
@@ -192,7 +187,14 @@ export function CommonLogsFilterBar<TData>(
     })
     queryClient.invalidateQueries({ queryKey: ['logs'] })
     queryClient.invalidateQueries({ queryKey: ['usage-logs-stats'] })
-  }, [filters, logType, navigate, queryClient, streamStatus])
+  }, [
+    filters,
+    logType,
+    navigate,
+    queryClient,
+    streamStatus,
+    searchParams.organization,
+  ])
 
   const handleReset = useCallback(() => {
     const { start, end } = getDefaultTimeRange()
@@ -205,6 +207,7 @@ export function CommonLogsFilterBar<TData>(
       to: '/usage-logs/$section',
       params: { section: 'common' },
       search: {
+        organization: searchParams.organization,
         page: 1,
         type: [LOG_TYPE_ALL_VALUE],
         startTime: start.getTime(),
@@ -213,7 +216,7 @@ export function CommonLogsFilterBar<TData>(
     })
     queryClient.invalidateQueries({ queryKey: ['logs'] })
     queryClient.invalidateQueries({ queryKey: ['usage-logs-stats'] })
-  }, [navigate, queryClient])
+  }, [navigate, queryClient, searchParams.organization])
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
@@ -221,42 +224,6 @@ export function CommonLogsFilterBar<TData>(
     },
     [handleApply]
   )
-
-  const handleExport = useCallback(async () => {
-    setExporting(true)
-    try {
-      const result = await exportAllLogs({
-        ...buildApiParams({
-          page: 1,
-          pageSize: 1,
-          searchParams,
-          isAdmin: true,
-          usernameOverride:
-            logSubject === 'self'
-              ? useAuthStore.getState().auth.user?.username
-              : undefined,
-        }),
-        user_id: logSubject.startsWith('customer:')
-          ? Number(logSubject.slice('customer:'.length))
-          : undefined,
-      })
-      const logs = result.data || []
-      if (!result.success) {
-        toast.error(result.message || t('Failed to export logs'))
-        return
-      }
-      if (logs.length === 0) {
-        toast.warning(t('No data to export'))
-        return
-      }
-      downloadUsageLogsXlsx(buildUsageLogsXlsx(logs, formatLogQuota))
-      toast.success(t('Export completed'))
-    } catch {
-      toast.error(t('Failed to export logs'))
-    } finally {
-      setExporting(false)
-    }
-  }, [logSubject, searchParams, t])
 
   const hasExpandedFilters =
     !!filters.token ||
@@ -376,7 +343,7 @@ export function CommonLogsFilterBar<TData>(
       <LogsFilterInput
         placeholder={t('Model Name')}
         value={filters.model || ''}
-        onChange={(e) => handleChange('model', e.target.value)}
+        onValueChange={(value) => handleChange('model', value)}
         onKeyDown={handleKeyDown}
       />
     </LogsFilterField>
@@ -387,7 +354,7 @@ export function CommonLogsFilterBar<TData>(
         placeholder={t('Group')}
         type={sensitiveType}
         value={filters.group || ''}
-        onChange={(e) => handleChange('group', e.target.value)}
+        onValueChange={(value) => handleChange('group', value)}
         onKeyDown={handleKeyDown}
       />
     </LogsFilterField>
@@ -451,7 +418,7 @@ export function CommonLogsFilterBar<TData>(
           placeholder={t('Token Name')}
           type={sensitiveType}
           value={filters.token || ''}
-          onChange={(e) => handleChange('token', e.target.value)}
+          onValueChange={(value) => handleChange('token', value)}
           onKeyDown={handleKeyDown}
         />
       </LogsFilterField>
@@ -461,7 +428,7 @@ export function CommonLogsFilterBar<TData>(
             placeholder={t('Username')}
             type={sensitiveType}
             value={filters.username || ''}
-            onChange={(e) => handleChange('username', e.target.value)}
+            onValueChange={(value) => handleChange('username', value)}
             onKeyDown={handleKeyDown}
           />
         </LogsFilterField>
@@ -471,7 +438,7 @@ export function CommonLogsFilterBar<TData>(
           <LogsFilterInput
             placeholder={t('Channel ID')}
             value={filters.channel || ''}
-            onChange={(e) => handleChange('channel', e.target.value)}
+            onValueChange={(value) => handleChange('channel', value)}
             onKeyDown={handleKeyDown}
           />
         </LogsFilterField>
@@ -480,7 +447,7 @@ export function CommonLogsFilterBar<TData>(
         <LogsFilterInput
           placeholder={t('Request ID')}
           value={filters.requestId || ''}
-          onChange={(e) => handleChange('requestId', e.target.value)}
+          onValueChange={(value) => handleChange('requestId', value)}
           onKeyDown={handleKeyDown}
         />
       </LogsFilterField>
@@ -489,7 +456,7 @@ export function CommonLogsFilterBar<TData>(
           <LogsFilterInput
             placeholder={t('Upstream Request ID')}
             value={filters.upstreamRequestId || ''}
-            onChange={(e) => handleChange('upstreamRequestId', e.target.value)}
+            onValueChange={(value) => handleChange('upstreamRequestId', value)}
             onKeyDown={handleKeyDown}
           />
         </LogsFilterField>
@@ -503,19 +470,29 @@ export function CommonLogsFilterBar<TData>(
       stats={statsBar}
       actions={
         isAdmin ? (
-          <Button
-            type='button'
-            variant='outline'
-            onClick={handleExport}
-            disabled={exporting}
-          >
-            {exporting ? (
-              <Loader2 data-icon='inline-start' className='animate-spin' />
-            ) : (
-              <Download data-icon='inline-start' />
-            )}
-            {t('Export XLSX')}
-          </Button>
+          <ExportActions
+            module='logs'
+            generate={(record) =>
+              logsExport(
+                {
+                  ...buildApiParams({
+                    page: 1,
+                    pageSize: 1,
+                    searchParams,
+                    isAdmin: true,
+                    usernameOverride:
+                      logSubject === 'self'
+                        ? useAuthStore.getState().auth.user?.username
+                        : undefined,
+                  }),
+                  user_id: logSubject.startsWith('customer:')
+                    ? Number(logSubject.slice('customer:'.length))
+                    : undefined,
+                },
+                record
+              )
+            }
+          />
         ) : null
       }
       primaryFilters={

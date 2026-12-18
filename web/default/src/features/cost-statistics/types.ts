@@ -16,14 +16,9 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import type { ReportPeriod } from '@/lib/report-period'
 
-export type CostStatisticsPeriod =
-  | 'today'
-  | 'yesterday'
-  | 'week'
-  | 'month'
-  | 'last_month'
-  | 'custom'
+export type CostStatisticsPeriod = ReportPeriod
 export type CostStatisticsType = 'all' | 'consume' | 'refund'
 export type CostStatisticsGranularity = 'day' | 'month'
 export type CostStatisticsSubject =
@@ -109,7 +104,18 @@ export interface CostStatisticsSummary {
   total_tokens: number
 }
 
+export type BillOptions = Partial<Record<'model' | 'group' | 'token', string[]>>
+export type CostFilterField =
+  | 'model'
+  | 'group'
+  | 'token'
+  | 'username'
+  | 'channel'
+  | 'agent_id'
+
 export interface CostStatisticsData {
+  options?: BillOptions
+  receipt?: string
   page: number
   page_size: number
   total: number

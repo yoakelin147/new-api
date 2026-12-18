@@ -31,6 +31,12 @@ export function initializeFrontendCache(): void {
   if (typeof window === 'undefined') return
 
   try {
+    // Legacy records contained entire workbooks, including potentially sensitive rows.
+    for (let i = window.localStorage.length - 1; i >= 0; i--) {
+      const key = window.localStorage.key(i)
+      if (key?.startsWith('newapi:cost-statistics:export-records:'))
+        window.localStorage.removeItem(key)
+    }
     const currentVersion = window.localStorage.getItem(
       FRONTEND_CACHE_VERSION_KEY
     )

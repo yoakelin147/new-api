@@ -17,8 +17,11 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { api } from '@/lib/api'
+import { fetchReport } from '@/features/export-history/api'
+import type { ExportRecord } from '@/features/export-history/storage'
 import { buildQueryParams } from '@/features/usage-logs/lib/utils'
 import type {
+  RatioChange,
   ChannelProfitRatioInput,
   ChannelProfitRatioResponse,
   ChannelProfitRatiosResponse,
@@ -31,6 +34,7 @@ export async function getProfitStatistics(params: {
   pageSize: number
   filters: ProfitStatisticsFilters
   exportAll?: boolean
+  replay?: ExportRecord
 }): Promise<ProfitStatisticsResponse> {
   const query = buildQueryParams({
     p: params.page,
@@ -51,10 +55,12 @@ export async function getProfitStatistics(params: {
     channel: params.filters.channel?.trim(),
     export: params.exportAll ? 'true' : undefined,
   })
-  const res = await api.get(`/api/profit_statistics/?${query}`, {
-    skipBusinessError: true,
-  })
-  return res.data
+  const response = await fetchReport<ProfitStatisticsResponse>(
+    'profit',
+    params.replay ?? query
+  )
+  if (response.data) response.data.receipt = response.history.receipt
+  return response
 }
 
 export async function getChannelProfitRatios(): Promise<ChannelProfitRatiosResponse> {
@@ -65,13 +71,28 @@ export async function getChannelProfitRatios(): Promise<ChannelProfitRatiosRespo
 export async function saveChannelProfitRatio(
   data: ChannelProfitRatioInput
 ): Promise<ChannelProfitRatioResponse> {
-  const res = await api.post('/api/profit_statistics/ratios', data)
+  const res = await api.post('/api/profit_statistics/ratios', data, {
+    skipBusinessError: true,
+  })
   return res.data
 }
 
-export async function deleteChannelProfitRatio(
-  id: number
+export async function changeRatioRule(
+  change: RatioChange
 ): Promise<{ success: boolean; message?: string }> {
-  const res = await api.delete(`/api/profit_statistics/ratios/${id}`)
+  const url = '/api/profit_statistics/ratios/' + change.source.id
+  const revision = change.source.revision
+  const res =
+    change.kind === 'delete'
+      ? await api.delete(url, { params: { revision }, skipBusinessError: true })
+      : await api.post(
+          url + '/merge',
+          {
+            revision,
+            target_revision: change.target?.revision ?? '',
+            keep: change.keep,
+          },
+          { skipBusinessError: true }
+        )
   return res.data
 }
