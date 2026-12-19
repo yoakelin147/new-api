@@ -1141,6 +1141,7 @@ function CostStatisticsView({ initialSubject, agentId }: CostViewOptions) {
                         stats,
                         filters,
                         isAdmin,
+                        isAgent: userRole === ROLE.AGENT,
                         subject,
                         showReconciliation,
                         subjectLabel: canViewCustomerBills

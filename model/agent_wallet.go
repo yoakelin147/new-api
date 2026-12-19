@@ -18,6 +18,7 @@ var (
 
 // AgentQuotaTransfer is an allocation or adjustment receipt, not a usage log.
 type AgentQuotaTransfer struct {
+	Replayed      bool   `json:"-" gorm:"-"`
 	Id            int    `json:"id" gorm:"primaryKey"`
 	AgentId       int    `json:"agent_id" gorm:"not null;uniqueIndex:ux_agent_transfer,priority:1"`
 	RequestKey    string `json:"request_key" gorm:"type:varchar(80);not null;uniqueIndex:ux_agent_transfer,priority:2"`
@@ -95,6 +96,7 @@ func TransferAgentQuota(agentID, customerID, amount int, requestKey string) (*Ag
 			if receipt.CustomerId != customerID || receipt.Amount != amount {
 				return ErrAgentTransferConflict
 			}
+			receipt.Replayed = true
 			return nil
 		}
 		if !errors.Is(err, gorm.ErrRecordNotFound) {

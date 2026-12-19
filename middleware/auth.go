@@ -120,7 +120,15 @@ func authHelper(c *gin.Context, minRole int, allowedRoles ...int) {
 		c.Abort()
 		return
 	}
-	if status.(int) == common.UserStatusDisabled {
+	enabled := status == common.UserStatusEnabled
+	if enabled && !useAccessToken && len(allowedRoles) == 0 {
+		enabled, err = model.UserAccessEnabled(apiUserId)
+		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+			c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"success": false, "message": common.TranslateMessage(c, i18n.MsgDatabaseError)})
+			return
+		}
+	}
+	if !enabled {
 		c.JSON(http.StatusOK, gin.H{
 			"success": false,
 			"message": common.TranslateMessage(c, i18n.MsgAuthUserBanned),
@@ -182,11 +190,10 @@ func authHelper(c *gin.Context, minRole int, allowedRoles ...int) {
 	c.Set("user_group", session.Get("group"))
 	c.Set("use_access_token", useAccessToken)
 
-	// 管理/root 写操作审计兜底：内聚在鉴权链路里，保证任何经过 AdminAuth/RootAuth
-	// 的写接口都会自动留痕（无需在路由上单独挂审计中间件，避免漏挂）。
+	// 管理员和代理商写操作在鉴权后统一审计，避免新接口漏挂。
 	// handler 内手动埋点者会设置 ContextKeyAuditLogged，finishAdminAudit 据此跳过。
 	var auditWriter *auditResponseWriter
-	if minRole >= common.RoleAdminUser {
+	if minRole >= common.RoleAdminUser || minRole == common.RoleAgentUser {
 		auditWriter = beginAdminAudit(c)
 	}
 
@@ -198,8 +205,8 @@ func authHelper(c *gin.Context, minRole int, allowedRoles ...int) {
 func TryUserAuth() func(c *gin.Context) {
 	return func(c *gin.Context) {
 		session := sessions.Default(c)
-		id := session.Get("id")
-		if id != nil {
+		id, _ := session.Get("id").(int)
+		if enabled, _ := model.UserAccessEnabled(id); enabled {
 			c.Set("id", id)
 		}
 		c.Next()
@@ -257,8 +264,8 @@ func TokenOrUserAuth() func(c *gin.Context) {
 	return func(c *gin.Context) {
 		// Try session auth first (dashboard users)
 		session := sessions.Default(c)
-		if id := session.Get("id"); id != nil {
-			if status, ok := session.Get("status").(int); ok && status == common.UserStatusEnabled {
+		if id, ok := session.Get("id").(int); ok && session.Get("status") == common.UserStatusEnabled {
+			if enabled, _ := model.UserAccessEnabled(id); enabled {
 				c.Set("id", id)
 				c.Next()
 				return
@@ -320,9 +327,9 @@ func TokenAuthReadOnly() func(c *gin.Context) {
 			return
 		}
 
-		userCache, err := model.GetUserCache(token.UserId)
+		enabled, err := model.UserAccessEnabled(token.UserId)
 		if err != nil {
-			common.SysLog(fmt.Sprintf("TokenAuthReadOnly GetUserCache error for user %d: %v", token.UserId, err))
+			common.SysLog(fmt.Sprintf("TokenAuthReadOnly status check failed for user %d: %v", token.UserId, err))
 			c.JSON(http.StatusInternalServerError, gin.H{
 				"success": false,
 				"message": common.TranslateMessage(c, i18n.MsgDatabaseError),
@@ -330,7 +337,7 @@ func TokenAuthReadOnly() func(c *gin.Context) {
 			c.Abort()
 			return
 		}
-		if userCache.Status != common.UserStatusEnabled {
+		if !enabled {
 			c.JSON(http.StatusForbidden, gin.H{
 				"success": false,
 				"message": common.TranslateMessage(c, i18n.MsgAuthUserBanned),

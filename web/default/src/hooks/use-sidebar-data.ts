@@ -36,6 +36,7 @@ import {
   User,
   Users,
   Wallet,
+  WalletCards,
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useAuthStore } from '@/stores/auth-store'
@@ -104,6 +105,15 @@ export function useSidebarData(): SidebarData {
             url: '/cost-statistics',
             icon: CircleDollarSign,
           },
+          ...(userRole === ROLE.SALES
+            ? [
+                {
+                  title: t('Customer balance'),
+                  url: '/customer-balances',
+                  icon: WalletCards,
+                },
+              ]
+            : []),
           ...(canViewModelOverview(userRole)
             ? [
                 {

@@ -67,18 +67,33 @@ type ProfitStatisticsRow struct {
 }
 
 type profitStatisticsKey struct {
-	Date             string
-	Username         string
-	Group            string
-	ChannelId        int
-	ModelName        string
-	CustomerRatioKey int64
+	Date          string
+	Username      string
+	Group         string
+	ChannelId     int
+	ModelName     string
+	CustomerRatio float64
 }
 
 type profitStatisticsAccumulator struct {
-	row              *ProfitStatisticsRow
-	upstreamCost     float64
-	hasUpstreamRatio bool
+	row *ProfitStatisticsRow
+	// Keep wallet units integral until the row is complete. Only logs without
+	// an original price snapshot need to be divided by the recorded rate.
+	chargedQuota   int64
+	originalQuota  int64
+	quotaToConvert int64
+}
+
+// Both rates may legitimately be zero. Pointers distinguish those records from
+// historical logs without pricing metadata. Ignore unrelated provider fields.
+type profitLogOther struct {
+	GroupRatio   *float64 `json:"group_ratio"`
+	AgentBilling *struct {
+		CostRatio     *float64 `json:"cost_ratio"`
+		CostQuota     int      `json:"cost_quota"`
+		OriginalQuota *int     `json:"original_quota"`
+		Pending       bool     `json:"pending"`
+	} `json:"agent_billing"`
 }
 
 func GetProfitStatistics(query ProfitStatisticsQuery, startIdx int, pageSize int) ([]*ProfitStatisticsRow, int, ProfitStatisticsSummary, error) {
@@ -107,7 +122,7 @@ func GetProfitStatistics(query ProfitStatisticsQuery, startIdx int, pageSize int
 	}
 
 	if err := forEachProfitLog(query, func(log Log) error {
-		addProfitStatisticsLog(rowsByKey, ratiosByChannel, channelNames, log)
+		addProfitStatisticsLog(rowsByKey, channelNames, log)
 		return nil
 	}); err != nil {
 		common.SysError("failed to aggregate profit statistics logs: " + err.Error())
@@ -115,15 +130,25 @@ func GetProfitStatistics(query ProfitStatisticsQuery, startIdx int, pageSize int
 	}
 
 	rows := make([]*ProfitStatisticsRow, 0, len(rowsByKey))
+	var billedQuota, unconfiguredQuota int64
 	for _, acc := range rowsByKey {
 		row := acc.row
-		if row.OriginalAmount != 0 {
-			row.CustomerRatio = row.CustomerAmount / row.OriginalAmount
-		} else {
-			row.CustomerRatio = 1
+		// The rate is already part of the grouping key. Inferring it from totals
+		// introduces rounding noise and loses the rate on fully refunded rows.
+		row.CustomerAmount = float64(acc.chargedQuota) / common.QuotaPerUnit
+		original := float64(acc.quotaToConvert)
+		if row.CustomerRatio > 0 {
+			original /= row.CustomerRatio
 		}
-		if acc.hasUpstreamRatio {
-			upstreamCost := acc.upstreamCost
+		row.OriginalAmount = (float64(acc.originalQuota) + original) / common.QuotaPerUnit
+		if ratio, ok := matchChannelProfitRatio(ratiosByChannel[row.ChannelId], row.ModelName, row.Group); ok {
+			row.UpstreamRatio = &ratio.UpstreamRatio
+			upstreamCost := row.OriginalAmount * ratio.UpstreamRatio
+			// Equal rates cancel exactly for charges without an original snapshot.
+			// Do not turn a break-even row into a tiny negative (red) profit.
+			if row.CustomerRatio > 0 && row.CustomerRatio == ratio.UpstreamRatio {
+				upstreamCost = (float64(acc.quotaToConvert) + float64(acc.originalQuota)*ratio.UpstreamRatio) / common.QuotaPerUnit
+			}
 			profit := row.CustomerAmount - upstreamCost
 			row.UpstreamCost = &upstreamCost
 			row.Profit = &profit
@@ -139,7 +164,7 @@ func GetProfitStatistics(query ProfitStatisticsQuery, startIdx int, pageSize int
 			summary.Profit += profit
 		} else {
 			summary.UnconfiguredRows++
-			summary.UnconfiguredAmount += row.CustomerAmount
+			unconfiguredQuota += acc.chargedQuota
 		}
 		if row.MissingRatioCount > 0 {
 			summary.EstimatedRows++
@@ -148,11 +173,13 @@ func GetProfitStatistics(query ProfitStatisticsQuery, startIdx int, pageSize int
 		summary.PromptTokens += row.PromptTokens
 		summary.CompletionTokens += row.CompletionTokens
 		summary.TotalTokens += row.TotalTokens
-		summary.CustomerAmount += row.CustomerAmount
+		billedQuota += acc.chargedQuota
 		summary.OriginalAmount += row.OriginalAmount
 		rows = append(rows, row)
 	}
-	configuredCustomerAmount := summary.CustomerAmount - summary.UnconfiguredAmount
+	summary.CustomerAmount = float64(billedQuota) / common.QuotaPerUnit
+	summary.UnconfiguredAmount = float64(unconfiguredQuota) / common.QuotaPerUnit
+	configuredCustomerAmount := float64(billedQuota-unconfiguredQuota) / common.QuotaPerUnit
 	if configuredCustomerAmount != 0 {
 		summary.ProfitRate = summary.Profit / configuredCustomerAmount
 	}
@@ -173,7 +200,13 @@ func GetProfitStatistics(query ProfitStatisticsQuery, startIdx int, pageSize int
 		if rows[i].ModelName != rows[j].ModelName {
 			return rows[i].ModelName < rows[j].ModelName
 		}
-		return rows[i].Username < rows[j].Username
+		if rows[i].Username != rows[j].Username {
+			return rows[i].Username < rows[j].Username
+		}
+		if rows[i].Group != rows[j].Group {
+			return rows[i].Group < rows[j].Group
+		}
+		return rows[i].CustomerRatio < rows[j].CustomerRatio
 	})
 
 	total := len(rows)
@@ -190,36 +223,41 @@ func GetProfitStatistics(query ProfitStatisticsQuery, startIdx int, pageSize int
 	return rows[startIdx:endIdx], total, summary, nil
 }
 
-func addProfitStatisticsLog(rowsByKey map[profitStatisticsKey]*profitStatisticsAccumulator, ratiosByChannel map[int][]ChannelProfitRatio, channelNames map[int]string, log Log) {
+func addProfitStatisticsLog(rowsByKey map[profitStatisticsKey]*profitStatisticsAccumulator, channelNames map[int]string, log Log) {
 	date := time.Unix(log.CreatedAt, 0).Local().Format("20060102")
 	username := log.Username
-	other := parseCostStatisticsLogOther(log.Other)
-	sign := 1.0
-	if log.Type == LogTypeRefund {
-		sign = -1
+	var other profitLogOther
+	if log.Other != "" && common.UnmarshalJsonStr(log.Other, &other) != nil {
+		other = profitLogOther{}
 	}
-	customerAmount := sign * float64(log.Quota) / common.QuotaPerUnit
-	customerRatio := other.GroupRatio
+	charged := int64(log.Quota)
+	if log.Type == LogTypeRefund {
+		charged = -charged
+	}
+	rate := other.GroupRatio
+	var original *int
 	if agent := other.AgentBilling; agent != nil {
 		if agent.Pending {
 			return
 		}
-		customerAmount = float64(agent.CostQuota) / common.QuotaPerUnit
-		customerRatio = agent.CostRatio
+		// Final task snapshots contain the full contract amounts even when the
+		// customer's last wallet movement was a refund of the unused hold.
+		charged = int64(agent.CostQuota)
+		rate = agent.CostRatio
+		original = agent.OriginalQuota
 	}
-	missingRatio := false
-	if customerRatio <= 0 {
-		customerRatio = 1
-		missingRatio = true
+	missingRatio := rate == nil || *rate < 0 || math.IsNaN(*rate) || math.IsInf(*rate, 0)
+	customerRatio := 1.0
+	if !missingRatio {
+		customerRatio = *rate
 	}
-	originalAmount := customerAmount / customerRatio
 	key := profitStatisticsKey{
-		Date:             date,
-		Username:         username,
-		Group:            log.Group,
-		ChannelId:        log.ChannelId,
-		ModelName:        log.ModelName,
-		CustomerRatioKey: normalizeProfitRatioKey(customerRatio),
+		Date:          date,
+		Username:      username,
+		Group:         log.Group,
+		ChannelId:     log.ChannelId,
+		ModelName:     log.ModelName,
+		CustomerRatio: customerRatio,
 	}
 	acc := rowsByKey[key]
 	if acc == nil {
@@ -245,19 +283,12 @@ func addProfitStatisticsLog(rowsByKey map[profitStatisticsKey]*profitStatisticsA
 	acc.row.PromptTokens += log.PromptTokens
 	acc.row.CompletionTokens += log.CompletionTokens
 	acc.row.TotalTokens += log.PromptTokens + log.CompletionTokens
-	acc.row.CustomerAmount += customerAmount
-	acc.row.OriginalAmount += originalAmount
-
-	if ratio, ok := matchChannelProfitRatio(ratiosByChannel[log.ChannelId], log.ModelName, log.Group); ok {
-		upstreamCost := originalAmount * ratio.UpstreamRatio
-		acc.row.UpstreamRatio = &ratio.UpstreamRatio
-		acc.upstreamCost += upstreamCost
-		acc.hasUpstreamRatio = true
+	acc.chargedQuota += charged
+	if original != nil {
+		acc.originalQuota += int64(*original)
+	} else {
+		acc.quotaToConvert += charged
 	}
-}
-
-func normalizeProfitRatioKey(ratio float64) int64 {
-	return int64(math.Round(ratio * 1_000_000_000))
 }
 
 func ProfitStatisticsHasConfiguredCost(row *ProfitStatisticsRow) bool {

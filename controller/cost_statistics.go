@@ -85,6 +85,13 @@ func handleCostStatisticsWithQuery(c *gin.Context, isAdmin bool, userIds []int) 
 		}
 	}
 	attachExportReceipt(c, data.StartTimestamp, data.EndTimestamp)
+	if c.GetInt("role") == common.RoleAgentUser && c.Query("export") == "true" && (c.GetBool("agent_reconciliation") || userIds != nil) {
+		action := "agent.bills_exported"
+		if c.GetBool("agent_reconciliation") {
+			action = "agent.reconciliation_exported"
+		}
+		recordAgentAudit(c, c.GetInt("id"), action, map[string]any{"start_timestamp": data.StartTimestamp, "end_timestamp": data.EndTimestamp, "count": data.Total})
+	}
 	c.JSON(http.StatusOK, gin.H{"success": true, "message": "", "data": data})
 }
 

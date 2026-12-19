@@ -50,6 +50,7 @@ import { Route as AuthenticatedModelOverviewIndexRouteImport } from './routes/_a
 import { Route as AuthenticatedKeysIndexRouteImport } from './routes/_authenticated/keys/index'
 import { Route as AuthenticatedHealthStatisticsIndexRouteImport } from './routes/_authenticated/health-statistics/index'
 import { Route as AuthenticatedDashboardIndexRouteImport } from './routes/_authenticated/dashboard/index'
+import { Route as AuthenticatedCustomerBalancesIndexRouteImport } from './routes/_authenticated/customer-balances/index'
 import { Route as AuthenticatedCostStatisticsIndexRouteImport } from './routes/_authenticated/cost-statistics/index'
 import { Route as AuthenticatedChannelsIndexRouteImport } from './routes/_authenticated/channels/index'
 import { Route as AuthenticatedAgentsIndexRouteImport } from './routes/_authenticated/agents/index'
@@ -293,6 +294,12 @@ const AuthenticatedDashboardIndexRoute =
     path: '/dashboard/',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedCustomerBalancesIndexRoute =
+  AuthenticatedCustomerBalancesIndexRouteImport.update({
+    id: '/customer-balances/',
+    path: '/customer-balances/',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedCostStatisticsIndexRoute =
   AuthenticatedCostStatisticsIndexRouteImport.update({
     id: '/cost-statistics/',
@@ -483,6 +490,7 @@ export interface FileRoutesByFullPath {
   '/agents/': typeof AuthenticatedAgentsIndexRoute
   '/channels/': typeof AuthenticatedChannelsIndexRoute
   '/cost-statistics/': typeof AuthenticatedCostStatisticsIndexRoute
+  '/customer-balances/': typeof AuthenticatedCustomerBalancesIndexRoute
   '/dashboard/': typeof AuthenticatedDashboardIndexRoute
   '/health-statistics/': typeof AuthenticatedHealthStatisticsIndexRoute
   '/keys/': typeof AuthenticatedKeysIndexRoute
@@ -549,6 +557,7 @@ export interface FileRoutesByTo {
   '/agents': typeof AuthenticatedAgentsIndexRoute
   '/channels': typeof AuthenticatedChannelsIndexRoute
   '/cost-statistics': typeof AuthenticatedCostStatisticsIndexRoute
+  '/customer-balances': typeof AuthenticatedCustomerBalancesIndexRoute
   '/dashboard': typeof AuthenticatedDashboardIndexRoute
   '/health-statistics': typeof AuthenticatedHealthStatisticsIndexRoute
   '/keys': typeof AuthenticatedKeysIndexRoute
@@ -619,6 +628,7 @@ export interface FileRoutesById {
   '/_authenticated/agents/': typeof AuthenticatedAgentsIndexRoute
   '/_authenticated/channels/': typeof AuthenticatedChannelsIndexRoute
   '/_authenticated/cost-statistics/': typeof AuthenticatedCostStatisticsIndexRoute
+  '/_authenticated/customer-balances/': typeof AuthenticatedCustomerBalancesIndexRoute
   '/_authenticated/dashboard/': typeof AuthenticatedDashboardIndexRoute
   '/_authenticated/health-statistics/': typeof AuthenticatedHealthStatisticsIndexRoute
   '/_authenticated/keys/': typeof AuthenticatedKeysIndexRoute
@@ -688,6 +698,7 @@ export interface FileRouteTypes {
     | '/agents/'
     | '/channels/'
     | '/cost-statistics/'
+    | '/customer-balances/'
     | '/dashboard/'
     | '/health-statistics/'
     | '/keys/'
@@ -754,6 +765,7 @@ export interface FileRouteTypes {
     | '/agents'
     | '/channels'
     | '/cost-statistics'
+    | '/customer-balances'
     | '/dashboard'
     | '/health-statistics'
     | '/keys'
@@ -823,6 +835,7 @@ export interface FileRouteTypes {
     | '/_authenticated/agents/'
     | '/_authenticated/channels/'
     | '/_authenticated/cost-statistics/'
+    | '/_authenticated/customer-balances/'
     | '/_authenticated/dashboard/'
     | '/_authenticated/health-statistics/'
     | '/_authenticated/keys/'
@@ -1166,6 +1179,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedDashboardIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/customer-balances/': {
+      id: '/_authenticated/customer-balances/'
+      path: '/customer-balances'
+      fullPath: '/customer-balances/'
+      preLoaderRoute: typeof AuthenticatedCustomerBalancesIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/cost-statistics/': {
       id: '/_authenticated/cost-statistics/'
       path: '/cost-statistics'
@@ -1452,6 +1472,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedAgentsIndexRoute: typeof AuthenticatedAgentsIndexRoute
   AuthenticatedChannelsIndexRoute: typeof AuthenticatedChannelsIndexRoute
   AuthenticatedCostStatisticsIndexRoute: typeof AuthenticatedCostStatisticsIndexRoute
+  AuthenticatedCustomerBalancesIndexRoute: typeof AuthenticatedCustomerBalancesIndexRoute
   AuthenticatedDashboardIndexRoute: typeof AuthenticatedDashboardIndexRoute
   AuthenticatedHealthStatisticsIndexRoute: typeof AuthenticatedHealthStatisticsIndexRoute
   AuthenticatedKeysIndexRoute: typeof AuthenticatedKeysIndexRoute
@@ -1480,6 +1501,8 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAgentsIndexRoute: AuthenticatedAgentsIndexRoute,
   AuthenticatedChannelsIndexRoute: AuthenticatedChannelsIndexRoute,
   AuthenticatedCostStatisticsIndexRoute: AuthenticatedCostStatisticsIndexRoute,
+  AuthenticatedCustomerBalancesIndexRoute:
+    AuthenticatedCustomerBalancesIndexRoute,
   AuthenticatedDashboardIndexRoute: AuthenticatedDashboardIndexRoute,
   AuthenticatedHealthStatisticsIndexRoute:
     AuthenticatedHealthStatisticsIndexRoute,

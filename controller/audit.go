@@ -49,15 +49,22 @@ var auditContentTemplates = map[string]string{
 
 	"redemption.create": "Created ${count} redemption codes named ${name} (${quota} each)",
 
-	"agent.customer_created":         "Created a reseller customer",
-	"agent.customer_updated":         "Updated reseller customer information",
-	"agent.customer_pricing_updated": "Updated reseller customer pricing",
-	"agent.customer_group_changed":   "Changed the customer’s user group",
-	"agent.customers_group_changed":  "Changed the user group for ${count} reseller customers",
-	"agent.user_group_saved":         "Saved a reseller user group",
-	"agent.user_group_deleted":       "Deleted a reseller user group",
-	"agent.pricing_updated":          "Updated reseller contract rates",
-	"agent.wallet_adjusted":          "Adjusted reseller balance",
+	"agent.customer_created":               "Created a reseller customer",
+	"agent.customer_disabled":              "Disabled a reseller customer",
+	"agent.customer_enabled":               "Enabled a reseller customer",
+	"agent.customer_quota_allocated":       "Allocated customer quota",
+	"agent.customer_quota_reclaimed":       "Reclaimed customer quota",
+	"agent.customer_group_pricing_updated": "Changed customer group and pricing",
+	"agent.reconciliation_exported":        "Exported reseller reconciliation",
+	"agent.bills_exported":                 "Exported customer bills",
+	"agent.customer_updated":               "Updated reseller customer information",
+	"agent.customer_pricing_updated":       "Updated reseller customer pricing",
+	"agent.customer_group_changed":         "Changed the customer’s user group",
+	"agent.customers_group_changed":        "Changed the user group for ${count} reseller customers",
+	"agent.user_group_saved":               "Saved a reseller user group",
+	"agent.user_group_deleted":             "Deleted a reseller user group",
+	"agent.pricing_updated":                "Updated reseller contract rates",
+	"agent.wallet_adjusted":                "Adjusted reseller balance",
 }
 
 // auditContentEN 按 action 模板渲染英文兜底文本；未登记的 action 退回 action 本身。
@@ -107,6 +114,24 @@ func recordManageAudit(c *gin.Context, action string, params map[string]interfac
 // 对目标用户的额度调整 / 解绑 / 2FA 等，使该用户也能在自己的日志中看到）。
 func recordManageAuditFor(c *gin.Context, logUserId int, action string, params map[string]interface{}) {
 	model.RecordOperationAuditLog(logUserId, auditContentEN(action, params), c.ClientIP(), action, params, auditOperatorInfo(c), nil)
+	markAuditLogged(c)
+}
+
+// Only the action and its public translation parameters travel to customer views.
+// Keep organization details, actor identity and request metadata administrator-only.
+func recordAgentAudit(c *gin.Context, target int, action string, details map[string]any) {
+	params := map[string]any{}
+	if action == "agent.customers_group_changed" {
+		params["count"] = details["count"]
+	}
+	if action == "agent.user_group_saved" {
+		params["create"] = details["create"]
+	}
+	info := map[string]any{
+		"route": c.FullPath(), "method": c.Request.Method, "status": 200, "success": true,
+		"request_id": c.GetString(common.RequestIdKey), "agent": details,
+	}
+	model.RecordOperationAuditLog(target, auditContentEN(action, params), c.ClientIP(), action, params, auditOperatorInfo(c), info)
 	markAuditLogged(c)
 }
 

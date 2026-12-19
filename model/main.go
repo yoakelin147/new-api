@@ -289,6 +289,7 @@ func migrateDB() error {
 		&ChannelProfitRatio{},
 		&SystemAccessKey{},
 		&ManagedUserRelation{},
+		&SalesBalanceThreshold{},
 		&AgentQuotaTransfer{},
 	)
 	if err != nil {
@@ -347,6 +348,7 @@ func migrateDBFast() error {
 		{&ChannelProfitRatio{}, "ChannelProfitRatio"},
 		{&SystemAccessKey{}, "SystemAccessKey"},
 		{&ManagedUserRelation{}, "ManagedUserRelation"},
+		{&SalesBalanceThreshold{}, "SalesBalanceThreshold"},
 		{&AgentQuotaTransfer{}, "AgentQuotaTransfer"},
 	}
 	// 动态计算migration数量，确保errChan缓冲区足够大

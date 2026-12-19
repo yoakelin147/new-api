@@ -183,6 +183,26 @@ func getUserStatusCache(userId int) (int, error) {
 	return cache.Status, nil
 }
 
+// UserAccessEnabled checks the current account for console sessions and read-only API keys.
+func UserAccessEnabled(id int) (bool, error) {
+	if id <= 0 {
+		return false, nil
+	}
+	if common.RedisEnabled {
+		cached, err := GetUserCache(id)
+		if err != nil {
+			return false, err
+		}
+		if cached.AgentId == 0 {
+			return cached.Status == common.UserStatusEnabled, nil
+		}
+		// For managed customers, the SQL row wins even if Redis invalidation is delayed.
+	}
+	var user User
+	err := DB.Select("status").Take(&user, id).Error
+	return err == nil && user.Status == common.UserStatusEnabled, err
+}
+
 func getUserNameCache(userId int) (string, error) {
 	cache, err := GetUserCache(userId)
 	if err != nil {

@@ -43,9 +43,11 @@ export type AgentProfile = {
 
 export function OrganizationGroups({
   profile,
+  createOnly,
   onChange,
 }: {
   profile: AgentProfile
+  createOnly?: boolean
   onChange: (removedKey?: string) => void
 }) {
   const { t } = useTranslation()
@@ -137,10 +139,12 @@ export function OrganizationGroups({
           <Plus aria-hidden='true' />
           {t('Create user group')}
         </Button>
-        <Button type='button' variant='outline' onClick={() => setOpen(true)}>
-          <SlidersHorizontal aria-hidden='true' />
-          {t('User group pricing')}
-        </Button>
+        {!createOnly && (
+          <Button type='button' variant='outline' onClick={() => setOpen(true)}>
+            <SlidersHorizontal aria-hidden='true' />
+            {t('User group pricing')}
+          </Button>
+        )}
       </div>
       <Sheet
         open={open}

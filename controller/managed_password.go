@@ -19,15 +19,16 @@ func AgentEditCustomerAccount(c *gin.Context) {
 		common.ApiErrorMsg(c, "账号参数无效，不能修改用户名")
 		return
 	}
-	if err := model.EditAgentCustomerAccount(c.GetInt("id"), id, input.AgentAccountEdit); err != nil {
-		common.ApiError(c, err)
-		return
-	}
 	action := "agent.customer_updated"
 	if input.Password != "" {
 		action = "agent.customer_password_reset"
 	}
-	recordManageAuditFor(c, id, action, map[string]any{"id": id, "agent_id": c.GetInt("id")})
+	c.Set("agent_audit_action", action)
+	if err := model.EditAgentCustomerAccount(c.GetInt("id"), id, input.AgentAccountEdit); err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	recordAgentAudit(c, id, action, map[string]any{"display_name_changed": input.DisplayName != nil, "remark_changed": input.Remark != nil})
 	common.ApiSuccess(c, nil)
 }
 

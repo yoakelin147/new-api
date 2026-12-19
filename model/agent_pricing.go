@@ -151,6 +151,7 @@ func LoadAgentCustomerPrices(customerID, agentID int) (map[string]types.AgentPri
 type AgentCustomerPatch struct {
 	DisplayName   *string            `json:"display_name"`
 	Status        *int               `json:"status"`
+	Confirmed     bool               `json:"confirmed"`
 	Group         *string            `json:"group"`
 	UserGroup     *string            `json:"user_group"`
 	Ratios        map[string]float64 `json:"group_ratios"`
@@ -215,6 +216,29 @@ func PatchAgentCustomer(agentID, customerID int, patch AgentCustomerPatch) error
 		if err != nil {
 			return err
 		}
+		if patch.Status != nil {
+			if !patch.Confirmed || patch.Group != nil || patch.UserGroup != nil || patch.Ratios != nil || patch.ReplaceRatios || patch.DisplayName != nil {
+				return errors.New("请单独确认客户状态变更")
+			}
+			disabledBy := 0
+			switch *patch.Status {
+			case common.UserStatusDisabled:
+				if customer.Status != common.UserStatusEnabled {
+					return errors.New("客户已停用，请刷新列表")
+				}
+				disabledBy = agentID
+			case common.UserStatusEnabled:
+				if customer.Status != common.UserStatusDisabled || customer.AgentDisabledBy != agentID {
+					return errors.New("仅可启用由本代理商禁用的客户，请刷新列表或联系管理员")
+				}
+			default:
+				return errors.New("客户状态无效")
+			}
+			return tx.Model(customer).Updates(map[string]any{"status": *patch.Status, "agent_disabled_by": disabledBy}).Error
+		}
+		if patch.DisplayName == nil && patch.Group == nil && patch.UserGroup == nil && patch.Ratios == nil {
+			return errors.New("没有可保存的修改")
+		}
 		policies, err := decodeAgentMap[AgentGroupPolicy](agent.AgentPricing)
 		if err != nil {
 			return err
@@ -226,12 +250,6 @@ func PatchAgentCustomer(agentID, customerID int, patch AgentCustomerPatch) error
 				return errors.New("显示名称无效")
 			}
 			updates["display_name"] = name
-		}
-		if patch.Status != nil {
-			if *patch.Status != common.UserStatusEnabled && *patch.Status != common.UserStatusDisabled {
-				return errors.New("客户状态无效")
-			}
-			updates["status"] = *patch.Status
 		}
 		if patch.Group != nil || patch.UserGroup != nil {
 			var platformGroup, userGroup string
@@ -278,6 +296,11 @@ func PatchAgentCustomer(agentID, customerID int, patch AgentCustomerPatch) error
 	})
 	if err == nil {
 		invalidateAgentBalances(customerID)
+		if patch.Status != nil {
+			if cacheErr := InvalidateUserTokensCache(customerID); cacheErr != nil {
+				common.SysError(fmt.Sprintf("invalidate customer token cache (user=%d): %v", customerID, cacheErr))
+			}
+		}
 	}
 	return err
 }

@@ -56,7 +56,7 @@ import {
   isPerCallBilling,
 } from '../../lib/utils'
 import type { LogOtherData } from '../../types'
-import { DetailsDialog } from '../dialogs/details-dialog'
+import { DetailsDialog, ResellerAuditLink } from '../dialogs/details-dialog'
 import { ModelBadge } from '../model-badge'
 import { useUsageLogsContext } from '../usage-logs-provider'
 
@@ -323,19 +323,26 @@ export function useCommonLogsColumns(
         const log = row.original
         const timestamp = row.getValue('created_at') as number
         const config = getLogTypeConfig(log.type)
+        const audit =
+          isAdmin && log.type === 3 ? parseLogOther(log.other) : null
 
         return (
           <div className='flex min-w-0 flex-col gap-0.5'>
             <span className='truncate font-mono text-xs tabular-nums'>
               {formatTimestampToDate(timestamp)}
             </span>
-            <StatusBadge
-              label={t(config.label)}
-              variant={config.color as StatusBadgeProps['variant']}
-              size='sm'
-              copyable={false}
-              className='!text-xs [&_span]:!text-xs'
-            />
+            <div className='flex min-w-0 items-center gap-1'>
+              <StatusBadge
+                label={t(config.label)}
+                variant={config.color as StatusBadgeProps['variant']}
+                size='sm'
+                copyable={false}
+                className='!text-xs [&_span]:!text-xs'
+              />
+              {audit?.op?.action?.startsWith('agent.') && (
+                <ResellerAuditLink log={log} other={audit} />
+              )}
+            </div>
           </div>
         )
       },
@@ -835,10 +842,20 @@ export function useCommonLogsColumns(
       header: t('Details'),
       cell: function DetailsCell({ row }) {
         const [dialogOpen, setDialogOpen] = useState(false)
+        const { sensitiveVisible } = useUsageLogsContext()
         const log = row.original
         const other = parseLogOther(log.other)
 
-        const segments = buildDetailSegments(log, other, t, isAdmin)
+        const redacted =
+          !sensitiveVisible &&
+          log.type === 3 &&
+          other?.op?.action?.startsWith('agent.')
+        const segments = buildDetailSegments(
+          log,
+          redacted ? { op: other?.op } : other,
+          t,
+          isAdmin
+        )
         const primary = segments[0]
         const hasMore = segments.length > 1
 

@@ -16,7 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import {
   Copy,
   Check,
@@ -35,7 +35,12 @@ import {
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { formatBillingCurrencyFromUSD } from '@/lib/currency'
-import { formatLogQuota, formatTokens, formatUseTime } from '@/lib/format'
+import {
+  formatLogQuota,
+  formatTimestampToDate,
+  formatTokens,
+  formatUseTime,
+} from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard'
 import { Button } from '@/components/ui/button'
@@ -522,6 +527,36 @@ function TokenBreakdown(props: { log: UsageLog; other: LogOtherData }) {
   )
 }
 
+// The details column can be off-screen on smaller displays. Keep the action next to its time.
+export function ResellerAuditLink(props: {
+  log: UsageLog
+  other: LogOtherData
+}) {
+  const { t } = useTranslation()
+  const [open, setOpen] = useState(false)
+  const label = renderAuditContent({ op: props.other.op }, t)
+  return (
+    <>
+      <button
+        type='button'
+        className='max-w-[135px] truncate text-xs hover:underline'
+        title={label ?? undefined}
+        onClick={() => setOpen(true)}
+      >
+        {label}
+      </button>
+      {open && (
+        <DetailsDialog
+          log={props.log}
+          isAdmin
+          open={open}
+          onOpenChange={setOpen}
+        />
+      )}
+    </>
+  )
+}
+
 interface DetailsDialogProps {
   log: UsageLog
   isAdmin: boolean
@@ -615,6 +650,7 @@ export function DetailsDialog(props: DetailsDialogProps) {
       : null
   const details = operationText ?? props.log.content ?? ''
   const auditRoute = isManage && props.isAdmin ? other?.audit_info : undefined
+  const agentAudit = auditRoute?.agent
   // Channel update records which fields changed (stable field tokens); render
   // them with their localized labels for admins.
   const changedFieldTokens =
@@ -712,10 +748,10 @@ export function DetailsDialog(props: DetailsDialogProps) {
               mono
             />
           )}
-          {props.isAdmin && (
+          {props.isAdmin && other?.admin_info?.wj_request_id && (
             <DetailRow
               label='wj-id'
-              value={other?.admin_info?.wj_request_id ?? ''}
+              value={other.admin_info.wj_request_id}
               mono
             />
           )}
@@ -1003,7 +1039,7 @@ export function DetailsDialog(props: DetailsDialogProps) {
                   className='text-muted-foreground size-3.5'
                   aria-hidden='true'
                 />
-                {t('Operator Admin')}
+                {t('Operator')}
               </span>
             }
             value={manageOperator}
@@ -1019,6 +1055,73 @@ export function DetailsDialog(props: DetailsDialogProps) {
           >
             {operationText != null && (
               <DetailRow label={t('Operation')} value={operationText} />
+            )}
+            <DetailRow
+              label={t('Time')}
+              value={formatTimestampToDate(props.log.created_at)}
+            />
+            {props.log.username && (
+              <DetailRow label={t('Username')} value={props.log.username} />
+            )}
+            {agentAudit && (
+              <>
+                {(agentAudit.display_name_changed ||
+                  agentAudit.remark_changed) && (
+                  <DetailRow
+                    label={t('Changed Fields')}
+                    value={[
+                      agentAudit.display_name_changed && t('Display name'),
+                      agentAudit.remark_changed && t('Remark'),
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  />
+                )}
+                {agentAudit.user_group != null && (
+                  <DetailRow
+                    label={t('User group')}
+                    value={agentAudit.user_group || t('Default')}
+                  />
+                )}
+                {agentAudit.rates &&
+                  Object.keys(agentAudit.rates).length > 0 && (
+                    <DetailRow
+                      label={t('Pricing configuration')}
+                      value={
+                        <span className='block max-h-32 overflow-auto'>
+                          {Object.entries(agentAudit.rates)
+                            .map(([key, value]) => `${key} × ${value}`)
+                            .join(' · ')}
+                        </span>
+                      }
+                    />
+                  )}
+                {agentAudit.transfer_id != null && (
+                  <DetailRow
+                    label={t('Credit ledger')}
+                    value={`#${agentAudit.transfer_id}`}
+                  />
+                )}
+                {agentAudit.customer_quota != null && (
+                  <DetailRow
+                    label={t('Customer balance')}
+                    value={formatLogQuota(agentAudit.customer_quota)}
+                  />
+                )}
+                {agentAudit.agent_quota != null && (
+                  <DetailRow
+                    label={t('Available allocation balance')}
+                    value={formatLogQuota(agentAudit.agent_quota)}
+                  />
+                )}
+                {agentAudit.start_timestamp != null &&
+                  agentAudit.end_timestamp != null && (
+                    <DetailRow
+                      label={t('Time range')}
+                      value={`${formatTimestampToDate(agentAudit.start_timestamp)} – ${formatTimestampToDate(agentAudit.end_timestamp)}`}
+                    />
+                  )}
+              </>
             )}
             {authMethodLabel !== '' && (
               <DetailRow
@@ -1194,6 +1297,7 @@ export function DetailsDialog(props: DetailsDialogProps) {
 
         {/* Admin billing mode indicator for non-consume */}
         {props.isAdmin &&
+          !isManage &&
           !isConsume &&
           props.log.type !== 6 &&
           other?.admin_info && (

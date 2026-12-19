@@ -289,6 +289,65 @@ func TestGetProfitStatisticsSeparatesChangedCustomerRatios(t *testing.T) {
 	assert.InDelta(t, 72, summary.Profit, 0.000001)
 }
 
+func TestProfitRatioSnapshotsAndRefunds(t *testing.T) {
+	truncateTables(t)
+	oldUnit := common.QuotaPerUnit
+	common.QuotaPerUnit = 500000
+	t.Cleanup(func() { common.QuotaPerUnit = oldUnit })
+	require.NoError(t, DB.Create(&ChannelProfitRatio{ChannelId: 18, UpstreamRatio: .2, Enabled: true}).Error)
+	require.NoError(t, DB.Create(&ChannelProfitRatio{ChannelId: 18, ModelName: "break-even", UpstreamRatio: .9, Enabled: true}).Error)
+	for _, item := range []struct {
+		name        string
+		kind, quota int
+		other       string
+	}{
+		{"net-zero", LogTypeConsume, 9, `{"group_ratio":0.9}`},
+		{"net-zero", LogTypeRefund, 9, `{"group_ratio":0.9}`},
+		{"break-even", LogTypeConsume, 1, `{"group_ratio":0.9}`},
+		{"free", LogTypeConsume, 0, `{"group_ratio":0}`},
+		{"legacy", LogTypeConsume, 100, `{}`},
+		{"precise", LogTypeConsume, 90, `{"group_ratio":0.9}`},
+		{"precise", LogTypeConsume, 90, `{"group_ratio":0.9000000001}`},
+		{"contract", LogTypeConsume, 12, `{"agent_billing":{"cost_ratio":0.25,"cost_quota":6,"original_quota":23,"pending":true}}`},
+		{"contract", LogTypeRefund, 2, `{"agent_task_settlement":true,"agent_billing":{"cost_ratio":0.25,"cost_quota":5,"original_quota":19,"reserved_original_quota":23}}`},
+		{"contract", LogTypeConsume, 10, `{"agent_billing":{"cost_ratio":0.25,"cost_quota":5}}`},
+		{"free-contract", LogTypeConsume, 50, `{"agent_billing":{"cost_ratio":0,"cost_quota":0,"original_quota":100}}`},
+	} {
+		require.NoError(t, LOG_DB.Create(&Log{CreatedAt: 100, ChannelId: 18, ModelName: item.name, Username: item.name, Type: item.kind, Quota: item.quota, Other: item.other}).Error)
+	}
+	rows, total, summary, err := GetProfitStatistics(ProfitStatisticsQuery{ExportAll: true}, 0, 0)
+	require.NoError(t, err)
+	require.Equal(t, 8, total)
+	require.Equal(t, 10, summary.RequestCount)
+	require.Equal(t, 1, summary.EstimatedRows)
+	require.Equal(t, 291/500000.0, summary.CustomerAmount)
+	byName := make(map[string][]*ProfitStatisticsRow)
+	for _, row := range rows {
+		byName[row.Username] = append(byName[row.Username], row)
+	}
+	require.Len(t, byName["precise"], 2)
+	require.ElementsMatch(t, []float64{.9, .9000000001}, []float64{byName["precise"][0].CustomerRatio, byName["precise"][1].CustomerRatio})
+	require.Equal(t, .9, byName["net-zero"][0].CustomerRatio)
+	require.Zero(t, byName["net-zero"][0].OriginalAmount)
+	require.Nil(t, byName["net-zero"][0].ProfitRate)
+	require.Zero(t, *byName["break-even"][0].Profit)
+	require.Zero(t, *byName["break-even"][0].ProfitRate)
+	require.Zero(t, byName["free"][0].CustomerRatio)
+	require.Equal(t, 1.0, byName["legacy"][0].CustomerRatio)
+	require.Equal(t, ProfitCostStatusEstimated, byName["legacy"][0].CostStatus)
+	contract := byName["contract"][0]
+	require.Equal(t, .25, contract.CustomerRatio)
+	require.Equal(t, 10/500000.0, contract.CustomerAmount)
+	require.Equal(t, 39/500000.0, contract.OriginalAmount) // 19 from snapshot + 5 / 0.25 from a legacy charge.
+	require.InDelta(t, 7.8/500000.0, *contract.UpstreamCost, 1e-16)
+	require.InDelta(t, 2.2/500000.0, *contract.Profit, 1e-16)
+	free := byName["free-contract"][0]
+	require.Zero(t, free.CustomerRatio)
+	require.Zero(t, free.CustomerAmount)
+	require.Equal(t, 100/500000.0, free.OriginalAmount)
+	require.InDelta(t, -20/500000.0, *free.Profit, 1e-16)
+}
+
 func TestGetProfitStatisticsScansAllBatches(t *testing.T) {
 	truncateTables(t)
 	common.QuotaPerUnit = 500000

@@ -28,6 +28,7 @@ type CostOptions = {
   filters: CostStatisticsFilters
   subject: CostStatisticsSubject
   isAdmin: boolean
+  isAgent: boolean
   showReconciliation: boolean
   subjectLabel?: string
 }
@@ -38,7 +39,12 @@ export async function costExport(
 ): Promise<ExportFile | null> {
   const { stats, filters, subject, isAdmin } = options
   let data = stats
-  if (record || stats.total > stats.items.length) {
+  // Even one-page organization exports need the server's current scope check and audit entry.
+  if (
+    record ||
+    stats.total > stats.items.length ||
+    (options.isAgent && subject !== 'self')
+  ) {
     const result = record
       ? await repeatCostReport(record)
       : await getCostStatistics({

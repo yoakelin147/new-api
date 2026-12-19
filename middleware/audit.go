@@ -41,6 +41,14 @@ func (w *auditResponseWriter) WriteString(s string) (int, error) {
 // 这些是未被 handler 手动埋点的写操作，由中间件兜底记录；前端依据 action 用 i18n 本地化展示。
 // 未命中的写操作回退为 action="generic"；路由信息保留给管理员。
 var auditRouteActions = map[string]string{
+	"POST /api/agents/customers":              "agent.customer_created",
+	"PATCH /api/agents/customers/:id":         "agent.customer_updated",
+	"PATCH /api/agents/customers/:id/account": "agent.customer_updated",
+	"POST /api/agents/customers/:id/quota":    "agent.customer_quota_changed",
+	"POST /api/agents/customers/batch-group":  "agent.batch_group_change",
+	"POST /api/agents/user-groups":            "agent.user_group_saved",
+	"PUT /api/agents/user-groups/:key":        "agent.user_group_saved",
+	"DELETE /api/agents/user-groups/:key":     "agent.user_group_deleted",
 	// 用户管理
 	"POST /api/user/topup/complete":                    "user.topup_complete",
 	"DELETE /api/user/:id/reset_passkey":               "user.reset_passkey",
@@ -146,6 +154,22 @@ func finishAdminAudit(c *gin.Context, writer *auditResponseWriter) {
 	action := auditRouteActions[method+" "+route]
 	if action == "" {
 		action = "generic"
+	}
+	if operatorRole == common.RoleAgentUser {
+		// Failed changes belong to the actor, never to a customer outside their scope.
+		// Persist the route template only. Path parameters can contain signed references.
+		if attempted := c.GetString("agent_audit_action"); attempted != "" {
+			action = attempted
+		}
+		params := map[string]any{}
+		if !success {
+			params["operation"] = action
+			action = "agent.operation_failed"
+		}
+		model.RecordOperationAuditLog(operatorId, method+" "+route, ip, action, params,
+			map[string]any{"admin_id": operatorId, "admin_username": operatorName, "admin_role": operatorRole, "auth_method": auditAuthMethod(c)},
+			map[string]any{"method": method, "route": route, "status": status, "success": success, "request_id": c.GetString(common.RequestIdKey)})
+		return
 	}
 
 	routeParams := map[string]string{}

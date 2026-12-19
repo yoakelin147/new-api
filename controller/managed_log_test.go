@@ -407,7 +407,9 @@ func TestAgentCustomerAuditUsesSpecificOperation(t *testing.T) {
 	customer, err := model.CreateAgentCustomer(agent.Id, "audit-customer", "password123", "", "")
 	require.NoError(t, err)
 	for _, test := range []struct{ body, action, content string }{
-		{`{"status":1}`, "agent.customer_updated", "Updated reseller customer information"},
+		{`{"display_name":"Buyer"}`, "agent.customer_updated", "Updated reseller customer information"},
+		{`{"status":2,"confirmed":true}`, "agent.customer_disabled", "Disabled a reseller customer"},
+		{`{"status":1,"confirmed":true}`, "agent.customer_enabled", "Enabled a reseller customer"},
 		{`{"user_group":""}`, "agent.customer_group_changed", "Changed the customer’s user group"},
 		{`{"group_ratios":{"default":0.4}}`, "agent.customer_pricing_updated", "Updated reseller customer pricing"},
 	} {

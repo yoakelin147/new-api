@@ -86,18 +86,26 @@ test('small ratios, zero and missing values remain distinct on screen and in Exc
   const rows = getProfitExportRows([
     row,
     { ...row, customer_ratio: 0, upstream_ratio: null },
+    { ...row, request_count: 63, customer_ratio: 0.9, upstream_ratio: null },
+    { ...row, customer_ratio: 0.9000000001, upstream_ratio: 0.00125 },
   ])
+  assert.equal(formatRatio(0.9), '0.90x')
+  assert.equal(formatRatio(0.9000000001), '0.9000000001x')
   assert.deepEqual(
     rows.slice(1).map((r) => r.slice(9, 11)),
     [
       [0.12345, 0.035],
       [0, null],
+      [0.9, null],
+      [0.9000000001, 0.00125],
     ]
   )
   const sheet = new TextDecoder().decode(
     buildWorkbook({ kind: 'profit', rows })
   )
   assert.match(sheet, /<c r="K2" s="5"><v>0\.035<\/v>/)
+  assert.match(sheet, /<c r="J4" s="5"><v>0\.9<\/v>/)
+  assert.match(sheet, /<c r="J5" s="5"><v>0\.9000000001<\/v>/)
   assert.match(sheet, /numFmtId="166" formatCode="0\.00#+"/)
 })
 

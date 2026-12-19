@@ -20,6 +20,10 @@ type agentCustomerRow struct {
 	Group        string             `json:"group"`
 	UserGroup    string             `json:"user_group" gorm:"column:agent_customer_group"`
 	Status       int                `json:"status"`
+	DisabledBy   int                `json:"-" gorm:"column:agent_disabled_by"`
+	CanEnable    bool               `json:"can_enable,omitempty" gorm:"-"`
+	UsedQuota    int                `json:"used_quota"`
+	LastLoginAt  int64              `json:"last_login_at"`
 	Quota        int                `json:"quota"`
 	Held         int                `json:"agent_held_quota" gorm:"column:agent_held_quota"`
 	AgentPricing string             `json:"-"`
@@ -65,11 +69,29 @@ func AgentCustomers(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
-	if err := db.Select("id", "username", "display_name", "group", "status", "quota", "agent_held_quota", "agent_pricing", "agent_customer_group", "agent_customer_remark").Order("id DESC").Offset(page.GetStartIdx()).Limit(page.GetPageSize()).Find(&rows).Error; err != nil {
+	order := "id DESC"
+	switch field := c.Query("sort"); field {
+	case "", "newest":
+	case "username", "quota", "last_login_at":
+		switch c.Query("order") {
+		case "", "asc":
+			order = field + " ASC, id DESC"
+		case "desc":
+			order = field + " DESC, id DESC"
+		default:
+			common.ApiErrorMsg(c, "排序方向无效")
+			return
+		}
+	default:
+		common.ApiErrorMsg(c, "排序字段无效")
+		return
+	}
+	if err := db.Select("id", "username", "display_name", "group", "status", "agent_disabled_by", "quota", "used_quota", "last_login_at", "agent_held_quota", "agent_pricing", "agent_customer_group", "agent_customer_remark").Order(order).Offset(page.GetStartIdx()).Limit(page.GetPageSize()).Find(&rows).Error; err != nil {
 		common.ApiError(c, err)
 		return
 	}
 	for i := range rows {
+		rows[i].CanEnable = rows[i].Status == common.UserStatusDisabled && rows[i].DisabledBy == c.GetInt("id")
 		rows[i].Ratios = map[string]float64{}
 		if rows[i].AgentPricing != "" {
 			if err := common.UnmarshalJsonStr(rows[i].AgentPricing, &rows[i].Ratios); err != nil {
@@ -107,7 +129,7 @@ func AgentCreateCustomer(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
-	recordManageAuditFor(c, customer.Id, "agent.customer_created", map[string]any{"id": customer.Id, "agent_id": c.GetInt("id")})
+	recordAgentAudit(c, customer.Id, "agent.customer_created", map[string]any{"user_group": customer.AgentCustomerGroup})
 	common.ApiSuccess(c, gin.H{"id": accountRef(c.GetInt("id"), customer.Id, customer.Username)})
 }
 
@@ -121,17 +143,40 @@ func AgentUpdateCustomer(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
+	action := "agent.customer_updated"
+	details := map[string]any{}
+	if req.DisplayName != nil {
+		details["display_name_changed"] = true
+	}
+	if req.UserGroup != nil || req.Group != nil {
+		action = "agent.customer_group_changed"
+		details["user_group"] = ""
+		if req.UserGroup != nil {
+			details["user_group"] = *req.UserGroup
+		}
+	}
+	if req.Ratios != nil {
+		action = "agent.customer_pricing_updated"
+		if req.UserGroup != nil || req.Group != nil {
+			action = "agent.customer_group_pricing_updated"
+		}
+		details["rates"] = req.Ratios
+		details["replace_rates"] = req.ReplaceRatios
+	}
+	if req.Status != nil {
+		switch *req.Status {
+		case common.UserStatusEnabled:
+			action = "agent.customer_enabled"
+		case common.UserStatusDisabled:
+			action = "agent.customer_disabled"
+		}
+	}
+	c.Set("agent_audit_action", action)
 	if err := model.PatchAgentCustomer(c.GetInt("id"), id, req); err != nil {
 		common.ApiError(c, err)
 		return
 	}
-	action := "agent.customer_updated"
-	if req.Ratios != nil {
-		action = "agent.customer_pricing_updated"
-	} else if req.UserGroup != nil || req.Group != nil {
-		action = "agent.customer_group_changed"
-	}
-	recordManageAuditFor(c, id, action, map[string]any{"id": id, "agent_id": c.GetInt("id")})
+	recordAgentAudit(c, id, action, details)
 	common.ApiSuccess(c, nil)
 }
 
@@ -162,7 +207,9 @@ func AgentMoveCustomers(c *gin.Context) {
 		return
 	}
 	if changed > 0 {
-		recordManageAudit(c, "agent.customers_group_changed", map[string]any{"count": changed, "user_group": *req.UserGroup})
+		recordAgentAudit(c, c.GetInt("id"), "agent.customers_group_changed", map[string]any{"count": changed, "user_group": *req.UserGroup})
+	} else {
+		markAuditLogged(c) // no membership changed
 	}
 	common.ApiSuccess(c, gin.H{"changed": changed})
 }
@@ -185,7 +232,7 @@ func AgentSaveUserGroup(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
-	recordManageAuditFor(c, c.GetInt("id"), "agent.user_group_saved", map[string]any{"key": key, "create": create})
+	recordAgentAudit(c, c.GetInt("id"), "agent.user_group_saved", map[string]any{"user_group": key, "group_name": strings.TrimSpace(req.Name), "create": create, "rates": req.Ratios})
 	common.ApiSuccess(c, nil)
 }
 
@@ -195,7 +242,7 @@ func AgentDeleteUserGroup(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
-	recordManageAuditFor(c, c.GetInt("id"), "agent.user_group_deleted", map[string]any{"key": key})
+	recordAgentAudit(c, c.GetInt("id"), "agent.user_group_deleted", map[string]any{"user_group": key})
 	common.ApiSuccess(c, nil)
 }
 
@@ -212,10 +259,20 @@ func AgentTransferQuota(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
+	action := "agent.customer_quota_allocated"
+	if req.Amount < 0 {
+		action = "agent.customer_quota_reclaimed"
+	}
+	c.Set("agent_audit_action", action)
 	receipt, err := model.TransferAgentQuota(c.GetInt("id"), id, req.Amount, req.RequestKey)
 	if err != nil {
 		common.ApiError(c, err)
 		return
+	}
+	if receipt.Replayed {
+		markAuditLogged(c) // the original transfer has already been recorded
+	} else {
+		recordAgentAudit(c, id, action, map[string]any{"amount": receipt.Amount, "transfer_id": receipt.Id, "customer_quota": receipt.CustomerAfter, "agent_quota": receipt.AgentAfter})
 	}
 	common.ApiSuccess(c, publicCredit(*receipt))
 }
@@ -299,7 +356,7 @@ func AdminAgents(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
-	if err := db.Select("id", "username", "display_name", "group", "status", "quota").Order("id DESC").Offset(page.GetStartIdx()).Limit(page.GetPageSize()).Find(&rows).Error; err != nil {
+	if err := db.Select("id", "username", "display_name", "group", "status", "quota", "used_quota", "last_login_at").Order("id DESC").Offset(page.GetStartIdx()).Limit(page.GetPageSize()).Find(&rows).Error; err != nil {
 		common.ApiError(c, err)
 		return
 	}

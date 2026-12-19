@@ -16,7 +16,8 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { getRoleLabelKey } from '@/lib/roles'
+import { formatLogQuota } from '@/lib/format'
+import { getRoleLabelKey, ROLE } from '@/lib/roles'
 import type { StatusBadgeProps } from '@/components/status-badge'
 import {
   BILLING_PRICING_VARS,
@@ -409,6 +410,15 @@ const AUDIT_TEMPLATES: Record<string, string> = {
   'log.clear': 'Cleared historical logs',
   // Reseller, sales and billing
   'agent.customer_created': 'Created a reseller customer',
+  'agent.customer_disabled': 'Disabled a reseller customer',
+  'agent.customer_enabled': 'Enabled a reseller customer',
+  'agent.customer_quota_allocated': 'Allocated customer quota',
+  'agent.customer_quota_reclaimed': 'Reclaimed customer quota',
+  'agent.customer_quota_changed': 'Allocate / reclaim',
+  'agent.batch_group_change': 'Batch change user group',
+  'agent.customer_group_pricing_updated': 'Changed customer group and pricing',
+  'agent.reconciliation_exported': 'Exported reseller reconciliation',
+  'agent.bills_exported': 'Exported customer bills',
   'agent.customer_updated': 'Updated reseller customer information',
   'agent.customer_pricing_updated': 'Updated reseller customer pricing',
   'agent.customer_group_changed': 'Changed the customer’s user group',
@@ -463,13 +473,41 @@ export function renderAuditContent(
 ): string | null {
   const action = other?.op?.action || legacyContent?.trim() || ''
   const params = { ...other?.op?.params }
-  if (action === 'agent.user_group_saved') {
-    if (params.create === true) return t('Create user group')
-    if (params.create === false) return t('Updated reseller user group')
-  }
-  if (action === 'agent.wallet_adjusted') {
-    if (params.mode === 'add') return t('Increased reseller quota')
-    if (params.mode === 'subtract') return t('Decreased reseller quota')
+  if (action.startsWith('agent.')) {
+    const failed = action === 'agent.operation_failed'
+    const operation = failed ? String(params.operation ?? '') : action
+    const operator = other?.admin_info
+    const details = other?.audit_info?.agent
+    let text = t('Management operation')
+    if (
+      operation.startsWith('agent.') &&
+      Object.hasOwn(AUDIT_TEMPLATES, operation)
+    ) {
+      text = t(AUDIT_TEMPLATES[operation], params)
+    }
+    if (operation === 'agent.user_group_saved') {
+      if (params.create === true) text = t('Create user group')
+      if (params.create === false) text = t('Updated reseller user group')
+    }
+    if (operation === 'agent.wallet_adjusted') {
+      if (params.mode === 'add') text = t('Increased reseller quota')
+      if (params.mode === 'subtract') text = t('Decreased reseller quota')
+    }
+    if (
+      operation === 'agent.customer_pricing_updated' &&
+      details?.replace_rates &&
+      details.rates &&
+      !Object.keys(details.rates).length
+    )
+      text = t('Use group pricing')
+    if (failed) text = `${t('Failed')} · ${text}`
+    if (typeof details?.amount === 'number')
+      text += ` · ${formatLogQuota(Math.abs(details.amount))}`
+    if (details?.user_group != null)
+      text += ` · ${details.group_name || details.user_group || t('Default')}`
+    if (operator?.admin_role === ROLE.AGENT && operator.admin_username)
+      return `${t('Reseller')} ${operator.admin_username} · ${text}`
+    return text
   }
   if (
     (action === 'user.manage' || action === 'channel.multi_key_manage') &&

@@ -185,6 +185,20 @@ export interface LogOtherData {
   }
   // Operation audit details written by the admin-audit fallback in authHelper (type=3, admin only)
   audit_info?: {
+    agent?: {
+      amount?: number
+      transfer_id?: number
+      customer_quota?: number
+      agent_quota?: number
+      user_group?: string
+      group_name?: string
+      replace_rates?: boolean
+      rates?: Record<string, number>
+      display_name_changed?: boolean
+      remark_changed?: boolean
+      start_timestamp?: number
+      end_timestamp?: number
+    }
     method?: string
     route?: string
     path?: string

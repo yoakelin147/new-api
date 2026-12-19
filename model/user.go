@@ -30,6 +30,7 @@ type User struct {
 	OriginalPassword        string         `json:"original_password" gorm:"-:all"` // this field is only for Password change verification, don't save it to database!
 	DisplayName             string         `json:"display_name" gorm:"index" validate:"max=20"`
 	AgentId                 int            `json:"agent_id,omitempty" gorm:"type:int;not null;default:0;index"`
+	AgentDisabledBy         int            `json:"-" gorm:"type:int;not null;default:0"`
 	AgentPricing            string         `json:"-" gorm:"type:text"`
 	AgentCustomerGroup      string         `json:"-" gorm:"type:varchar(32);not null;default:''"`
 	AgentCustomerRemark     string         `json:"-" gorm:"type:varchar(255)"`
@@ -584,6 +585,9 @@ func (user *User) Update(updatePassword bool) error {
 	if err = DB.Model(user).Omit(
 		"access_token",
 		"role",
+		// A stale profile save must never undo an administrator or reseller decision.
+		"status",
+		"agent_disabled_by",
 		"agent_id",
 		"agent_pricing",
 		"agent_customer_group",

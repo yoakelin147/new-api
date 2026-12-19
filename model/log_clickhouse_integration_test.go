@@ -32,6 +32,40 @@ func clickHouseTestDatabase(t *testing.T) (*clickHouseLogStore, string) {
 	return s, u.String()
 }
 
+func TestClickHouseProfitRatioMatchesSQL(t *testing.T) {
+	s, _ := clickHouseTestDatabase(t)
+	truncateTables(t)
+	old, oldUnit := clickHouseLogs, common.QuotaPerUnit
+	clickHouseLogs, common.QuotaPerUnit = nil, 500000
+	t.Cleanup(func() { clickHouseLogs, common.QuotaPerUnit = old, oldUnit })
+	require.NoError(t, DB.Create(&ChannelProfitRatio{ChannelId: 2, UpstreamRatio: .35, Enabled: true}).Error)
+	for i := range 63 {
+		quota := 1
+		if i >= 38 {
+			quota = 146
+		}
+		entry := &Log{CreatedAt: 100, Type: LogTypeConsume, Username: "fixture", Group: "deepseek", ChannelId: 2, ModelName: "deepseek-v4.1-flash", Quota: quota, Other: `{"group_ratio":0.9}`}
+		require.NoError(t, LOG_DB.Create(entry).Error)
+		require.NoError(t, s.Create(t.Context(), entry))
+	}
+	read := func(source string) *ProfitStatisticsRow {
+		t.Helper()
+		state := NewLogReadState(t.Context())
+		rows, total, _, err := GetProfitStatistics(ProfitStatisticsQuery{ReadState: state, ExportAll: true}, 0, 0)
+		require.NoError(t, err)
+		require.Equal(t, source, state.Source())
+		require.Equal(t, 1, total)
+		require.Equal(t, 63, rows[0].RequestCount)
+		require.Equal(t, .9, rows[0].CustomerRatio)
+		require.Equal(t, .007376, rows[0].CustomerAmount)
+		require.InDelta(t, .007376/.9*.35, *rows[0].UpstreamCost, 1e-16)
+		return rows[0]
+	}
+	want := read("sql")
+	clickHouseLogs = s
+	require.Equal(t, want, read("clickhouse"))
+}
+
 func TestClickHouseScanExportAndDeleteBeyondOneBatch(t *testing.T) {
 	s, _ := clickHouseTestDatabase(t)
 	ctx := context.Background()

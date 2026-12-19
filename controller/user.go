@@ -1238,6 +1238,12 @@ func ManageUser(c *gin.Context) {
 			common.ApiError(c, err)
 			return
 		}
+	} else if req.Action == "disable" || req.Action == "enable" {
+		// Platform decisions take precedence, including a second disable on an already suspended account.
+		if err := model.DB.Model(&user).Updates(map[string]any{"status": user.Status, "agent_disabled_by": 0}).Error; err != nil {
+			common.ApiError(c, err)
+			return
+		}
 	} else {
 		if err := user.Update(false); err != nil {
 			common.ApiError(c, err)
@@ -1248,7 +1254,7 @@ func ManageUser(c *gin.Context) {
 	// 避免在 Redis TTL 过期前仍使用旧状态（尤其是禁用后仍可发起请求的问题）。
 	// InvalidateUserCache 会让下一次 GetUserCache 从数据库重新加载，
 	// InvalidateUserTokensCache 则确保令牌侧的缓存也同步刷新。
-	if req.Action == "disable" || req.Action == "promote" || req.Action == "demote" {
+	if req.Action == "disable" || req.Action == "enable" || req.Action == "promote" || req.Action == "demote" {
 		if err := model.InvalidateUserCache(user.Id); err != nil {
 			common.SysLog(fmt.Sprintf("failed to invalidate user cache for user %d: %s", user.Id, err.Error()))
 		}

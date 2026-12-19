@@ -1,7 +1,11 @@
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 
-export function AgentPage(props: { children: ReactNode; wide?: boolean }) {
+export function AgentPage(props: {
+  children: ReactNode
+  wide?: boolean
+  fill?: boolean
+}) {
   return (
     <section
       id='content'
@@ -11,8 +15,11 @@ export function AgentPage(props: { children: ReactNode; wide?: boolean }) {
     >
       <div
         className={cn(
-          '@container/org mx-auto grid w-full min-w-0 grid-cols-1 content-start gap-4 p-3 sm:p-4 lg:p-5',
-          props.wide ? 'max-w-[1620px]' : 'max-w-7xl'
+          '@container/org mx-auto w-full min-w-0 gap-4 p-3 sm:p-4 lg:p-5',
+          props.wide ? 'max-w-[1620px]' : 'max-w-7xl',
+          props.fill
+            ? 'flex h-full min-h-[32rem] max-w-none flex-col gap-3'
+            : 'grid grid-cols-1 content-start'
         )}
       >
         {props.children}

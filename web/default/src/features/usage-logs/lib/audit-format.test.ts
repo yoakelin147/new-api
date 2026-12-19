@@ -52,6 +52,13 @@ test('translates reseller and related audit actions, including older records', a
   await i18n.init({ lng: 'zh', resources: { zh }, nsSeparator: false })
   for (const [action, params, expected] of [
     ['agent.customer_created', {}, '创建客户'],
+    ['agent.customer_disabled', {}, '禁用客户'],
+    ['agent.customer_enabled', {}, '启用客户'],
+    ['agent.customer_quota_allocated', {}, '划拨客户额度'],
+    ['agent.customer_quota_reclaimed', {}, '收回客户额度'],
+    ['agent.customer_group_pricing_updated', {}, '变更客户用户组及定价'],
+    ['agent.reconciliation_exported', {}, '导出平台对账单'],
+    ['agent.bills_exported', {}, '导出客户账单'],
     ['agent.customer_updated', {}, '更新客户资料'],
     ['user.update', { username: 'daili3' }, '更新用户 daili3'],
     ['agent.customer_password_reset', {}, '代理商重置客户密码'],
@@ -81,6 +88,38 @@ test('translates reseller and related audit actions, including older records', a
     '创建客户'
   )
   assert.equal(renderAuditContent(null, i18n.t, 'Historical prose'), null)
+  const admin_info = { admin_username: 'north', admin_role: 6 }
+  assert.equal(
+    renderAuditContent(
+      { admin_info, op: { action: 'agent.customer_disabled' } },
+      i18n.t
+    ),
+    '代理商 north · 禁用客户'
+  )
+  assert.equal(
+    renderAuditContent(
+      {
+        admin_info,
+        op: {
+          action: 'agent.operation_failed',
+          params: { operation: 'agent.customer_enabled' },
+        },
+      },
+      i18n.t
+    ),
+    '代理商 north · 失败 · 启用客户'
+  )
+  assert.equal(
+    renderAuditContent(
+      {
+        admin_info,
+        op: { action: 'agent.customer_pricing_updated' },
+        audit_info: { agent: { rates: {}, replace_rates: true } },
+      },
+      i18n.t
+    ),
+    '代理商 north · 恢复分组定价'
+  )
   assert.match(
     renderAuditContent(
       {

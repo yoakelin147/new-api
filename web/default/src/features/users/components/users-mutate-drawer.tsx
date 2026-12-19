@@ -417,10 +417,10 @@ export function UsersMutateDrawer({
                           <FormDescription>
                             {isAgent
                               ? t(
-                                  'Sales can view this reseller’s own usage logs and the logs and bills of their customers.'
+                                  'Sales can view this reseller’s balance and logs, plus customer balances, logs and bills.'
                                 )
                               : t(
-                                  'Select multiple sales users. Each can view this customer’s usage logs and cost statistics. Leave empty for no assignment.'
+                                  'Select sales users to give read-only access to this customer’s balance, logs and costs. Leave blank to assign none.'
                                 )}
                           </FormDescription>
                         )}

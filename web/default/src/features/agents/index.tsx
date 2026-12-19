@@ -3,21 +3,25 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import {
   Building2,
-  UserRoundPen,
+  RotateCcw,
   Pencil,
   Plus,
   ReceiptText,
   Search,
   Tags,
-  Users,
   Wallet,
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { useAuthStore } from '@/stores/auth-store'
 import { getCurrencyLabel } from '@/lib/currency'
-import { formatLogQuota, parseQuotaFromDollars } from '@/lib/format'
+import {
+  formatLogQuota,
+  formatTimestampToDate,
+  parseQuotaFromDollars,
+} from '@/lib/format'
 import { isAdminRole } from '@/lib/roles'
+import { cn } from '@/lib/utils'
 import { useDebounce } from '@/hooks/use-debounce'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -49,10 +53,20 @@ import {
   sideDrawerFooterClassName,
 } from '@/components/drawer-layout'
 import { RatioInput } from '@/components/ratio-input'
+import { OverviewPagination } from '@/features/model-overview/pagination'
 import { ManagedAccountDrawer } from '@/features/users/components/managed-account-drawer'
 import { AgentPage } from './agent-page'
 import { request, showAgentActionError } from './api'
 import { CustomerBatchGroupDialog } from './customer-batch-group-dialog'
+import {
+  CustomerActionDialog,
+  CustomerActions,
+  CustomerBalance,
+  CustomerColumnMenu,
+  CustomerSortButton,
+  type CustomerAction,
+  type CustomerSort,
+} from './customer-table'
 import { GroupPager, PaginatedGroups } from './group-pagination'
 import { GroupPicker } from './group-picker'
 import { collectGroupRates, countConfiguredRates } from './group-rates'
@@ -68,6 +82,9 @@ type Account = {
   agent_remark?: string
   quota: number
   status: number
+  can_enable?: boolean
+  last_login_at?: number
+  used_quota?: number
   agent_held_quota?: number
   group_ratios?: Record<string, number>
 }
@@ -80,7 +97,8 @@ type Pricing = {
 }
 type Editor =
   | { kind: 'create' }
-  | { kind: 'pricing' | 'balance' | 'customer'; account: Account }
+  | { kind: 'pricing' | 'customer'; account: Account }
+  | { kind: 'balance'; account: Account; direction?: 'add' | 'subtract' }
 
 export type OrganizationSection = 'customers' | 'pricing'
 
@@ -91,7 +109,24 @@ export function AgentCenter({
   const user = useAuthStore((state) => state.auth.user)
   const admin = isAdminRole(user?.role)
   const pricingView = section === 'pricing'
+  const customerView = !admin && !pricingView
   const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(20)
+  const [sort, setSort] = useState<CustomerSort>()
+  const [columns, setColumns] = useState({
+    status: true,
+    group: true,
+    pricing: true,
+    lastLogin: true,
+  })
+  const [confirmation, setConfirmation] = useState<{
+    row: Account
+    action: CustomerAction
+  } | null>(null)
+  const sortBy = (next: CustomerSort) => {
+    setSort(next)
+    setPage(1)
+  }
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('')
   const [group, setGroup] = useState('')
@@ -105,7 +140,8 @@ export function AgentCenter({
   const queryPage = search.trim() === keyword ? page : 1
   const params = new URLSearchParams({
     p: String(queryPage),
-    page_size: '20',
+    page_size: String(pageSize),
+    ...(sort && { sort: sort.field, order: sort.order }),
     q: keyword,
     status,
     user_group: group,
@@ -172,7 +208,10 @@ export function AgentCenter({
             'Customer rates cannot be lower than the contract rate for each authorized group.',
         } as const
       )[section]
-  const pageCount = Math.max(1, Math.ceil((accounts.data?.total ?? 0) / 20))
+  const pageCount = Math.max(
+    1,
+    Math.ceil((accounts.data?.total ?? 0) / pageSize)
+  )
   const defaultGroup = profile.data?.default_group
   const contractGroups = Object.entries(profile.data?.groups ?? {}).sort(
     ([a], [b]) =>
@@ -252,7 +291,14 @@ export function AgentCenter({
     }
     setSelection(next.size ? { ids: next } : null)
   }
-  const selectClass = 'bg-background h-9 rounded-md border px-2 text-sm'
+  const resetFilters = () => {
+    setSearch('')
+    setStatus('')
+    setGroup('')
+    setSort(undefined)
+    setSelection(null)
+    setPage(1)
+  }
 
   const customerSearch = (
     <div className='relative w-full sm:w-64'>
@@ -277,35 +323,60 @@ export function AgentCenter({
   )
 
   return (
-    <AgentPage>
-      <header className='border-border/70 bg-muted/25 flex flex-wrap items-center justify-between gap-4 rounded-2xl border px-4 py-3 sm:px-5'>
+    <AgentPage fill={customerView}>
+      <header
+        className={cn(
+          'flex flex-wrap items-center justify-between gap-3',
+          !customerView &&
+            'border-border/70 bg-muted/25 rounded-2xl border px-4 py-3 sm:px-5'
+        )}
+      >
         <div className='flex items-center gap-3'>
-          <span className='bg-background text-foreground ring-border flex size-10 shrink-0 items-center justify-center rounded-xl ring-1'>
-            {pricingView ? (
-              <Tags className='size-5' aria-hidden='true' />
-            ) : admin ? (
-              <Building2 className='size-5' aria-hidden='true' />
-            ) : (
-              <Users className='size-5' aria-hidden='true' />
-            )}
-          </span>
+          {!customerView && (
+            <span className='bg-background text-foreground ring-border flex size-10 shrink-0 items-center justify-center rounded-xl ring-1'>
+              {pricingView ? (
+                <Tags className='size-5' aria-hidden='true' />
+              ) : (
+                <Building2 className='size-5' aria-hidden='true' />
+              )}
+            </span>
+          )}
           <div>
             <h1
               id='agent-page-title'
-              className='text-2xl font-semibold tracking-tight'
+              className='text-xl font-semibold tracking-tight'
             >
               {t(title)}
             </h1>
-            <p className='text-muted-foreground mt-1 text-sm'>
-              {t(description)}
-            </p>
+            {!customerView && (
+              <p className='text-muted-foreground mt-1 text-sm'>
+                {t(description)}
+              </p>
+            )}
           </div>
+          {customerView && (
+            <span className='text-muted-foreground hidden text-sm md:inline'>
+              {t('Available allocation balance')} ·{' '}
+              <strong className='text-foreground tabular-nums'>
+                {profile.data ? formatLogQuota(profile.data.quota) : '—'}
+              </strong>
+            </span>
+          )}
         </div>
-        {!admin && section === 'customers' && (
-          <Button size='lg' onClick={() => setEditor({ kind: 'create' })}>
-            <Plus aria-hidden='true' />
-            {t('Create customer')}
-          </Button>
+        {customerView && (
+          <div className='flex flex-wrap items-center gap-2'>
+            {profile.data && (
+              <OrganizationGroups
+                createOnly
+                profile={profile.data}
+                onChange={reloadOrganization}
+              />
+            )}
+            <Button onClick={() => setEditor({ kind: 'create' })}>
+              <Plus aria-hidden='true' />
+              {t('Create customer')}
+            </Button>
+          </div>
         )}
       </header>
       {profile.error && (
@@ -313,8 +384,20 @@ export function AgentCenter({
           {profile.error.message}
         </p>
       )}
-      <div className='min-w-0' aria-busy={accounts.isFetching}>
-        <Card className='gap-3 shadow-none'>
+      <div
+        className={cn(
+          'min-w-0',
+          customerView && 'flex min-h-0 flex-1 flex-col'
+        )}
+        aria-busy={accounts.isFetching}
+      >
+        <Card
+          className={cn(
+            'gap-3 shadow-none',
+            customerView &&
+              'min-h-0 flex-1 overflow-visible rounded-none py-0 ring-0'
+          )}
+        >
           {admin && (
             <CardHeader className='flex items-center justify-between gap-3'>
               <CardTitle>{t('Users')}</CardTitle>
@@ -323,46 +406,41 @@ export function AgentCenter({
               )}
             </CardHeader>
           )}
-          {!admin && !pricingView && (
-            <CardHeader className='gap-3'>
-              <div className='flex flex-wrap items-center justify-between gap-2'>
-                <div className='flex items-center gap-2'>
-                  <CardTitle>{t('My customers')}</CardTitle>
-                  {accounts.data && (
-                    <Badge variant='secondary'>{accounts.data.total}</Badge>
-                  )}
-                </div>
-                <p className='bg-muted/60 text-muted-foreground rounded-lg px-2.5 py-1 text-xs'>
-                  {t('Available allocation balance')}:{' '}
-                  <strong className='text-foreground font-mono tabular-nums'>
-                    {profile.data ? formatLogQuota(profile.data.quota) : '—'}
-                  </strong>
-                </p>
-              </div>
-              <div className='flex flex-wrap items-center gap-2'>
-                {customerSearch}
-                <select
-                  className={selectClass}
-                  value={status}
+          {customerView && (
+            <CardHeader className='flex flex-wrap items-center gap-2 px-0'>
+              {customerSearch}
+              <select
+                className='bg-background h-9 rounded-full border border-dashed px-3 text-sm'
+                value={status}
+                disabled={batchGroup.isPending}
+                aria-label={t('Status')}
+                onChange={(event) => {
+                  setStatus(event.target.value)
+                  setSelection(null)
+                  setPage(1)
+                }}
+              >
+                <option value=''>{t('All statuses')}</option>
+                <option value='1'>{t('Enabled')}</option>
+                <option value='2'>{t('Disabled')}</option>
+              </select>
+              <GroupPicker
+                value={group}
+                label={t('User group')}
+                options={groupFilters}
+                disabled={batchGroup.isPending}
+                onChange={selectGroupFilter}
+              />
+              <div className='ms-auto flex items-center gap-2'>
+                <Button
+                  variant='outline'
+                  onClick={resetFilters}
                   disabled={batchGroup.isPending}
-                  aria-label={t('Status')}
-                  onChange={(event) => {
-                    setStatus(event.target.value)
-                    setSelection(null)
-                    setPage(1)
-                  }}
                 >
-                  <option value=''>{t('All statuses')}</option>
-                  <option value='1'>{t('Enabled')}</option>
-                  <option value='2'>{t('Disabled')}</option>
-                </select>
-                <GroupPicker
-                  value={group}
-                  label={t('User group')}
-                  options={groupFilters}
-                  disabled={batchGroup.isPending}
-                  onChange={selectGroupFilter}
-                />
+                  <RotateCcw aria-hidden='true' />
+                  {t('Reset')}
+                </Button>
+                <CustomerColumnMenu columns={columns} onChange={setColumns} />
               </div>
             </CardHeader>
           )}
@@ -409,7 +487,11 @@ export function AgentCenter({
               </div>
             </CardHeader>
           )}
-          <CardContent>
+          <CardContent
+            className={
+              customerView ? 'flex min-h-0 flex-1 flex-col px-0' : undefined
+            }
+          >
             {accounts.isLoading && (
               <p className='py-3 text-sm' role='status'>
                 {t('Loading...')}
@@ -463,269 +545,428 @@ export function AgentCenter({
                 </Button>
               </div>
             )}
-            <Table aria-busy={accounts.isFetching || batchGroup.isPending}>
-              <TableHeader className='bg-muted/40'>
-                <TableRow>
-                  {canSelect && (
-                    <TableHead className='w-10 ps-3'>
-                      <Checkbox
-                        aria-label={
-                          matching == null
-                            ? t('Select current page')
-                            : t('Clear selection')
-                        }
-                        checked={
-                          rows.length > 0 && pageSelected === rows.length
-                        }
-                        indeterminate={
-                          pageSelected > 0 && pageSelected < rows.length
-                        }
-                        disabled={rows.length === 0 || batchBusy}
-                        onCheckedChange={(checked) => {
-                          if (matching != null) setSelection(null)
-                          else
-                            selectCustomers(
-                              rows.map(({ id }) => id),
-                              checked
-                            )
-                        }}
-                      />
-                    </TableHead>
-                  )}
-                  <TableHead>
-                    {t(pricingView ? 'Customer' : 'Username')}
-                  </TableHead>
-                  {!pricingView && <TableHead>{t('Status')}</TableHead>}
-                  <TableHead>{t(admin ? 'Group' : 'User group')}</TableHead>
-                  {!pricingView && <TableHead>{t('Balance')}</TableHead>}
-                  {!admin && (
-                    <TableHead>{t('Pricing configuration')}</TableHead>
-                  )}
-                  <TableHead className='text-end'>{t('Actions')}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {rows.map((row) => {
-                  const routeGroup = profile.data?.default_group ?? row.group
-                  const organizationGroup = row.user_group
-                    ? profile.data?.user_groups?.[row.user_group]
-                    : undefined
-                  const configured = profile.data
-                    ? countConfiguredRates(
-                        profile.data.groups,
-                        row.group_ratios
-                      )
-                    : 0
-                  return (
-                    <TableRow
-                      key={row.id}
-                      data-state={
-                        canSelect &&
-                        (matching != null || selectedIDs?.has(row.id))
-                          ? 'selected'
+            <div
+              className={
+                customerView
+                  ? 'min-h-52 flex-1 [scrollbar-gutter:stable] overflow-auto rounded-xl border [&>[data-slot=table-container]]:overflow-visible'
+                  : undefined
+              }
+            >
+              <Table
+                aria-busy={accounts.isFetching || batchGroup.isPending}
+                className={customerView ? '[&_td]:py-3' : undefined}
+              >
+                <TableHeader
+                  className={
+                    customerView ? 'bg-muted sticky top-0 z-20' : 'bg-muted/40'
+                  }
+                >
+                  <TableRow>
+                    {canSelect && (
+                      <TableHead className='w-10 ps-3'>
+                        <Checkbox
+                          aria-label={
+                            matching == null
+                              ? t('Select current page')
+                              : t('Clear selection')
+                          }
+                          checked={
+                            rows.length > 0 && pageSelected === rows.length
+                          }
+                          indeterminate={
+                            pageSelected > 0 && pageSelected < rows.length
+                          }
+                          disabled={rows.length === 0 || batchBusy}
+                          onCheckedChange={(checked) => {
+                            if (matching != null) setSelection(null)
+                            else
+                              selectCustomers(
+                                rows.map(({ id }) => id),
+                                checked
+                              )
+                          }}
+                        />
+                      </TableHead>
+                    )}
+                    <TableHead
+                      className={
+                        customerView
+                          ? 'min-w-[calc(100cqw-9rem)] sm:min-w-44'
                           : undefined
                       }
                     >
-                      {canSelect && (
-                        <TableCell className='ps-3'>
-                          <Checkbox
-                            aria-label={`${t('Select row')}: ${row.display_name || row.username}`}
-                            checked={
-                              matching != null || !!selectedIDs?.has(row.id)
+                      {customerView ? (
+                        <CustomerSortButton
+                          label={t('Username')}
+                          field='username'
+                          sort={sort}
+                          onSort={sortBy}
+                        />
+                      ) : (
+                        t(pricingView ? 'Customer' : 'Username')
+                      )}
+                    </TableHead>
+                    {!pricingView && columns.status && (
+                      <TableHead>{t('Status')}</TableHead>
+                    )}
+                    {columns.group && (
+                      <TableHead>{t(admin ? 'Group' : 'User group')}</TableHead>
+                    )}
+                    {!pricingView && (
+                      <TableHead>
+                        {customerView ? (
+                          <CustomerSortButton
+                            label={
+                              t('Balance') + ' (' + getCurrencyLabel() + ')'
                             }
-                            disabled={matching != null || batchBusy}
-                            onCheckedChange={(checked) =>
-                              selectCustomers([row.id], checked)
-                            }
+                            field='quota'
+                            sort={sort}
+                            onSort={sortBy}
                           />
-                        </TableCell>
+                        ) : (
+                          t('Balance')
+                        )}
+                      </TableHead>
+                    )}
+                    {!admin && columns.pricing && (
+                      <TableHead>{t('Pricing configuration')}</TableHead>
+                    )}
+                    {customerView && columns.lastLogin && (
+                      <TableHead>
+                        <CustomerSortButton
+                          label={t('Last Login')}
+                          field='last_login_at'
+                          sort={sort}
+                          onSort={sortBy}
+                        />
+                      </TableHead>
+                    )}
+                    <TableHead
+                      className={cn(
+                        'text-end',
+                        customerView &&
+                          'bg-muted sticky end-0 z-10 w-14 pe-3 sm:w-40 sm:pe-4'
                       )}
-                      <TableCell className='py-3'>
-                        <div className='flex items-center gap-2.5'>
-                          <span
-                            aria-hidden='true'
-                            className='bg-muted text-foreground flex size-8 shrink-0 items-center justify-center rounded-lg text-xs font-semibold'
-                          >
-                            {Array.from(
-                              row.display_name || row.username
-                            )[0]?.toUpperCase()}
-                          </span>
-                          <div>
-                            <p className='font-medium'>
-                              {row.display_name || row.username}
-                            </p>
-                            {(admin ||
-                              (row.display_name &&
-                                row.display_name !== row.username)) && (
-                              <p className='text-muted-foreground text-xs'>
-                                {[
-                                  row.display_name &&
-                                    row.display_name !== row.username &&
-                                    row.username,
-                                  admin && `#${row.id}`,
-                                ]
-                                  .filter(Boolean)
-                                  .join(' · ')}
-                              </p>
-                            )}
-                          </div>
-                        </div>
-                      </TableCell>
-                      {!pricingView && (
-                        <TableCell>
-                          <Badge
-                            variant={row.status === 1 ? 'secondary' : 'outline'}
-                          >
-                            {t(row.status === 1 ? 'Enabled' : 'Disabled')}
-                          </Badge>
-                        </TableCell>
-                      )}
-                      <TableCell>
-                        <div className='flex items-center gap-1.5'>
-                          <Badge
-                            variant={
-                              organizationGroup ? 'secondary' : 'outline'
-                            }
-                            title={organizationGroup?.name}
-                            className='max-w-40'
-                          >
-                            <span className='truncate'>
-                              {admin
-                                ? row.group
-                                : (organizationGroup?.name ??
-                                  `${t('Default')} · ${routeGroup}`)}
-                            </span>
-                          </Badge>
-                          {!admin &&
-                            profile.data &&
-                            (groupOptions.length > 1 || row.user_group) && (
-                              <GroupPicker
-                                iconOnly
-                                value={row.user_group ?? ''}
-                                label={t('Switch user group for {{name}}', {
-                                  name: row.display_name || row.username,
-                                })}
-                                options={groupOptions}
-                                disabled={
-                                  switchCustomerGroup.isPending ||
-                                  batchGroup.isPending ||
-                                  accounts.isFetching
-                                }
-                                onChange={(next) =>
-                                  switchCustomerGroup.mutateAsync({
-                                    id: row.id,
-                                    next,
-                                  })
-                                }
-                              />
-                            )}
-                        </div>
-                      </TableCell>
-                      {!pricingView && (
-                        <TableCell className='font-mono tabular-nums'>
-                          {formatLogQuota(row.quota)}
-                          {(row.agent_held_quota ?? 0) > 0 && (
-                            <p className='text-muted-foreground text-xs'>
-                              {t('Reserved quota')}:{' '}
-                              {formatLogQuota(row.agent_held_quota ?? 0)}
-                            </p>
-                          )}
-                        </TableCell>
-                      )}
-                      {!admin && (
-                        <TableCell>
-                          {profile.data ? (
-                            <div
-                              className='flex w-fit items-center gap-2'
-                              title={t('Personal rates / authorized groups')}
-                            >
-                              {contractGroups.length > 0 && (
-                                <Progress
-                                  value={configured}
-                                  max={contractGroups.length}
-                                  aria-valuetext={`${configured}/${contractGroups.length}`}
-                                  aria-label={t(
-                                    'Personal rates / authorized groups'
-                                  )}
-                                  className='w-16 [&_[data-slot=progress-indicator]]:bg-emerald-600'
-                                />
+                    >
+                      {t('Actions')}
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {rows.map((row) => {
+                    const routeGroup = profile.data?.default_group ?? row.group
+                    const organizationGroup = row.user_group
+                      ? profile.data?.user_groups?.[row.user_group]
+                      : undefined
+                    const configured = profile.data
+                      ? countConfiguredRates(
+                          profile.data.groups,
+                          row.group_ratios
+                        )
+                      : 0
+                    return (
+                      <TableRow
+                        key={row.id}
+                        data-state={
+                          canSelect &&
+                          (matching != null || selectedIDs?.has(row.id))
+                            ? 'selected'
+                            : undefined
+                        }
+                      >
+                        {canSelect && (
+                          <TableCell className='ps-3'>
+                            <Checkbox
+                              aria-label={`${t('Select row')}: ${row.display_name || row.username}`}
+                              checked={
+                                matching != null || !!selectedIDs?.has(row.id)
+                              }
+                              disabled={matching != null || batchBusy}
+                              onCheckedChange={(checked) =>
+                                selectCustomers([row.id], checked)
+                              }
+                            />
+                          </TableCell>
+                        )}
+                        <TableCell className='py-3'>
+                          <div className='flex items-center gap-2.5'>
+                            <span
+                              aria-hidden='true'
+                              className={cn(
+                                'flex size-8 shrink-0 items-center justify-center text-xs font-semibold',
+                                customerView
+                                  ? 'rounded-full text-white'
+                                  : 'bg-muted text-foreground rounded-lg',
+                                customerView &&
+                                  [
+                                    'bg-emerald-600',
+                                    'bg-sky-600',
+                                    'bg-violet-600',
+                                    'bg-rose-600',
+                                    'bg-teal-600',
+                                  ][row.username.charCodeAt(0) % 5]
                               )}
-                              <span className='font-mono text-xs tabular-nums'>
-                                {configured}/{contractGroups.length}
-                              </span>
-                            </div>
-                          ) : (
-                            '—'
-                          )}
-                        </TableCell>
-                      )}
-                      <TableCell>
-                        <div className='flex justify-end gap-2'>
-                          {!admin && section === 'customers' && (
-                            <Button
-                              type='button'
-                              size='sm'
-                              variant='outline'
-                              onClick={() => setEditingAccount(row)}
                             >
-                              <UserRoundPen aria-hidden='true' />
-                              {t('Edit customer account')}
-                            </Button>
-                          )}
-                          <Button
-                            size='sm'
-                            variant='outline'
-                            onClick={() =>
-                              setEditor({
-                                kind: admin ? 'pricing' : 'customer',
-                                account: row,
-                              })
-                            }
-                          >
-                            <Pencil aria-hidden='true' />
-                            {t(admin ? 'Group pricing' : 'Edit pricing')}
-                          </Button>
-                          {!pricingView && (
-                            <Button
-                              size='sm'
-                              variant='outline'
-                              onClick={() =>
-                                setEditor({ kind: 'balance', account: row })
+                              {Array.from(
+                                customerView
+                                  ? row.username
+                                  : row.display_name || row.username
+                              )[0]?.toUpperCase()}
+                            </span>
+                            <div>
+                              <p
+                                className='max-w-52 truncate font-medium'
+                                title={
+                                  customerView
+                                    ? row.username
+                                    : row.display_name || row.username
+                                }
+                              >
+                                {customerView
+                                  ? row.username
+                                  : row.display_name || row.username}
+                              </p>
+                              {customerView && (
+                                <p className='text-muted-foreground sm:hidden'>
+                                  {formatLogQuota(row.quota)}
+                                </p>
+                              )}
+                              {(admin ||
+                                (row.display_name &&
+                                  row.display_name !== row.username)) && (
+                                <p
+                                  className={cn(
+                                    'text-muted-foreground max-w-52 truncate text-xs',
+                                    customerView && 'hidden sm:block'
+                                  )}
+                                >
+                                  {[
+                                    row.display_name &&
+                                      row.display_name !== row.username &&
+                                      (customerView
+                                        ? row.display_name
+                                        : row.username),
+                                    admin && `#${row.id}`,
+                                  ]
+                                    .filter(Boolean)
+                                    .join(' · ')}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                        </TableCell>
+                        {!pricingView && columns.status && (
+                          <TableCell>
+                            <Badge
+                              className={
+                                customerView
+                                  ? cn(
+                                      'border-0 bg-transparent p-0',
+                                      row.status === 1
+                                        ? 'text-emerald-700 dark:text-emerald-400'
+                                        : 'text-destructive'
+                                    )
+                                  : undefined
+                              }
+                              variant={
+                                row.status === 1 ? 'secondary' : 'outline'
                               }
                             >
-                              <Wallet aria-hidden='true' />
-                              {t(
-                                admin ? 'Adjust balance' : 'Allocate / reclaim'
+                              {t(row.status === 1 ? 'Enabled' : 'Disabled')}
+                            </Badge>
+                          </TableCell>
+                        )}
+                        {columns.group && (
+                          <TableCell>
+                            <div className='flex items-center gap-1.5'>
+                              <Badge
+                                variant={
+                                  organizationGroup ? 'secondary' : 'outline'
+                                }
+                                title={organizationGroup?.name}
+                                className={cn(
+                                  'max-w-40',
+                                  customerView &&
+                                    organizationGroup &&
+                                    'bg-sky-500/10 text-sky-700 dark:text-sky-400'
+                                )}
+                              >
+                                <span className='truncate'>
+                                  {admin
+                                    ? row.group
+                                    : (organizationGroup?.name ??
+                                      `${t('Default')} · ${routeGroup}`)}
+                                </span>
+                              </Badge>
+                              {!admin &&
+                                profile.data &&
+                                (groupOptions.length > 1 || row.user_group) && (
+                                  <GroupPicker
+                                    iconOnly
+                                    value={row.user_group ?? ''}
+                                    label={t('Switch user group for {{name}}', {
+                                      name: row.display_name || row.username,
+                                    })}
+                                    options={groupOptions}
+                                    disabled={
+                                      switchCustomerGroup.isPending ||
+                                      batchGroup.isPending ||
+                                      accounts.isFetching
+                                    }
+                                    onChange={(next) =>
+                                      switchCustomerGroup.mutateAsync({
+                                        id: row.id,
+                                        next,
+                                      })
+                                    }
+                                  />
+                                )}
+                            </div>
+                          </TableCell>
+                        )}
+                        {!pricingView && (
+                          <TableCell>
+                            {customerView ? (
+                              <CustomerBalance row={row} />
+                            ) : (
+                              formatLogQuota(row.quota)
+                            )}
+                          </TableCell>
+                        )}
+                        {!admin && columns.pricing && (
+                          <TableCell>
+                            {profile.data ? (
+                              <div
+                                className='flex w-fit items-center gap-2'
+                                title={t('Personal rates / authorized groups')}
+                              >
+                                {contractGroups.length > 0 && (
+                                  <Progress
+                                    value={configured}
+                                    max={contractGroups.length}
+                                    aria-valuetext={`${configured}/${contractGroups.length}`}
+                                    aria-label={t(
+                                      'Personal rates / authorized groups'
+                                    )}
+                                    className='w-16 [&_[data-slot=progress-indicator]]:bg-emerald-600'
+                                  />
+                                )}
+                                <span className='font-mono text-xs tabular-nums'>
+                                  {configured}/{contractGroups.length}
+                                </span>
+                              </div>
+                            ) : (
+                              '—'
+                            )}
+                          </TableCell>
+                        )}
+                        {customerView && columns.lastLogin && (
+                          <TableCell className='text-muted-foreground'>
+                            {formatTimestampToDate(row.last_login_at)}
+                          </TableCell>
+                        )}
+                        <TableCell
+                          className={
+                            customerView
+                              ? 'bg-card group-hover:bg-muted group-data-[state=selected]:bg-muted sticky end-0 z-10 border-s'
+                              : undefined
+                          }
+                        >
+                          {customerView ? (
+                            <CustomerActions
+                              row={row}
+                              busy={batchBusy}
+                              onEdit={() => setEditingAccount(row)}
+                              onBalance={(direction) =>
+                                setEditor({
+                                  kind: 'balance',
+                                  account: row,
+                                  direction,
+                                })
+                              }
+                              onPricing={() =>
+                                setEditor({ kind: 'customer', account: row })
+                              }
+                              onAction={(action) =>
+                                setConfirmation({ row, action })
+                              }
+                            />
+                          ) : (
+                            <div className='flex justify-end gap-2'>
+                              <Button
+                                size='sm'
+                                variant='outline'
+                                onClick={() =>
+                                  setEditor({
+                                    kind: admin ? 'pricing' : 'customer',
+                                    account: row,
+                                  })
+                                }
+                              >
+                                <Pencil aria-hidden='true' />
+                                {t(admin ? 'Group pricing' : 'Edit pricing')}
+                              </Button>
+                              {!pricingView && (
+                                <Button
+                                  size='sm'
+                                  variant='outline'
+                                  onClick={() =>
+                                    setEditor({ kind: 'balance', account: row })
+                                  }
+                                >
+                                  <Wallet aria-hidden='true' />
+                                  {t(
+                                    admin
+                                      ? 'Adjust balance'
+                                      : 'Allocate / reclaim'
+                                  )}
+                                </Button>
                               )}
-                            </Button>
+                              {admin && (
+                                <Link
+                                  className='text-primary inline-flex items-center px-2 text-sm'
+                                  to='/agents/$section'
+                                  params={{ section: 'billing' }}
+                                  search={{ agentId: Number(row.id) }}
+                                >
+                                  <ReceiptText
+                                    className='me-1.5 size-4'
+                                    aria-hidden='true'
+                                  />
+                                  {t('Platform reconciliation')}
+                                </Link>
+                              )}
+                            </div>
                           )}
-                          {admin && (
-                            <Link
-                              className='text-primary inline-flex items-center px-2 text-sm'
-                              to='/agents/$section'
-                              params={{ section: 'billing' }}
-                              search={{ agentId: Number(row.id) }}
-                            >
-                              <ReceiptText
-                                className='me-1.5 size-4'
-                                aria-hidden='true'
-                              />
-                              {t('Platform reconciliation')}
-                            </Link>
-                          )}
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  )
-                })}
-              </TableBody>
-            </Table>
-            {accounts.data && !accounts.data.items?.length && (
-              <p className='text-muted-foreground py-5 text-center text-sm'>
-                {t('No results found.')}
-              </p>
+                        </TableCell>
+                      </TableRow>
+                    )
+                  })}
+                </TableBody>
+              </Table>
+              {accounts.data && !accounts.data.items?.length && (
+                <p className='text-muted-foreground py-5 text-center text-sm'>
+                  {t('No results found.')}
+                </p>
+              )}
+            </div>
+            {customerView && (
+              <OverviewPagination
+                result={{
+                  page,
+                  page_size: pageSize,
+                  total: accounts.data?.total ?? 0,
+                  items: rows,
+                }}
+                updating={batchBusy}
+                onPage={setPage}
+                onPageSize={(next) => {
+                  setPageSize(next)
+                  setPage(1)
+                }}
+              />
             )}
-            {pageCount > 1 && (
+            {!customerView && pageCount > 1 && (
               <div className='mt-4'>
                 <GroupPager
                   page={page}
@@ -746,6 +987,22 @@ export function AgentCenter({
           canConfirm={!batchBusy && selectedCount > 0}
           onClose={() => setBatchOpen(false)}
           onConfirm={(target) => batchGroup.mutate(target)}
+        />
+      )}
+      {confirmation && (
+        <CustomerActionDialog
+          {...confirmation}
+          onClose={() => setConfirmation(null)}
+          onRefresh={reloadOrganization}
+          onSuccess={() => {
+            if (confirmation.action !== 'inherit') {
+              setSelection(null)
+              if (status && rows.length === 1 && page > 1) setPage(page - 1)
+            }
+            setConfirmation(null)
+            reloadOrganization()
+            toast.success(t('Saved successfully'))
+          }}
         />
       )}
       {editingAccount && (
@@ -835,10 +1092,8 @@ function AgentEditor(props: {
             user_group,
           })
         case 'customer': {
-          const status = Number(form.get('status'))
           const patch = {
             ...(user_group !== (account?.user_group ?? '') && { user_group }),
-            ...(status !== account?.status && { status }),
             ...(Object.keys(rates).length > 0 && {
               group_ratios: collectGroupRates(
                 customerGroups,
@@ -975,17 +1230,6 @@ function AgentEditor(props: {
           )}
           {editor.kind === 'customer' && (
             <>
-              <Label className='grid gap-2'>
-                {t('Status')}
-                <select
-                  className='bg-background rounded-md border p-2'
-                  name='status'
-                  defaultValue={account?.status}
-                >
-                  <option value={1}>{t('Enabled')}</option>
-                  <option value={2}>{t('Disabled')}</option>
-                </select>
-              </Label>
               <p className='text-muted-foreground text-xs'>
                 {t(
                   'Leave a customer rate blank to use the user group rate, or the contract rate when none is set.'
@@ -1098,8 +1342,12 @@ function AgentEditor(props: {
                 <select
                   className='bg-background rounded-md border p-2'
                   name='direction'
+                  defaultValue={editor.direction ?? 'add'}
                 >
-                  <option value='add'>
+                  <option
+                    value='add'
+                    disabled={!props.admin && account?.status !== 1}
+                  >
                     {t(props.admin ? 'Add quota' : 'Allocate quota')}
                   </option>
                   <option value='subtract'>

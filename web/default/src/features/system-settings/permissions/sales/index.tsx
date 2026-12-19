@@ -356,7 +356,7 @@ export function SalesManagement() {
               <CardTitle>{t('Sales customer assignments')}</CardTitle>
               <CardDescription>
                 {t(
-                  'Assign regular users to sales accounts. Sales can only view usage logs for their assigned customers.'
+                  'Sales can view assigned balances, usage logs and customer bills. They cannot change balances.'
                 )}
               </CardDescription>
             </CardHeader>
