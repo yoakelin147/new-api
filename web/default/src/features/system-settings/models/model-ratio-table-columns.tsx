@@ -39,12 +39,14 @@ const filterBySelectedValues = (
 }
 
 type BuildModelRatioColumnsOptions = {
+  cnyRate?: number
   onDelete: (name: string) => void
   onEdit: (model: ModelRow) => void
   t: (key: string) => string
 }
 
 export function buildModelRatioColumns({
+  cnyRate,
   onDelete,
   onEdit,
   t,
@@ -80,7 +82,9 @@ export function buildModelRatioColumns({
       ),
       cell: ({ row }) => (
         <div className='flex min-w-0 items-center gap-2 font-medium'>
-          <span className='min-w-0 truncate'>{row.getValue('name')}</span>
+          <span className='min-w-0 truncate' title={row.original.name}>
+            {row.getValue('name')}
+          </span>
           {row.original.billingMode === 'tiered_expr' && (
             <StatusBadge
               label={t('Tiered')}
@@ -124,19 +128,24 @@ export function buildModelRatioColumns({
       header: ({ column }) => (
         <DataTableColumnHeader column={column} title={t('Price summary')} />
       ),
-      cell: ({ row }) => (
-        <div className='flex min-w-0 flex-col gap-1'>
-          <span className='truncate font-medium'>
-            {getPriceSummary(row.original, t)}
-          </span>
-          <span className='text-muted-foreground truncate text-xs'>
-            {getPriceDetail(row.original, t)}
-          </span>
-        </div>
-      ),
+      cell: ({ row }) => {
+        const summary = getPriceSummary(row.original, t, cnyRate)
+        const detail = getPriceDetail(row.original, t, cnyRate)
+        return (
+          <div
+            className='flex min-w-0 flex-col gap-1'
+            title={`${summary}\n${detail}`}
+          >
+            <span className='truncate font-medium'>{summary}</span>
+            <span className='text-muted-foreground truncate text-xs'>
+              {detail}
+            </span>
+          </div>
+        )
+      },
       sortingFn: (rowA, rowB) =>
-        getPriceSummary(rowA.original, t).localeCompare(
-          getPriceSummary(rowB.original, t)
+        getPriceSummary(rowA.original, t, cnyRate).localeCompare(
+          getPriceSummary(rowB.original, t, cnyRate)
         ),
       meta: { label: t('Price summary') },
     },
@@ -144,10 +153,10 @@ export function buildModelRatioColumns({
       id: 'actions',
       header: () => <div>{t('Actions')}</div>,
       cell: ({ row }) => (
-        <div className='flex justify-end gap-2'>
+        <div className='flex justify-end gap-1'>
           <Button
             variant='ghost'
-            size='sm'
+            size='icon-sm'
             onClick={() => onEdit(row.original)}
             aria-label={t('Edit')}
             title={t('Edit')}
@@ -156,7 +165,7 @@ export function buildModelRatioColumns({
           </Button>
           <Button
             variant='ghost'
-            size='sm'
+            size='icon-sm'
             onClick={() => onDelete(row.original.name)}
             aria-label={t('Delete')}
             title={t('Delete')}

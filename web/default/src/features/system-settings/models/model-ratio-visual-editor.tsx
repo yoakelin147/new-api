@@ -62,6 +62,7 @@ import {
   type ModelRow,
 } from './model-pricing-snapshots'
 import { buildModelRatioColumns } from './model-ratio-table-columns'
+import { usePricingCurrency } from './pricing-currency'
 
 type ModelRatioVisualEditorProps = {
   savedModelPrice: string
@@ -127,7 +128,8 @@ const ModelRatioVisualEditorComponent = forwardRef<
   ref
 ) {
   const { t } = useTranslation()
-  const isMobile = useMediaQuery('(max-width: 767px)')
+  const isMobile = useMediaQuery('(max-width: 1099px)')
+  const { cnyRate } = usePricingCurrency()
   const [sheetOpen, setSheetOpen] = useState(false)
   const [missingPricingOpen, setMissingPricingOpen] = useState(false)
   const [editorOpen, setEditorOpen] = useState(false)
@@ -454,11 +456,12 @@ const ModelRatioVisualEditorComponent = forwardRef<
   const columns = useMemo(
     () =>
       buildModelRatioColumns({
+        cnyRate,
         onDelete: handleDelete,
         onEdit: handleEdit,
         t,
       }),
-    [handleEdit, handleDelete, t]
+    [handleEdit, handleDelete, t, cnyRate]
   )
 
   const { table } = useDataTable({
@@ -650,19 +653,26 @@ const ModelRatioVisualEditorComponent = forwardRef<
         if (!editorOpen || !editorPanelRef.current) return true
         const data = await editorPanelRef.current.commitDraft()
         if (!data) return false
+        // Viewing a converted price must not reorder or rewrite synced maps.
+        if (
+          editData &&
+          data.name === editData.name &&
+          getSnapshotSignature(data) === getSnapshotSignature(editData)
+        )
+          return true
         persistPricingData(data)
         setEditData(data)
         return true
       },
     }),
-    [editorOpen, persistPricingData]
+    [editorOpen, editData, persistPricingData]
   )
 
   const hasRows = table.getRowModel().rows.length > 0
 
   return (
     <div className='flex flex-col gap-4'>
-      <div className='grid h-[clamp(720px,calc(100vh-12rem),900px)] min-h-0 gap-4 md:grid-cols-[minmax(300px,0.72fr)_minmax(520px,1.28fr)] xl:grid-cols-[minmax(320px,0.68fr)_minmax(640px,1.32fr)]'>
+      <div className='grid h-[clamp(560px,calc(100dvh-14rem),900px)] min-h-0 grid-cols-1 gap-4 min-[1100px]:grid-cols-[minmax(458px,0.75fr)_minmax(0,1.25fr)]'>
         <div className='flex min-h-0 min-w-0 flex-col gap-3'>
           <DataTableToolbar
             table={table}
@@ -718,7 +728,7 @@ const ModelRatioVisualEditorComponent = forwardRef<
               table={table}
               containerClassName='min-h-0 flex-1 rounded-md'
               tableContainerClassName='h-full'
-              tableClassName='min-w-[784px] table-fixed'
+              tableClassName='min-w-[436px] table-fixed'
               tableHeaderClassName='[&_tr]:border-b-0'
               splitHeaderScrollClassName='h-full'
               bodyContainerClassName='[scrollbar-gutter:stable]'
@@ -727,16 +737,20 @@ const ModelRatioVisualEditorComponent = forwardRef<
                 {
                   columnId: 'actions',
                   side: 'right',
-                  className: 'w-24 min-w-24',
+                  className: 'w-[78px]',
                 },
               ]}
               colgroup={
                 <colgroup>
                   <col className='w-9' />
-                  <col className='w-[280px]' />
-                  <col className='w-[112px]' />
-                  <col className='w-[256px]' />
-                  <col className='w-24' />
+                  <col />
+                  {columnVisibility.billingMode !== false && (
+                    <col className='w-[82px]' />
+                  )}
+                  {columnVisibility.priceSummary !== false && (
+                    <col className='w-[35%]' />
+                  )}
+                  <col className='w-[78px]' />
                 </colgroup>
               }
               renderRow={(row, { getCellClassName }) => (
@@ -767,8 +781,8 @@ const ModelRatioVisualEditorComponent = forwardRef<
           {hasRows && <DataTablePagination table={table} />}
         </div>
 
-        <div className='hidden min-h-0 min-w-0 md:block'>
-          {editorOpen ? (
+        <div className='hidden min-h-0 min-w-0 min-[1100px]:block'>
+          {!isMobile && editorOpen ? (
             <ModelPricingEditorPanel
               ref={editorPanelRef}
               editData={editData}

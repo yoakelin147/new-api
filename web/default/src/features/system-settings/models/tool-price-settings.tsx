@@ -26,6 +26,8 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { StaticDataTable } from '@/components/data-table'
 import { useUpdateOption } from '../hooks/use-update-option'
+import { PriceInput, PricingCurrencySwitch } from './model-pricing-inputs'
+import { usePricingCurrency } from './pricing-currency'
 
 const OPTION_KEY = 'tool_price_setting.prices'
 
@@ -98,6 +100,7 @@ export const ToolPriceSettings = memo(function ToolPriceSettings({
   const updateOption = useUpdateOption()
   const [editMode, setEditMode] = useState<'visual' | 'json'>('visual')
   const [rows, setRows] = useState<ToolPriceRow[]>([])
+  const { cnyRate } = usePricingCurrency()
   const [jsonText, setJsonText] = useState('')
   const [jsonError, setJsonError] = useState('')
   const [nextRowId, setNextRowId] = useState(1)
@@ -199,7 +202,8 @@ export const ToolPriceSettings = memo(function ToolPriceSettings({
         <AlertDescription className='space-y-1 text-sm'>
           <div>
             {t(
-              'Configure per-tool unit prices ($/1K calls). Per-request models do not incur additional tool fees.'
+              'Configure per-tool unit prices ({{currency}}/1K calls). Per-request models do not incur additional tool fees.',
+              { currency: editMode === 'visual' && cnyRate ? '¥' : '$' }
             )}
           </div>
           <div>
@@ -227,6 +231,7 @@ export const ToolPriceSettings = memo(function ToolPriceSettings({
               <Button variant='ghost' size='sm' onClick={resetToDefault}>
                 {t('Restore defaults')}
               </Button>
+              <PricingCurrencySwitch />
             </>
           ) : (
             <>
@@ -275,17 +280,16 @@ export const ToolPriceSettings = memo(function ToolPriceSettings({
             },
             {
               id: 'price',
-              header: t('Price ($/1K calls)'),
+              header: cnyRate
+                ? t('Price (¥/1K calls)')
+                : t('Price ($/1K calls)'),
               className: 'w-[200px]',
               cell: (row) => (
-                <Input
-                  type='number'
-                  min={0}
-                  step={0.5}
+                <PriceInput
+                  compact
+                  label={row.key || t('Price')}
                   value={row.price}
-                  onChange={(e) =>
-                    updateRow(row.id, 'price', Number(e.target.value) || 0)
-                  }
+                  onChange={(usd) => updateRow(row.id, 'price', Number(usd))}
                 />
               ),
             },

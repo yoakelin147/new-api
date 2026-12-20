@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { DEFAULT_CURRENCY_CONFIG } from '@/stores/system-config-store'
 import { buildWorkbook } from '../export-history/workbook'
 import { getProfitExportRows } from './export-data'
+import { profitMoney } from './money'
 import { filterRatioRules, formatRatio, findRatioTarget } from './ratio-rules'
 import type { ChannelProfitRatio, ProfitStatisticsRow } from './types'
 
@@ -28,6 +30,62 @@ const override = {
 }
 const other = { ...base, id: 3, channel_id: 201, upstream_ratio: 0.55 }
 const rules = [base, override, other]
+
+test('profit summary, details and XLSX convert the original USD values once', () => {
+  const config = { ...DEFAULT_CURRENCY_CONFIG, usdExchangeRate: 7.2 }
+  const cny = profitMoney({ ...config, quotaDisplayType: 'CNY' })
+  const row: ProfitStatisticsRow = {
+    ...override,
+    date: '2026-12-15',
+    username: 'buyer',
+    request_count: 4,
+    prompt_tokens: 350,
+    completion_tokens: 150,
+    total_tokens: 500,
+    customer_ratio: 0.65,
+    customer_amount: 1.35,
+    original_amount: 2.076923,
+    upstream_cost: 1.163077,
+    profit: 0.186923,
+    profit_rate: 0.1384615,
+    cost_status: 'configured',
+    missing_ratio_count: 0,
+  }
+  assert.equal(cny.format(row.profit), '¥1.3458')
+  assert.equal(cny.format(-1.25), '¥-9.0000')
+  assert.equal(cny.format(null), '-')
+  assert.equal(cny.format(0), '¥0.0000')
+  const rows = getProfitExportRows(
+    [row, { ...row, upstream_cost: null, profit: null, profit_rate: null }],
+    cny
+  )
+  assert.deepEqual(rows[0].slice(11, 15), [
+    '客户消费（CNY）',
+    '折前原价（CNY）',
+    '上游成本（CNY）',
+    '利润（CNY）',
+  ])
+  assert.deepEqual(
+    rows[1].slice(8, 16),
+    [500, 0.65, 0.035, 9.72, 14.9538, 8.3742, 1.3458, 13.85]
+  )
+  assert.deepEqual(rows[2].slice(13, 16), [null, null, null])
+  const xml = new TextDecoder().decode(buildWorkbook({ kind: 'profit', rows }))
+  assert.match(xml, /利润（CNY）/)
+  assert.match(xml, /<c r="O2" s="4"><v>1\.3458<\/v>/)
+  for (const quotaDisplayType of ['USD', 'TOKENS'] as const) {
+    const money = profitMoney({ ...config, quotaDisplayType })
+    assert.equal(money.format(row.customer_amount), '$1.3500')
+    assert.equal(getProfitExportRows([row], money)[1][11], 1.35)
+  }
+  const custom = profitMoney({
+    ...config,
+    quotaDisplayType: 'CUSTOM',
+    customCurrencyExchangeRate: 2.5,
+    customCurrencySymbol: '€',
+  })
+  assert.equal(custom.format(row.customer_amount), '€3.3750')
+})
 
 test('channel, model, group and remark can be combined across all rules', () => {
   assert.deepEqual(filterRatioRules(rules, '  #20  ', 'default'), [

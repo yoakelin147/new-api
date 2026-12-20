@@ -13,6 +13,7 @@ import type {
 } from '../cost-statistics/types'
 import { getProfitStatistics } from '../profit-statistics/api'
 import { getProfitExportRows } from '../profit-statistics/export-data'
+import type { profitMoney } from '../profit-statistics/money'
 import type {
   ProfitStatisticsData,
   ProfitStatisticsFilters,
@@ -99,6 +100,7 @@ export async function costExport(
 export async function profitExport(
   stats: ProfitStatisticsData,
   filters: ProfitStatisticsFilters,
+  money: ReturnType<typeof profitMoney>,
   record?: ExportRecord
 ): Promise<ExportFile | null> {
   let data = stats
@@ -123,7 +125,7 @@ export async function profitExport(
     rowCount: data.items.length,
     content: await generateWorkbook({
       kind: 'profit',
-      rows: getProfitExportRows(data.items),
+      rows: getProfitExportRows(data.items, money),
     }),
   }
 }

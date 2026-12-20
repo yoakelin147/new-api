@@ -24,8 +24,8 @@ import { Pencil } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { useAuthStore } from '@/stores/auth-store'
-import { getCurrencyDisplay, getCurrencyLabel } from '@/lib/currency'
-import { formatQuota, parseQuotaFromDollars } from '@/lib/format'
+import { useSystemConfigStore } from '@/stores/system-config-store'
+import { getCurrencyLabel } from '@/lib/currency'
 import { Button } from '@/components/ui/button'
 import {
   Form,
@@ -74,6 +74,7 @@ import {
   USER_ROLE,
 } from '../constants'
 import {
+  formatUserQuota,
   userFormSchema,
   type UserFormValues,
   USER_FORM_DEFAULT_VALUES,
@@ -169,11 +170,9 @@ export function UsersMutateDrawer({
     }
   }, [open, isUpdate, userQuery.data, form])
 
-  const { meta: currencyMeta } = getCurrencyDisplay()
+  useSystemConfigStore((state) => state.config.currency)
   const currencyLabel = getCurrencyLabel()
-  const tokensOnly = currencyMeta.kind === 'tokens'
-
-  const currentQuotaRaw = form.watch('quota_dollars') || 0
+  const currentQuota = userQuery.data?.quota
   const roleOptions = [
     { value: String(USER_ROLE.USER), label: t('Common User') },
     { value: String(USER_ROLE.SALES), label: t('Sales') },
@@ -561,46 +560,34 @@ export function UsersMutateDrawer({
                   />
 
                   {isUpdate && (
-                    <FormField
-                      control={form.control}
-                      name='quota_dollars'
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>
-                            {t('Remaining Quota ({{currency}})', {
-                              currency: currencyLabel,
-                            })}
-                          </FormLabel>
-                          <div className='flex gap-2'>
-                            <FormControl>
-                              <Input
-                                value={
-                                  tokensOnly
-                                    ? String(field.value || 0)
-                                    : (field.value || 0).toFixed(6)
-                                }
-                                readOnly
-                                className='flex-1'
-                              />
-                            </FormControl>
-                            <Button
-                              type='button'
-                              variant='outline'
-                              onClick={() => setQuotaDialogOpen(true)}
-                            >
-                              <Pencil className='mr-1 h-4 w-4' />
-                              {t('Adjust Quota')}
-                            </Button>
-                          </div>
-                          <FormDescription>
-                            {formatQuota(
-                              parseQuotaFromDollars(field.value || 0)
-                            )}
-                          </FormDescription>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
+                    <div className='grid gap-2'>
+                      <Label htmlFor='user-remaining-quota'>
+                        {t('Remaining Quota ({{currency}})', {
+                          currency: currencyLabel,
+                        })}
+                      </Label>
+                      <div className='flex gap-2'>
+                        <Input
+                          id='user-remaining-quota'
+                          value={
+                            currentQuota == null
+                              ? '—'
+                              : formatUserQuota(currentQuota)
+                          }
+                          readOnly
+                          className='flex-1 tabular-nums'
+                        />
+                        <Button
+                          type='button'
+                          variant='outline'
+                          disabled={userNotReady || currentQuota == null}
+                          onClick={() => setQuotaDialogOpen(true)}
+                        >
+                          <Pencil className='mr-1 h-4 w-4' />
+                          {t('Adjust Quota')}
+                        </Button>
+                      </div>
+                    </div>
                   )}
 
                   <FormField
@@ -677,12 +664,12 @@ export function UsersMutateDrawer({
       </Sheet>
 
       {/* Adjust Quota Dialog */}
-      {currentRow && (
+      {currentRow && currentQuota != null && (
         <UserQuotaDialog
           open={quotaDialogOpen}
           onOpenChange={setQuotaDialogOpen}
           userId={currentRow.id}
-          currentQuota={parseQuotaFromDollars(currentQuotaRaw || 0)}
+          currentQuota={currentQuota}
           onSuccess={refreshUserData}
         />
       )}

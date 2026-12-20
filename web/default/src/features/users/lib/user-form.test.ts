@@ -18,15 +18,95 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { BriefcaseBusiness, Building2 } from 'lucide-react'
 import assert from 'node:assert/strict'
-import { describe, test } from 'node:test'
+import { afterEach, describe, test } from 'node:test'
+import {
+  DEFAULT_CURRENCY_CONFIG,
+  useSystemConfigStore,
+  type CurrencyConfig,
+} from '@/stores/system-config-store'
+import { formatQuota, parseQuotaFromDollars } from '@/lib/format'
 import { getUserRoleOptions, USER_ROLE, USER_ROLES } from '../constants'
 import {
+  formatUserQuota,
   transformFormDataToPayload,
   transformUserToFormDefaults,
   USER_FORM_DEFAULT_VALUES,
   userFormSchema,
   type UserFormValues,
 } from './user-form.ts'
+
+describe('read-only user balance', () => {
+  const original = useSystemConfigStore.getState().config
+  function setCurrency(currency: Partial<CurrencyConfig>) {
+    useSystemConfigStore.setState({
+      config: {
+        ...original,
+        currency: { ...DEFAULT_CURRENCY_CONFIG, ...currency },
+      },
+    })
+  }
+
+  afterEach(() => useSystemConfigStore.setState({ config: original }))
+
+  test('shows the wallet amount on either side of a rounded CNY conversion', () => {
+    for (const [rate, quota] of [
+      [7, 357143],
+      [7.2, 347222],
+    ] as const) {
+      setCurrency({ quotaDisplayType: 'CNY', usdExchangeRate: rate })
+      assert.equal(parseQuotaFromDollars(5), quota)
+      assert.equal(formatUserQuota(quota), '¥5')
+      assert.equal(formatUserQuota(-quota), formatQuota(-quota))
+      assert.equal(formatUserQuota(parseQuotaFromDollars(0.5)), '¥0.5')
+    }
+  })
+
+  test('preserves small and negative amounts and shows full token counts', () => {
+    setCurrency({ quotaDisplayType: 'USD', usdExchangeRate: 7 })
+    assert.equal(formatUserQuota(0), '$0')
+    assert.equal(formatUserQuota(1), '$0.000002')
+    assert.equal(formatUserQuota(-1), '-$0.000002')
+    assert.equal(formatUserQuota(617000), '$1.23')
+    setCurrency({
+      quotaDisplayType: 'CUSTOM',
+      customCurrencySymbol: '€',
+      customCurrencyExchangeRate: 2.5,
+      quotaPerUnit: 100000,
+    })
+    assert.equal(formatUserQuota(200000), '€ 5')
+    setCurrency({ quotaDisplayType: 'TOKENS' })
+    assert.equal(formatUserQuota(2147483647), '2147483647')
+  })
+
+  test('a negative balance cannot block or be written back by profile edits', () => {
+    const defaults = transformUserToFormDefaults({
+      id: 10,
+      username: 'customer',
+      display_name: 'Customer',
+      role: 1,
+      status: 1,
+      quota: -357143,
+      used_quota: 600000,
+      request_count: 1,
+      group: 'default',
+    })
+    assert.ok(!('quota_dollars' in defaults))
+    const edit = userFormSchema.parse({
+      ...defaults,
+      group: 'plus',
+      remark: 'Updated',
+    })
+    assert.deepEqual(transformFormDataToPayload(edit, 10), {
+      id: 10,
+      username: 'customer',
+      display_name: 'Customer',
+      role: 1,
+      sales_user_ids: [],
+      group: 'plus',
+      remark: 'Updated',
+    })
+  })
+})
 
 test('role filters and rows distinguish resellers from sales', () => {
   const options = getUserRoleOptions((key) => key)

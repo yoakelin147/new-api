@@ -22,6 +22,7 @@ import { CalendarDays, Eye, RotateCcw, Search, Settings2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { useAuthStore } from '@/stores/auth-store'
+import { useSystemConfigStore } from '@/stores/system-config-store'
 import {
   formatNumber,
   formatTimestampForInput,
@@ -75,6 +76,7 @@ import { profitExport } from '@/features/export-history/reports'
 import { ModelBadge } from '@/features/usage-logs/components/model-badge'
 import { getUsers } from '@/features/users/api'
 import { getProfitStatistics } from './api'
+import { profitMoney } from './money'
 import { formatRatio } from './ratio-rules'
 import { RatioSettingsDialog } from './ratio-settings-dialog'
 import type {
@@ -197,11 +199,6 @@ function defaultFilters(): ProfitStatisticsFilters {
 function formatRangeLabel(start: number, end: number) {
   if (!start || !end) return '-'
   return `${formatTimestampToDate(start).slice(0, 16)} ~ ${formatTimestampToDate(end).slice(0, 16)}`
-}
-
-function formatMoney(value: number | null | undefined) {
-  if (value == null || !Number.isFinite(value)) return '-'
-  return `$${value.toFixed(4)}`
 }
 
 function formatPercent(value: number | null | undefined) {
@@ -423,11 +420,13 @@ function ColumnVisibilityMenu(props: {
 }
 
 function ProfitStatisticsTable(props: {
+  formatMoney: ReturnType<typeof profitMoney>['format']
   data: ProfitStatisticsRow[]
   loading: boolean
   columnVisibility: ProfitStatisticsColumnVisibility
 }) {
   const { t } = useTranslation()
+  const { formatMoney } = props
   const columns = useMemo(
     () =>
       [
@@ -549,7 +548,7 @@ function ProfitStatisticsTable(props: {
         (column) =>
           props.columnVisibility[column.id as ProfitStatisticsColumnId]
       ),
-    [props.columnVisibility, t]
+    [props.columnVisibility, t, formatMoney]
   )
 
   if (props.loading) {
@@ -581,6 +580,8 @@ function ProfitStatisticsTable(props: {
 }
 
 export function ProfitStatistics() {
+  const currency = useSystemConfigStore((state) => state.config.currency)
+  const money = useMemo(() => profitMoney(currency), [currency])
   const viewer = useAuthStore((state) => state.auth.user)
   const owner = `${viewer?.id}:${viewer?.role}`
   const { t } = useTranslation()
@@ -851,17 +852,17 @@ export function ProfitStatistics() {
               <div className='flex flex-wrap items-center gap-2'>
                 <SummaryBadge
                   label={t('Customer Consumption')}
-                  value={formatMoney(stats.summary.customer_amount)}
+                  value={money.format(stats.summary.customer_amount)}
                   loading={loadingContent}
                 />
                 <SummaryBadge
                   label={t('Upstream Cost')}
-                  value={formatMoney(stats.summary.upstream_cost)}
+                  value={money.format(stats.summary.upstream_cost)}
                   loading={loadingContent}
                 />
                 <SummaryBadge
                   label={t('Profit')}
-                  value={formatMoney(stats.summary.profit)}
+                  value={money.format(stats.summary.profit)}
                   loading={loadingContent}
                 />
                 <SummaryBadge
@@ -880,7 +881,9 @@ export function ProfitStatistics() {
                 <ExportActions
                   module='profit'
                   disabled={isFetching || isPlaceholderData}
-                  generate={(record) => profitExport(stats, filters, record)}
+                  generate={(record) =>
+                    profitExport(stats, filters, money, record)
+                  }
                 />
                 <Button
                   variant='outline'
@@ -910,6 +913,7 @@ export function ProfitStatistics() {
 
         <div className='mt-4 min-h-0 flex-1 overflow-auto rounded-2xl border'>
           <ProfitStatisticsTable
+            formatMoney={money.format}
             data={stats.items}
             loading={loadingContent}
             columnVisibility={columnVisibility}

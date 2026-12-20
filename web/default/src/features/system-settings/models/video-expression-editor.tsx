@@ -32,6 +32,8 @@ import {
   generateVideoExpr,
   type VideoVisualConfig,
 } from '@/features/pricing/lib/video-expr'
+import { PriceInput } from './model-pricing-inputs'
+import { usePricingCurrency } from './pricing-currency'
 
 export function VideoExpressionEditor({
   config,
@@ -41,6 +43,7 @@ export function VideoExpressionEditor({
   onChange: (config: VideoVisualConfig) => void
 }) {
   const { t } = useTranslation()
+  const { cnyRate } = usePricingCurrency()
   const update = (patch: Partial<VideoVisualConfig>) =>
     onChange({ ...config, ...patch })
   const noVideoName = config.no_video_name ?? t('Without reference video')
@@ -57,7 +60,7 @@ export function VideoExpressionEditor({
   return (
     <div className='flex flex-col gap-4'>
       <p className='text-muted-foreground text-sm'>
-        {t('Video Token Pricing')} · USD / 1M tokens
+        {t('Video Token Pricing')} · {cnyRate ? 'CNY' : 'USD'} / 1M tokens
       </p>
       <p className='text-muted-foreground text-xs'>
         {t(
@@ -156,26 +159,25 @@ export function VideoExpressionEditor({
                   }
                 />
               </TableCell>
-              {(['no_video', 'has_video'] as const).map((field) => (
-                <TableCell key={field}>
-                  <Input
-                    type='number'
-                    min='0'
-                    step='any'
-                    aria-label={`${t(field === 'no_video' ? 'Without reference video' : 'With reference video')} ${index + 1}`}
-                    value={row[field]}
-                    onChange={(event) =>
-                      update({
-                        prices: config.prices.map((item, i) =>
-                          i === index
-                            ? { ...item, [field]: event.target.value }
-                            : item
-                        ),
-                      })
-                    }
-                  />
-                </TableCell>
-              ))}
+              {(['no_video', 'has_video'] as const).map((field) => {
+                const label = `${t(field === 'no_video' ? 'Without reference video' : 'With reference video')} ${index + 1}`
+                const setPrice = (value: string) =>
+                  update({
+                    prices: config.prices.map((item, i) =>
+                      i === index ? { ...item, [field]: value } : item
+                    ),
+                  })
+                return (
+                  <TableCell key={field}>
+                    <PriceInput
+                      compact
+                      label={label}
+                      value={row[field]}
+                      onChange={setPrice}
+                    />
+                  </TableCell>
+                )
+              })}
               <TableCell>
                 <Button
                   type='button'

@@ -37,6 +37,7 @@ import {
   SettingsSwitchContent,
   SettingsSwitchItem,
 } from '../components/settings-form-layout'
+import { PricingCurrencySwitch } from './model-pricing-inputs'
 import {
   ModelRatioVisualEditor,
   type ModelRatioVisualEditorHandle,
@@ -192,7 +193,8 @@ export const ModelRatioForm = memo(function ModelRatioForm({
 
   return (
     <div className='space-y-6'>
-      <div className='flex flex-wrap justify-end gap-2'>
+      <div className='bg-background flex flex-wrap items-center justify-end gap-2 min-[1100px]:sticky min-[1100px]:top-0 min-[1100px]:z-20 min-[1100px]:py-1'>
+        {editMode === 'visual' && <PricingCurrencySwitch />}
         <Button
           type='button'
           variant='destructive'

@@ -17,6 +17,10 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { z } from 'zod'
+import {
+  formatQuotaWithCurrency,
+  getCurrencyFractionDigits,
+} from '@/lib/currency'
 import { quotaUnitsToDollars } from '@/lib/format'
 import { DEFAULT_GROUP, USER_ROLE } from '../constants'
 import { type UserFormData, type User } from '../types'
@@ -38,7 +42,6 @@ export const userFormSchema = z.object({
     .optional(),
   password: z.string().optional(),
   role: z.number().optional(),
-  quota_dollars: z.number().min(0).optional(),
   group: z.string().optional(),
   remark: z.string().optional(),
   sales_user_ids: z.array(z.number().int().positive()).optional(),
@@ -56,7 +59,6 @@ export const USER_FORM_DEFAULT_VALUES: UserFormValues = {
   email: '',
   password: '',
   role: 1, // Default to common user
-  quota_dollars: 0,
   group: DEFAULT_GROUP,
   remark: '',
   sales_user_ids: [],
@@ -111,9 +113,18 @@ export function transformUserToFormDefaults(user: User): UserFormValues {
     email: user.email || '',
     password: '',
     role: user.role,
-    quota_dollars: quotaUnitsToDollars(user.quota),
     group: user.group || DEFAULT_GROUP,
     remark: user.remark || '',
     sales_user_ids: user.sales_user_ids ?? [],
   }
+}
+
+/** Match wallet precision without abbreviating tokens or inflating tiny balances. */
+export function formatUserQuota(quota: number): string {
+  const amount = Math.abs(quotaUnitsToDollars(quota))
+  const digits = getCurrencyFractionDigits(amount)
+  return formatQuotaWithCurrency(quota, {
+    abbreviate: false,
+    digitsSmall: amount > 0 && amount < 10 ** -digits ? 8 : digits,
+  })
 }

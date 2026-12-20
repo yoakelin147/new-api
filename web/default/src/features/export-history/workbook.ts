@@ -102,7 +102,8 @@ function getProfitColumnWidth(rows: XlsxCell[][], index: number) {
   const maxLength = rows.reduce((max, row) => {
     return Math.max(max, String(row[index] ?? '').length)
   }, 8)
-  return Math.min(Math.max(maxLength + 2, 10), 54)
+  const minWidth = index >= 11 && index <= 14 ? 18 : 10
+  return Math.min(Math.max(maxLength + 2, minWidth), 54)
 }
 
 function getExportCellStyle(

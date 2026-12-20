@@ -49,11 +49,6 @@ import {
 } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupInput,
-} from '@/components/ui/input-group'
-import {
   Sheet,
   SheetContent,
   SheetDescription,
@@ -78,8 +73,13 @@ import {
   type ModelRatioData,
   type PricingMode,
 } from './model-pricing-core'
-import { PriceInput, PriceLane } from './model-pricing-inputs'
-import { formatPricingNumber } from './pricing-format'
+import {
+  PricingCurrencySwitch,
+  PriceInput,
+  PriceLane,
+} from './model-pricing-inputs'
+import { usePricingCurrency } from './pricing-currency'
+import { formatPriceDraft, formatPricingNumber } from './pricing-format'
 import { TieredPricingEditor } from './tiered-pricing-editor'
 
 export type { ModelRatioData } from './model-pricing-core'
@@ -99,6 +99,7 @@ type ModelPricingEditorPanelProps = Omit<
   'open' | 'onOpenChange'
 > & {
   className?: string
+  inSheet?: boolean
 }
 
 export type ModelPricingEditorPanelHandle = {
@@ -137,6 +138,7 @@ export const ModelPricingSheet = forwardRef<
         </SheetHeader>
         <ModelPricingEditorPanel
           ref={ref}
+          inSheet
           editData={editData}
           title={titleProp}
           lockModelName={lockModelName}
@@ -153,11 +155,13 @@ export const ModelPricingEditorPanel = forwardRef<
   ModelPricingEditorPanelHandle,
   ModelPricingEditorPanelProps
 >(function ModelPricingEditorPanel(
-  { editData, title, lockModelName, className, onSave, isSaving },
+  { editData, title, lockModelName, className, onSave, isSaving, inSheet },
   ref
 ) {
   const { t } = useTranslation()
   const [pricingMode, setPricingMode] = useState<PricingMode>('per-token')
+  const { cnyRate, exchangeRate } = usePricingCurrency()
+  const formatRatio = exchangeRate ? formatPriceDraft : formatPricingNumber
   const [promptPrice, setPromptPrice] = useState('')
   const [lanePrices, setLanePrices] = useState<Record<LaneKey, string>>({
     ...EMPTY_LANE_PRICES,
@@ -252,12 +256,12 @@ export const ModelPricingEditorPanel = forwardRef<
     if (lane === 'audioOutput') {
       const audioInputPrice = toNumberOrNull(nextLanePrices.audioInput)
       if (audioInputPrice === null || audioInputPrice === 0) return ''
-      return formatPricingNumber(priceNumber / audioInputPrice)
+      return formatRatio(priceNumber / audioInputPrice)
     }
 
     const inputPrice = toNumberOrNull(nextPromptPrice)
     if (inputPrice === null || inputPrice === 0) return ''
-    return formatPricingNumber(priceNumber / inputPrice)
+    return formatRatio(priceNumber / inputPrice)
   }
 
   const syncLaneRatios = (
@@ -268,7 +272,7 @@ export const ModelPricingEditorPanel = forwardRef<
     const inputPrice = toNumberOrNull(nextPromptPrice)
     setFormValue(
       'ratio',
-      inputPrice !== null ? formatPricingNumber(inputPrice / 2) : ''
+      inputPrice !== null ? formatRatio(inputPrice / 2) : ''
     )
 
     laneConfigs.forEach(({ key }) => {
@@ -364,10 +368,12 @@ export const ModelPricingEditorPanel = forwardRef<
         promptPrice,
         lanePrices,
         laneEnabled,
-        t
+        t,
+        cnyRate
       ),
     [
       billingExpr,
+      cnyRate,
       laneEnabled,
       lanePrices,
       pricingMode,
@@ -429,6 +435,16 @@ export const ModelPricingEditorPanel = forwardRef<
       return false
     }
     if (
+      (pricingMode === 'per-request' &&
+        toNumberOrNull(form.getValues('price')) === null) ||
+      (pricingMode === 'per-token' &&
+        toNumberOrNull(promptPrice) === null &&
+        editData?.price)
+    ) {
+      toast.error(t('Invalid amount'))
+      return false
+    }
+    if (
       pricingMode === 'per-token' &&
       toNumberOrNull(promptPrice) === null &&
       laneConfigs.some(
@@ -453,14 +469,23 @@ export const ModelPricingEditorPanel = forwardRef<
     }
 
     return true
-  }, [form, laneEnabled, lanePrices, pricingMode, promptPrice, billingExpr, t])
+  }, [
+    form,
+    laneEnabled,
+    lanePrices,
+    pricingMode,
+    promptPrice,
+    billingExpr,
+    editData?.price,
+    t,
+  ])
 
   const buildSubmitData = useCallback(
     (values: ModelPricingFormValues) => {
       const data: ModelRatioData = {
         name: values.name.trim(),
         billingMode: pricingMode,
-        price: values.price || '',
+        price: pricingMode === 'per-token' ? '' : values.price || '',
         ratio: values.ratio || '',
         cacheRatio: values.cacheRatio || '',
         createCacheRatio: values.createCacheRatio || '',
@@ -509,6 +534,7 @@ export const ModelPricingEditorPanel = forwardRef<
                 (isEditMode ? t('Edit model pricing') : t('Add model pricing'))}
             </h3>
           </div>
+          {inSheet && <PricingCurrencySwitch />}
         </div>
       </div>
 
@@ -518,8 +544,8 @@ export const ModelPricingEditorPanel = forwardRef<
           className='flex min-h-0 flex-1 flex-col'
           autoComplete='off'
         >
-          <div className='min-h-0 flex-1 overflow-y-auto p-4 pb-6'>
-            <div className='grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(220px,260px)]'>
+          <div className='@container min-h-0 flex-1 overflow-y-auto p-4 pb-6'>
+            <div className='grid min-w-0 grid-cols-1 items-start gap-4 @3xl:grid-cols-[minmax(0,1fr)_220px]'>
               <FieldGroup>
                 {warnings.length > 0 && (
                   <Alert variant='destructive'>
@@ -579,16 +605,19 @@ export const ModelPricingEditorPanel = forwardRef<
                       <Field>
                         <FieldLabel>{t('Input price')}</FieldLabel>
                         <PriceInput
+                          label={t('Input price')}
                           value={promptPrice}
                           placeholder='3'
                           onChange={handlePromptPriceChange}
                         />
                         <FieldDescription>
-                          {t('USD price per 1M input tokens.')}
+                          {cnyRate
+                            ? t('Price per 1M tokens.')
+                            : t('USD price per 1M input tokens.')}
                         </FieldDescription>
                       </Field>
 
-                      <div className='grid gap-3 sm:grid-cols-[repeat(auto-fit,minmax(400px,1fr))]'>
+                      <div className='grid gap-3 sm:grid-cols-[repeat(auto-fit,minmax(min(100%,400px),1fr))]'>
                         {laneConfigs.map((lane) => {
                           const disabled =
                             lane.key === 'audioOutput' &&
@@ -625,30 +654,23 @@ export const ModelPricingEditorPanel = forwardRef<
                           <FormItem className='contents'>
                             <Field>
                               <FieldLabel>{t('Fixed price')}</FieldLabel>
-                              <FormControl>
-                                <InputGroup>
-                                  <InputGroupAddon>$</InputGroupAddon>
-                                  <InputGroupInput
-                                    inputMode='decimal'
-                                    placeholder='0.01'
-                                    {...field}
-                                    onChange={(event) => {
-                                      const value = event.target.value
-                                      if (numericDraftRegex.test(value)) {
-                                        field.onChange(value)
-                                      }
-                                    }}
-                                  />
-                                  <InputGroupAddon align='inline-end'>
-                                    {t('per request')}
-                                  </InputGroupAddon>
-                                </InputGroup>
-                              </FormControl>
-                              <FieldDescription>
-                                {t(
-                                  'Cost in USD per request, regardless of tokens used.'
-                                )}
-                              </FieldDescription>
+                              <PriceInput
+                                perRequest
+                                label={t('Fixed price')}
+                                value={field.value ?? ''}
+                                placeholder='0.01'
+                                onChange={(value) => {
+                                  if (numericDraftRegex.test(value))
+                                    field.onChange(value)
+                                }}
+                              />
+                              {!exchangeRate && (
+                                <FieldDescription>
+                                  {t(
+                                    'Cost in USD per request, regardless of tokens used.'
+                                  )}
+                                </FieldDescription>
+                              )}
                               <FormMessage />
                             </Field>
                           </FormItem>
@@ -687,7 +709,7 @@ export const ModelPricingEditorPanel = forwardRef<
                           'min-w-0 text-sm',
                           row.multiline
                             ? 'font-mono text-xs leading-5 break-words whitespace-pre-wrap'
-                            : 'truncate'
+                            : 'break-all tabular-nums'
                         )}
                       >
                         {row.value}

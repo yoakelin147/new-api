@@ -196,7 +196,9 @@ function getDisplayMeta(config: CurrencyConfig): DisplayMeta {
   }
 }
 
-function getBillingDisplayMeta(config: CurrencyConfig): DisplayMeta {
+export function getBillingDisplayMeta(
+  config: CurrencyConfig = getConfig()
+): Exclude<DisplayMeta, { kind: 'tokens' }> {
   const meta = getDisplayMeta(config)
   if (meta.kind === 'tokens') {
     return {

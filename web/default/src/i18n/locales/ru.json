@@ -1170,7 +1170,7 @@
     "Configure model, caching, and group ratios used for billing": "Настроить модель, кэширование и групповые коэффициенты, используемые для выставления счетов",
     "Configure monitoring status page groups for the dashboard": "Настроить группы страниц состояния мониторинга для панели управления",
     "Configure per-model ratio for image inputs or outputs.": "Настроить коэффициент для каждой модели для ввода или вывода изображений.",
-    "Configure per-tool unit prices ($/1K calls). Per-request models do not incur additional tool fees.": "Настройте стоимость единицы на инструмент ($/1K вызовов). Для моделей с оплатой за запрос доп. плата за инструменты не взимается.",
+    "Configure per-tool unit prices ({{currency}}/1K calls). Per-request models do not incur additional tool fees.": "Настройте стоимость единицы на инструмент ({{currency}}/1K вызовов). Для моделей с оплатой за запрос доп. плата за инструменты не взимается.",
     "Configure pricing ratios for a specific model.": "Настроить коэффициенты ценообразования для конкретной модели.",
     "Configure rate limiting rules for a specific user group.": "Настроить правила ограничения скорости для конкретной группы пользователей.",
     "Configure request parameters": "Настройка параметров запроса",
@@ -5534,6 +5534,11 @@
     "Remove (-:)": "Удалить (-:)",
     "Seedance task template": "Шаблон задачи Seedance",
     "Task submit rules also rewrite polling paths and retain the upstream task ID. Place a query-specific rule first to override polling.": "Правила отправки также изменяют пути опроса и сохраняют ID задачи поставщика. Для отдельного пути опроса поместите специальное правило первым.",
-    "Explicit async template paths take precedence over channel path rewrite rules.": "Пути, явно заданные в асинхронном шаблоне, имеют приоритет над правилами изменения пути канала."
+    "Explicit async template paths take precedence over channel path rewrite rules.": "Пути, явно заданные в асинхронном шаблоне, имеют приоритет над правилами изменения пути канала.",
+    "¥ CNY": "¥ Юань",
+    "$ USD": "$ Доллар",
+    "Prices are saved and synced in USD.": "Цены сохраняются и синхронизируются в долларах США.",
+    "Price per 1M tokens.": "Цена за 1 млн токенов.",
+    "Price (¥/1K calls)": "Цена (¥ за 1000 вызовов)"
   }
 }

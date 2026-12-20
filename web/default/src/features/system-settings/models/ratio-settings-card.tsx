@@ -32,6 +32,10 @@ import { useUpdateOption } from '../hooks/use-update-option'
 import { formatGroupJson } from './group-pricing-data'
 import { GroupRatioForm } from './group-ratio-form'
 import { ModelRatioForm } from './model-ratio-form'
+import {
+  PricingCurrencyContext,
+  usePricingCurrencyState,
+} from './pricing-currency'
 import { ToolPriceSettings } from './tool-price-settings'
 import { UpstreamRatioSync } from './upstream-ratio-sync'
 import {
@@ -147,6 +151,7 @@ export function RatioSettingsCard({
   visibleTabs = ['models', 'groups', 'tool-prices', 'upstream-sync'],
 }: RatioSettingsCardProps) {
   const { t } = useTranslation()
+  const pricingCurrency = usePricingCurrencyState()
   const updateOption = useUpdateOption()
   const queryClient = useQueryClient()
   const [confirmOpen, setConfirmOpen] = useState(false)
@@ -325,7 +330,7 @@ export function RatioSettingsCard({
       )
 
       if (updates.length === 0) {
-        toast.info(t('No model price changes to save'))
+        toast.info(t('No changes to save'))
         return
       }
 
@@ -458,7 +463,7 @@ export function RatioSettingsCard({
   )
 
   return (
-    <>
+    <PricingCurrencyContext value={pricingCurrency}>
       {visibleTabs.length === 1 ? (
         <SettingsSection title={t(titleKey)}>
           {renderTabContent(defaultTab)}
@@ -491,6 +496,6 @@ export function RatioSettingsCard({
         handleConfirm={handleConfirmReset}
         confirmText={t('Reset')}
       />
-    </>
+    </PricingCurrencyContext>
   )
 }

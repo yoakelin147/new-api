@@ -18,7 +18,8 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { splitBillingExprAndRequestRules } from '@/features/pricing/lib/billing-expr'
 import { safeJsonParse } from '../utils/json-parser'
-import { formatPricingNumber } from './pricing-format'
+import type { ModelRatioData, PricingMode } from './model-pricing-core'
+import { displayModelPrice, formatPriceDraft } from './pricing-format'
 
 export type ModelPricingSnapshotInput = {
   modelPrice: string
@@ -33,19 +34,8 @@ export type ModelPricingSnapshotInput = {
   billingExpr: string
 }
 
-export type ModelPricingSnapshot = {
-  name: string
-  price?: string
-  ratio?: string
-  cacheRatio?: string
-  createCacheRatio?: string
-  completionRatio?: string
-  imageRatio?: string
-  audioRatio?: string
-  audioCompletionRatio?: string
-  billingMode?: string
-  billingExpr?: string
-  requestRuleExpr?: string
+export type ModelPricingSnapshot = ModelRatioData & {
+  billingMode: PricingMode
   hasConflict: boolean
 }
 
@@ -70,7 +60,7 @@ const ratioToPrice = (ratio?: string, denominator?: string) => {
   const ratioNumber = toNumberOrNull(ratio)
   const denominatorNumber = denominator ? toNumberOrNull(denominator) : 2
   if (ratioNumber === null || denominatorNumber === null) return ''
-  return formatPricingNumber(ratioNumber * denominatorNumber)
+  return formatPriceDraft(ratioNumber * denominatorNumber)
 }
 
 export const getModeLabel = (mode?: string) => {
@@ -100,13 +90,16 @@ const getExpressionSummary = (
 
 export const getPriceSummary = (
   row: ModelPricingSnapshot,
-  t: (key: string) => string
+  t: (key: string) => string,
+  cnyRate?: number
 ) => {
   if (row.billingMode === 'tiered_expr') {
     return getExpressionSummary(row, t)
   }
   if (row.billingMode === 'per-request') {
-    return row.price ? `$${row.price} / ${t('request')}` : t('Unset price')
+    return row.price
+      ? `${displayModelPrice(row.price, cnyRate)} / ${t('request')}`
+      : t('Unset price')
   }
 
   const inputPrice = ratioToPrice(row.ratio)
@@ -121,14 +114,14 @@ export const getPriceSummary = (
     row.audioCompletionRatio,
   ].filter(hasPricingValue).length
 
-  return extraCount > 0
-    ? `${t('Input')} $${inputPrice} · ${extraCount} ${t('extras')}`
-    : `${t('Input')} $${inputPrice}`
+  const summary = `${t('Input')} ${displayModelPrice(inputPrice, cnyRate)}`
+  return extraCount > 0 ? `${summary} · ${extraCount} ${t('extras')}` : summary
 }
 
 export const getPriceDetail = (
   row: ModelPricingSnapshot,
-  t: (key: string) => string
+  t: (key: string) => string,
+  cnyRate?: number
 ) => {
   if (row.billingMode === 'tiered_expr') {
     return row.requestRuleExpr
@@ -142,13 +135,13 @@ export const getPriceDetail = (
   const inputPrice = ratioToPrice(row.ratio)
   if (!inputPrice) return t('No base input price')
 
+  const price = (ratio: string) =>
+    displayModelPrice(ratioToPrice(ratio, inputPrice), cnyRate)
   const details = [
-    row.completionRatio &&
-      `${t('Output')} $${ratioToPrice(row.completionRatio, inputPrice)}`,
-    row.cacheRatio &&
-      `${t('Cache')} $${ratioToPrice(row.cacheRatio, inputPrice)}`,
+    row.completionRatio && `${t('Output')} ${price(row.completionRatio)}`,
+    row.cacheRatio && `${t('Cache')} ${price(row.cacheRatio)}`,
     row.createCacheRatio &&
-      `${t('Cache write')} $${ratioToPrice(row.createCacheRatio, inputPrice)}`,
+      `${t('Cache write')} ${price(row.createCacheRatio)}`,
   ]
     .filter(Boolean)
     .slice(0, 2)
@@ -278,7 +271,7 @@ export const buildModelSnapshots = ({
   })
 }
 
-export const getSnapshotSignature = (snapshot?: ModelPricingSnapshot) => {
+export const getSnapshotSignature = (snapshot?: ModelRatioData) => {
   if (!snapshot) return ''
   return JSON.stringify({
     price: snapshot.price || '',

@@ -112,9 +112,11 @@ import {
   videoExpressionTemplates,
   type VideoVisualConfig,
 } from '@/features/pricing/lib/video-expr'
+import { PriceInput } from './model-pricing-inputs'
+import { usePricingCurrency } from './pricing-currency'
+import { displayModelPrice, formatPriceDraft } from './pricing-format'
 import { VideoExpressionEditor } from './video-expression-editor'
 
-const PRICE_SUFFIX = '$/1M tokens'
 const CACHE_PRICE_VARS = BILLING_EXTRA_VARS.filter(
   (variable) => variable.group === 'cache'
 )
@@ -556,12 +558,11 @@ function PriceField({ label, hint, value, onChange }: PriceFieldProps) {
   return (
     <div className='w-36 space-y-0.5'>
       <Label className='text-muted-foreground text-xs'>{label}</Label>
-      <DraftNumberInput
-        min={0}
-        step={0.000001}
-        value={Number.isFinite(value) ? value : 0}
-        onValueChange={onChange}
-        className='h-8 w-full'
+      <PriceInput
+        compact
+        label={label}
+        value={value}
+        onChange={(usd) => onChange(Number(usd))}
       />
       {hint && <p className='text-muted-foreground text-xs'>{hint}</p>}
     </div>
@@ -591,6 +592,7 @@ function VisualTierCard({
 }: VisualTierCardProps) {
   const { t } = useTranslation()
   const cacheMode = getTierCacheMode(tier)
+  const { cnyRate } = usePricingCurrency()
 
   const handleConditionChange = (
     conditionIndex: number,
@@ -732,7 +734,7 @@ function VisualTierCard({
         <div className='flex items-center justify-between gap-3'>
           <Label className='text-sm font-semibold'>{t('Token prices')}</Label>
           <span className='bg-muted text-muted-foreground rounded-md px-2 py-1 text-xs'>
-            {PRICE_SUFFIX}
+            {cnyRate ? '¥' : '$'}/1M tokens
           </span>
         </div>
 
@@ -975,20 +977,11 @@ function TimeTierPriceCard({
         {fields.map(([field, label]) => (
           <Field key={field}>
             <FieldLabel>{t(label)}</FieldLabel>
-            <div className='relative'>
-              <DraftNumberInput
-                min={0}
-                step={0.000001}
-                value={price[field]}
-                onValueChange={(value) =>
-                  onChange({ ...price, [field]: value })
-                }
-                className='pr-24'
-              />
-              <span className='text-muted-foreground pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-xs'>
-                {PRICE_SUFFIX}
-              </span>
-            </div>
+            <PriceInput
+              label={t(label)}
+              value={price[field]}
+              onChange={(usd) => onChange({ ...price, [field]: Number(usd) })}
+            />
           </Field>
         ))}
       </div>
@@ -1146,6 +1139,7 @@ function RawExprEditor({ exprString, onChange }: RawExprEditorProps) {
     <div className='space-y-3'>
       <Alert>
         <AlertDescription className='space-y-1 text-xs'>
+          <div>{t('USD price per 1M tokens.')}</div>
           <div>
             {t('Variables')}: <code>len</code>, <code>p</code>, <code>c</code>,{' '}
             <code>cr</code>, <code>cc</code>, <code>cc1h</code>,{' '}
@@ -1632,6 +1626,7 @@ type EstimatorProps = {
 
 function CostEstimator({ effectiveExpr }: EstimatorProps) {
   const { t } = useTranslation()
+  const { exchangeRate, cnyRate } = usePricingCurrency()
   const billingTime = useBillingTime(effectiveExpr)
   const [promptTokens, setPromptTokens] = useState(0)
   const [completionTokens, setCompletionTokens] = useState(0)
@@ -1802,14 +1797,24 @@ function CostEstimator({ effectiveExpr }: EstimatorProps) {
         ) : (
           <div className='flex items-center gap-2'>
             <span className='font-medium'>
-              {t(videoConfig ? 'Estimated cost' : 'Estimated quota cost')}:{' '}
-              {videoConfig
-                ? formatBillingCurrencyFromUSD(result.cost / 1_000_000, {
-                    digitsLarge: 4,
-                    digitsSmall: 6,
-                    abbreviate: false,
-                  })
-                : result.cost.toLocaleString()}
+              {t(
+                videoConfig || exchangeRate
+                  ? 'Estimated cost'
+                  : 'Estimated quota cost'
+              )}
+              :{' '}
+              {exchangeRate
+                ? displayModelPrice(
+                    formatPriceDraft(result.cost / 1_000_000),
+                    cnyRate
+                  )
+                : videoConfig
+                  ? formatBillingCurrencyFromUSD(result.cost / 1_000_000, {
+                      digitsLarge: 4,
+                      digitsSmall: 6,
+                      abbreviate: false,
+                    })
+                  : result.cost.toLocaleString()}
             </span>
             {result.matchedTier && (
               <Badge variant='outline' className='text-xs'>
